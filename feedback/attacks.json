@@ -1,0 +1,300 @@
+{
+  "shared/ring": {
+    "attack": "Ring Wave",
+    "kind": "общая, боссов: 10",
+    "module": "ring",
+    "note": "чуть увеличить время между волнами. Хардкод следующий: фон - 1 волна. обычная - 2, а тяжелая - 3 волны. Это кстати. Для всех режимов умножить ширину прохода на 1.1. Ширину же линии берем для всех как у фона.",
+    "at": "2026-12-16T04:57:24.434Z",
+    "marks": {
+      "solo-1-normal": {
+        "difficulty": 3,
+        "quality": 0,
+        "hits": 0,
+        "damage": 0,
+        "damageOther": 0,
+        "outsideSec": 0,
+        "seconds": 14,
+        "boss": "Task Manager",
+        "knobs": {
+          "tele": 1.084,
+          "v": 38.8,
+          "acc": 0.24,
+          "w": 9.12,
+          "n": 4,
+          "gap": 75.36,
+          "rot": 0,
+          "count": 2.04,
+          "every": 1.98,
+          "dir": 1,
+          "from": 250
+        },
+        "at": "2026-12-16T04:32:57.400Z"
+      },
+      "layered-4-normal": {
+        "difficulty": 4,
+        "quality": 3,
+        "hits": 13,
+        "damage": 442,
+        "damageOther": 102,
+        "outsideSec": 12,
+        "seconds": 91,
+        "with": {
+          "Freezing Cut": 1,
+          "Charge": 4,
+          "Sniper Lock": 2,
+          "Select & Delete": 4,
+          "Cut Grid": 6,
+          "Homing Missiles": 1,
+          "Pop-ups": 2,
+          "Tidal Wave": 2
+        },
+        "boss": "Task Manager",
+        "knobs": {
+          "tele": 0.877,
+          "v": 49.162,
+          "acc": 3.349,
+          "w": 10.674,
+          "n": 4,
+          "gap": 67.071,
+          "rot": 0,
+          "count": 2.558,
+          "every": 1.721,
+          "dir": 1,
+          "from": 250
+        },
+        "at": "2026-12-16T04:55:35.515Z"
+      }
+    }
+  },
+  "shared/sniper": {
+    "attack": "Sniper Lock",
+    "kind": "общая, боссов: 2",
+    "module": "sniper",
+    "note": "Эта атака должна работать по каждому игроку с небольшой задержкой. 1 заряд при любых условиях, но по каждому в лобби с разницей в треть секунды. Тяжелой быть не может.",
+    "at": "2026-12-16T05:05:37.849Z",
+    "marks": {
+      "layered-4-normal": {
+        "difficulty": 2,
+        "quality": 0,
+        "hits": 14,
+        "damage": 476,
+        "damageOther": 68,
+        "outsideSec": 203,
+        "seconds": 253,
+        "with": {
+          "Ring Wave": 6,
+          "Bullet Stream": 8,
+          "Select & Delete": 9,
+          "Charge": 6,
+          "Homing Missiles": 1,
+          "Process Queue": 1,
+          "Walls": 1
+        },
+        "boss": "Windows Defender",
+        "knobs": {
+          "track": 0.838,
+          "lock": 0.555,
+          "live": 0.22,
+          "w": 11.156,
+          "count": 2.078,
+          "every": 1.204,
+          "side": 0,
+          "sideA": 0.4,
+          "who": "all"
+        },
+        "at": "2026-12-16T05:02:02.666Z"
+      }
+    }
+  },
+  "shared/select": {
+    "sizes": [
+      "back",
+      "normal",
+      "heavy"
+    ],
+    "attack": "Select & Delete",
+    "kind": "общая, боссов: 4",
+    "module": "select",
+    "note": "Крутая штука, но нужно ослабить примерно на пол уровня. Что это значит? значит что обычная становится чем то средним между фоном и обычным, а тяжелая между обычной и тяжелой. Хотя тут даже на 0.7 уровня. Еще вопрос как она взаимодейстует с несколькими игроками и подобные. Думаю конкретно эта должна чейзить одного игрока.",
+    "at": "2026-12-16T05:14:09.089Z",
+    "marks": {
+      "layered-4-back": {
+        "difficulty": 4,
+        "quality": 3,
+        "hits": 2,
+        "damage": 68,
+        "damageOther": 381,
+        "outsideSec": 28,
+        "seconds": 149,
+        "with": {
+          "Quarantine": 5,
+          "Real-time Protection": 2,
+          "Front Cone": 1,
+          "Bullet Stream": 5,
+          "Ring Wave": 4,
+          "Sniper Lock": 3,
+          "Quick Scan": 2,
+          "Charge": 1
+        },
+        "boss": "Windows Defender",
+        "knobs": {
+          "tele": 1.033,
+          "live": 0.25,
+          "count": 2.139,
+          "every": 0.837,
+          "w": 96.194,
+          "h": 50.607
+        },
+        "at": "2026-12-16T05:12:13.061Z"
+      }
+    }
+  },
+  "shared/cone": {
+    "attack": "Front Cone",
+    "kind": "общая, боссов: 3",
+    "module": "cone",
+    "note": "Сейчас мы увеличиваем радиус со сложностью. Пусть радиус у всех будет на весь экран. Со сложностью будет расти покрытие окружности. То что сейчас - межу обычным и тяжелым. Обычный должен быть чуть проще, тяжелый чуть сложнее. Фоновый проще. При этом скорость процентов на 10 медленнее сделать и быстрее должно пропадать после взрыва раза в два и потолок скорости как сейчас на 8 тире.",
+    "at": "2026-12-16T05:47:09.335Z",
+    "marks": {
+      "layered-1-normal": {
+        "difficulty": 0,
+        "quality": 0,
+        "hits": 0,
+        "damage": 0,
+        "damageOther": 0,
+        "outsideSec": 0,
+        "seconds": 0,
+        "with": {},
+        "boss": "Windows Defender",
+        "knobs": null,
+        "at": "2026-12-16T05:43:55.469Z"
+      },
+      "layered-4-normal": {
+        "difficulty": 3,
+        "quality": 3,
+        "hits": 0,
+        "damage": 0,
+        "damageOther": 0,
+        "outsideSec": 0,
+        "seconds": 0,
+        "with": {},
+        "boss": "Windows Defender",
+        "knobs": null,
+        "at": "2026-12-16T05:44:06.384Z"
+      }
+    }
+  },
+  "shared/charge": {
+    "attack": "Charge",
+    "kind": "общая, боссов: 6",
+    "module": "charge",
+    "note": "",
+    "at": "2026-12-16T05:49:46.668Z",
+    "marks": {
+      "layered-4-normal": {
+        "difficulty": 0,
+        "quality": 3,
+        "hits": 0,
+        "damage": 0,
+        "damageOther": 0,
+        "outsideSec": 1,
+        "seconds": 2,
+        "with": {},
+        "boss": "Task Manager",
+        "knobs": {
+          "tele": 0.857,
+          "v": 367.255,
+          "count": 2,
+          "rest": 0.383,
+          "trail": 0,
+          "over": 40
+        },
+        "at": "2026-12-16T05:48:29.707Z"
+      },
+      "layered-4-back": {
+        "difficulty": 3,
+        "quality": 0,
+        "hits": 0,
+        "damage": 0,
+        "damageOther": 170,
+        "outsideSec": 1,
+        "seconds": 25,
+        "with": {
+          "Open Windows": 1
+        },
+        "boss": "Task Manager",
+        "knobs": null,
+        "at": "2026-12-16T05:49:46.668Z"
+      }
+    }
+  },
+  "shared/stream": {
+    "attack": "Bullet Stream",
+    "kind": "общая, боссов: 8",
+    "module": "stream",
+    "note": "фон остается таким каким есть. Тяжелый становится каким сейчас является обычный, а обычный - что-то среднее. При этом количество волн равное уровню - 1 2 3.",
+    "at": "2026-12-16T05:52:56.820Z",
+    "marks": {
+      "layered-4-heavy": {
+        "difficulty": 4,
+        "quality": 0,
+        "hits": 2,
+        "damage": 68,
+        "damageOther": 0,
+        "outsideSec": 3,
+        "seconds": 17,
+        "with": {},
+        "boss": "Windows Defender",
+        "knobs": null,
+        "at": "2026-12-16T05:52:10.417Z"
+      }
+    }
+  },
+  "shared/homing": {
+    "attack": "Homing Missiles",
+    "kind": "общая, боссов: 2",
+    "module": "homing",
+    "note": "от колва игроков колво ракет не зависит, распределяться пытаются ровно. При этом на одном человеке имеют разную скорость поворота относительно друг друга. Скорость в целом чуть увеличить, процентов на 10.",
+    "at": "2026-12-16T05:57:13.460Z",
+    "marks": {}
+  },
+  "shared/walls": {
+    "attack": "Walls",
+    "kind": "общая, боссов: 4",
+    "module": "walls",
+    "note": "На фоне проходы должны быть в 1.4 раза больше. На обычной в 1.2. При этом если линии горизонтальные, то проходы должны быть больше, пропорционально шириВне окна, что больше высоты. Количество стен должно быть 2 4 6 по уровням. Направления с равным шансом будут либо все в одну сторону, либо в противоположные, либо вообще в случайные.",
+    "at": "2026-12-17T15:34:28.699Z",
+    "marks": {
+      "layered-4-back": {
+        "difficulty": 4,
+        "quality": 3,
+        "hits": 0,
+        "damage": 0,
+        "damageOther": 34,
+        "outsideSec": 8,
+        "seconds": 8,
+        "with": {
+          "Heuristics": 1,
+          "Bullet Stream": 1
+        },
+        "boss": "Kaspersky",
+        "knobs": {
+          "tele": 1.32,
+          "v": 48.375,
+          "th": 8,
+          "gap": 65,
+          "gaps": 2,
+          "count": 2,
+          "every": 2.039,
+          "axis": -1,
+          "opp": 1,
+          "cross": 0,
+          "sway": 0,
+          "swayF": 2,
+          "st": "wall"
+        },
+        "at": "2026-12-16T06:05:10.159Z"
+      }
+    }
+  }
+}

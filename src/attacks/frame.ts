@@ -1,0 +1,199 @@
+import { ARENA, PLAYER } from '../config/game';
+import { TAU, clamp01, hypot, posAngle } from '../core/math';
+
+/** Hazard state. Only Live ones hurt. */
+export const Tele = 0, Live = 1, Fade = 2;
+
+export interface SafeCircle { x: number; y: number; r: number }
+
+/**
+ * One dangerous shape at one moment. The renderer draws it and the hit test reads it,
+ * so what you see is exactly what hits you.
+ *
+ *  circle : centre x,y radius r
+ *  arc    : centre x,y, middle radius r, half thickness w, from angle a0 spanning a1 (>= TAU: full ring)
+ *  beam   : segment x,y -> x2,y2, half width r
+ *  rect   : centre x,y half sizes x2,y2 rotated by a0
+ *  sector : centre x,y radius r, from angle a0 spanning a1
+ *  outside: everything except the `safe` circles
+ */
+export interface Haz {
+  k: 'circle' | 'arc' | 'beam' | 'rect' | 'sector' | 'outside';
+  x: number; y: number; x2: number; y2: number;
+  r: number; w: number; a0: number; a1: number;
+  /** Tele | Live | Fade */
+  s: number;
+  /** Tele, Fade: 0..1 progress. Live: seconds since the strike (big for things that are simply always live). */
+  p: number;
+  /** Look. */
+  st: string;
+  dmg: number;
+  /** Damage per second instead of a hit. */
+  drain: boolean;
+  /** Attack id. */
+  src: number;
+  /** Text / variant / angle for the renderer. */
+  v?: string | number;
+  safe?: SafeCircle[];
+}
+
+/** Harmless visuals: guides, reticles, arrows. */
+export interface Deco {
+  k: 'dots' | 'line' | 'reticle' | 'flow' | 'swirl' | 'window' | 'marquee' | 'label' | 'port' | 'lob' | 'ctx';
+  x: number; y: number; x2: number; y2: number; r: number; p: number;
+  pts?: number[];
+  /** Player id for "who is targeted". */
+  pid?: string;
+  v?: string | number;
+}
+
+export interface Solid { x: number; y: number; hw: number; hh: number }
+export interface Force { k: 'radial' | 'swirl' | 'strip'; x: number; y: number; r: number; g: number; hw: number; hh: number; fx: number; fy: number }
+
+export class Frame {
+  haz: Haz[] = [];
+  deco: Deco[] = [];
+  solids: Solid[] = [];
+  forces: Force[] = [];
+  /** How far each arena wall has moved in: l, t, r, b. */
+  inset = [0, 0, 0, 0];
+  dark = 0;
+  /** Set by the engine before each attack is sampled. */
+  src = 0;
+  dmg = PLAYER.hit;
+
+  reset() {
+    this.haz.length = this.deco.length = this.solids.length = this.forces.length = 0;
+    this.inset[0] = this.inset[1] = this.inset[2] = this.inset[3] = 0;
+    this.dark = 0;
+  }
+
+  private push(k: Haz['k'], x: number, y: number, x2: number, y2: number, r: number, w: number, a0: number, a1: number,
+    s: number, p: number, st: string, v?: string | number): Haz {
+    const h: Haz = { k, x, y, x2, y2, r, w, a0, a1, s, p, st, dmg: this.dmg, drain: false, src: this.src, v };
+    this.haz.push(h);
+    return h;
+  }
+  circle(x: number, y: number, r: number, s: number, p: number, st = 'zone', v?: string | number) {
+    return this.push('circle', x, y, 0, 0, r, 0, 0, 0, s, p, st, v);
+  }
+  arc(x: number, y: number, r: number, w: number, a0: number, a1: number, s: number, p: number, st = 'ring') {
+    return this.push('arc', x, y, 0, 0, r, w, a0, a1, s, p, st);
+  }
+  beam(x: number, y: number, x2: number, y2: number, r: number, s: number, p: number, st = 'beam') {
+    return this.push('beam', x, y, x2, y2, r, 0, 0, 0, s, p, st);
+  }
+  /** Beam from a point along an angle. */
+  ray(x: number, y: number, a: number, from: number, len: number, r: number, s: number, p: number, st = 'beam') {
+    const c = Math.cos(a), n = Math.sin(a);
+    return this.beam(x + c * from, y + n * from, x + c * len, y + n * len, r, s, p, st);
+  }
+  rect(x: number, y: number, hw: number, hh: number, a: number, s: number, p: number, st = 'zone', v?: string | number) {
+    return this.push('rect', x, y, hw, hh, 0, 0, a, 0, s, p, st, v);
+  }
+  sector(x: number, y: number, r: number, a0: number, a1: number, s: number, p: number, st = 'zone') {
+    return this.push('sector', x, y, 0, 0, r, 0, a0, a1, s, p, st);
+  }
+  outside(safe: SafeCircle[], s: number, p: number) {
+    const h = this.push('outside', 0, 0, 0, 0, 0, 0, 0, 0, s, p, 'zone');
+    h.safe = safe;
+    return h;
+  }
+  /** A projectile. Harmless right after spawning; skipped when it is out of the arena. */
+  bullet(x: number, y: number, r: number, age: number, st = 'bullet', v?: string | number) {
+    if (age < 0 || x < -20 || y < -20 || x > ARENA.w + 20 || y > ARENA.h + 20) return null;
+    return age < 0.14
+      ? this.circle(x, y, r, Tele, clamp01(age / 0.14), st, v)
+      : this.circle(x, y, r, Live, 9, st, v);
+  }
+  mark(k: Deco['k'], o: Partial<Deco>) {
+    this.deco.push({ k, x: 0, y: 0, x2: 0, y2: 0, r: 0, p: 0, ...o });
+  }
+  solid(x: number, y: number, hw: number, hh: number) { this.solids.push({ x, y, hw, hh }); }
+  radial(x: number, y: number, g: number, r: number, swirl = false) {
+    this.forces.push({ k: swirl ? 'swirl' : 'radial', x, y, r, g, hw: 0, hh: 0, fx: 0, fy: 0 });
+  }
+  strip(x: number, y: number, hw: number, hh: number, fx: number, fy: number) {
+    this.forces.push({ k: 'strip', x, y, r: 0, g: 0, hw, hh, fx, fy });
+  }
+
+  /** Sum of carry velocities at a point. */
+  pushAt(x: number, y: number, out: { x: number; y: number }) {
+    out.x = out.y = 0;
+    for (const f of this.forces) {
+      const dx = x - f.x, dy = y - f.y;
+      if (f.k === 'strip') {
+        if (Math.abs(dx) <= f.hw && Math.abs(dy) <= f.hh) { out.x += f.fx; out.y += f.fy; }
+        continue;
+      }
+      const d = hypot(dx, dy);
+      if (d > f.r || d < 1) continue;
+      // Constant pull with a soft outer edge and a soft centre (no slingshots).
+      const k = f.g * clamp01((f.r - d) / (f.r * 0.35)) * clamp01(d / 26);
+      if (f.k === 'radial') { out.x += (dx / d) * k; out.y += (dy / d) * k; }
+      else { out.x += (-dy / d) * k; out.y += (dx / d) * k; }
+    }
+  }
+}
+
+/** Signed clearance from a point to the hazard: <= 0 means inside. */
+export function hazDist(h: Haz, x: number, y: number): number {
+  const dx = x - h.x, dy = y - h.y;
+  switch (h.k) {
+    case 'circle': return hypot(dx, dy) - h.r;
+    case 'arc': {
+      const d = hypot(dx, dy);
+      const radial = Math.abs(d - h.r) - h.w;
+      if (h.a1 >= TAU) return radial;
+      const a = posAngle(Math.atan2(dy, dx) - h.a0);
+      if (a <= h.a1) return radial;
+      const off = Math.min(a - h.a1, TAU - a) * d;
+      return Math.max(radial, off);
+    }
+    case 'beam': {
+      const bx = h.x2 - h.x, by = h.y2 - h.y;
+      const l = hypot(bx, by);
+      if (l < 0.01) return hypot(dx, dy) - h.r; // a worm resting in a corner leaves zero-length trail pieces
+      const t = (dx * bx + dy * by) / l;
+      const n = Math.abs(dx * by - dy * bx) / l;
+      return Math.max(n - h.r, -t, t - l);
+    }
+    case 'rect': {
+      const c = Math.cos(h.a0), s = Math.sin(h.a0);
+      const lx = Math.abs(dx * c + dy * s) - h.x2, ly = Math.abs(-dx * s + dy * c) - h.y2;
+      return lx > 0 && ly > 0 ? hypot(lx, ly) : Math.max(lx, ly);
+    }
+    case 'sector': {
+      const d = hypot(dx, dy);
+      const a = posAngle(Math.atan2(dy, dx) - h.a0);
+      if (a <= h.a1) return Math.max(d - h.r, -Math.min(a, h.a1 - a) * d);
+      return Math.max(d - h.r, Math.min(a - h.a1, TAU - a) * d);
+    }
+    case 'outside': {
+      let best = -999;
+      for (const s of h.safe!) best = Math.max(best, s.r - hypot(x - s.x, y - s.y));
+      return best;
+    }
+  }
+}
+
+const mirrorHaz = (h: Haz): Haz => {
+  const m: Haz = { ...h, x: ARENA.w - h.x, y: ARENA.h - h.y };
+  if (h.k === 'beam') { m.x2 = ARENA.w - h.x2; m.y2 = ARENA.h - h.y2; }
+  else if (h.k === 'arc' || h.k === 'sector' || h.k === 'rect') m.a0 = h.a0 + Math.PI;
+  return m;
+};
+
+/** Duplicate everything added since the given indices, point-mirrored across the arena centre. */
+export function mirrorSince(f: Frame, hi: number, di: number) {
+  for (let i = hi, n = f.haz.length; i < n; i++) if (f.haz[i].k !== 'outside') f.haz.push(mirrorHaz(f.haz[i]));
+  for (let i = di, n = f.deco.length; i < n; i++) {
+    const d = f.deco[i];
+    if (d.k === 'dots') {
+      const pts = d.pts!.map((v, j) => (j % 2 ? ARENA.h - v : ARENA.w - v));
+      f.deco.push({ ...d, pts });
+    } else if (d.k === 'line') {
+      f.deco.push({ ...d, x: ARENA.w - d.x, y: ARENA.h - d.y, x2: ARENA.w - d.x2, y2: ARENA.h - d.y2 });
+    }
+  }
+}

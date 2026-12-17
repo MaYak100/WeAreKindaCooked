@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>UI preview - WeAreKindaCooked</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #150f45; }
+    #fake { position: fixed; inset: 0; overflow: hidden; }
+    /* stand-in for the canvas wallpaper: a few big sheets of dark blue and violet paper */
+    #fake .sheet { position: absolute; }
+    #fake .win { position: absolute; background: #eeebf8; box-shadow: 10px 14px 0 rgb(10 8 34 / 0.45); }
+    #fake .arena { position: absolute; background: #0f0c24; }
+    #fake .wbtn { position: absolute; background: #cfc9e6; }
+    #fake .lab { position: fixed; right: 18px; bottom: 52px; font: 600 13px system-ui; background: #fff; padding: 6px 10px; border-radius: 3px; }
+  </style>
+</head>
+<body>
+  <div id="fake"></div>
+  <div id="ui"></div>
+  <script type="module" src="/src/ui/preview.ts"></script>
+</body>
+</html>

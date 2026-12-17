@@ -1,0 +1,37 @@
+// Edge cases: hidden host tab, joining mid-run, full room, guest leaving, ability key, lobby return.
+import { chromium } from 'playwright-core';
+const base = process.argv[2] ?? 'http://localhost:5173/';
+const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--mute-audio'] });
+const ctx = await b.newContext({ viewport: { width: 1280, height: 720 } });
+const open = async (q) => { const p = await ctx.newPage(); p.on('pageerror', (e) => console.log('[pageerror]', e.stack?.slice(0, 400))); p.on('console', (m) => { if (m.type() === 'error') console.log('[error]', m.text().slice(0, 200)); }); await p.goto(base + '?net=local&room=EDGE&' + q); return p; };
+const st = (p) => p.evaluate(() => { const s = window.wakc.session; if (!s) return 'closed: ' + (document.querySelector('#ui')?.innerText ?? '').replace(/\s+/g, ' ').slice(0, 160); const c = s.client; return JSON.stringify({ ph: c.phase, tier: c.tier, boss: Math.round(c.bossHp), state: c.state, n: c.roster.length, atk: c.running.length, abil: c.ability, cd: +c.abilityCd.toFixed(1) }); });
+const host = await open('auto=host&god=1&name=host');
+const g1 = await open('auto=join&god=1&bot=1&name=g1');
+await host.waitForFunction(() => window.wakc.session?.client.roster.length === 2);
+await host.evaluate(() => window.wakc.start());
+await host.waitForTimeout(6000);
+const g2 = await open('auto=join&name=late');
+await g2.waitForTimeout(2500);
+console.log('late joiner (expected: fight, out):', await st(g2));
+// Hide the host tab: rendering stops, the worker timer must keep the run alive.
+await host.evaluate(() => { Object.defineProperty(document, 'hidden', { get: () => true, configurable: true }); window.wakc.scene.game.loop.sleep(); document.dispatchEvent(new Event('visibilitychange')); });
+const a = JSON.parse(await st(g1)); await g1.waitForTimeout(5000); const c = JSON.parse(await st(g1));
+console.log('host hidden for 5 s: boss hp', a.boss, '->', c.boss, 'attacks', c.atk, c.boss < a.boss ? 'OK' : 'FROZEN');
+await host.evaluate(() => { Object.defineProperty(document, 'hidden', { get: () => false, configurable: true }); window.wakc.scene.game.loop.wake(); document.dispatchEvent(new Event('visibilitychange')); window.wakc.session.host.hp = 5; });
+await host.waitForTimeout(4200);
+console.log('upgrade:', await st(host), await st(g2));
+await host.evaluate(() => { const h = window.wakc.session.host; });
+for (const p of [host, g1, g2]) await p.keyboard.press('Digit1');
+await g2.waitForTimeout(3500);
+console.log('next boss (late joiner must be alive):', await st(g2));
+await host.evaluate(() => { const c = window.wakc.session.client; c.ability = 'phase'; c.abilityCd = 0; });
+await host.keyboard.press('KeyE'); await host.waitForTimeout(120);
+console.log('ability used:', await st(host));
+const g3 = await open('auto=join&name=fourth'), g4 = await open('auto=join&name=fifth');
+await g4.waitForTimeout(2500);
+console.log('fourth:', await st(g3)); console.log('fifth:', await st(g4));
+await g1.close(); await host.waitForTimeout(1500);
+console.log('after one guest closed the tab:', await st(host));
+await host.evaluate(() => window.wakc.session.toLobby()); await host.waitForTimeout(1000);
+console.log('back in lobby:', await st(host), await st(g2));
+await b.close();

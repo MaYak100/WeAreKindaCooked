@@ -1,0 +1,271 @@
+import { describe, expect, it } from 'vitest';
+import { CODE, Frame, Live, Tele, hazDist, instantiate, TEMPO, resolveKnobs, sampleAll, type Atk, type SampleCtx } from '../src/attacks';
+import { BOSSES, BOSS_IDS } from '../src/config/bosses';
+import { ARENA, BOSS, CAR, DIFFICULTY, LAP, SIZES, type Size } from '../src/config/game';
+import { MODULES, UNIQUE_MODULES, moduleDef, sizesOf } from '../src/config/modules';
+import { Rng } from '../src/core/rng';
+import { baseStats, bumpCars, newCar, repel, stepCar } from '../src/sim/car';
+import { Host } from '../src/sim/host';
+import { Client, HARD } from '../src/sim/client';
+
+const B = { l: 0, t: 0, r: ARENA.w, b: ARENA.h };
+const ctx: SampleCtx = { boss: (_i, t) => ({ x: 200 + Math.sin(t) * 20, y: 120 }), bodies: () => 2, player: () => ({ x: 100, y: 100 }) };
+const atk = (mod: string, I: number, over = {}, size: Size = 'normal'): Atk => ({ id: 1, mod, t: 10, seed: 42, p: resolveKnobs(moduleDef(mod), over, I, new Rng(1), size), bi: 0, d: { tg: ['a'], k: {} } });
+
+describe('car', () => {
+  it('never gets stuck, whatever the steering is held at', () => {
+    for (const steer of [-1, 0, 1]) for (const drift of [false, true]) for (let i = 0; i < 24; i++) {
+      const c = newCar(20 + (i % 4) * 130, 20 + (i % 3) * 100, i * 0.5);
+      const s = baseStats(100, 1);
+      let min = Infinity, winX = c.x, winY = c.y, driven = 0;
+      for (let k = 0; k < 120 * 12; k++) {
+        const d = stepCar(c, { steer, drift, ability: false }, s, 1 / 120, B, [], { x: 0, y: 0 });
+        if (k >= 120 * 9) driven += d;
+        if (k % 240 === 239) { min = Math.min(min, Math.hypot(c.x - winX, c.y - winY) + (steer ? 99 : 0)); winX = c.x; winY = c.y; }
+      }
+      expect(c.x).toBeGreaterThanOrEqual(0); expect(c.x).toBeLessThanOrEqual(ARENA.w);
+      expect(driven / 3, `steer ${steer} drift ${drift} start ${i}`).toBeGreaterThan(45); // average px/s over the last 3 s
+      expect(min).toBeGreaterThan(15);
+    }
+  });
+  it('gets out of any corner on its own, also on the desktop', () => {
+    const rng = new Rng(9), s = baseStats(100, 1);
+    for (const b of [B, HARD]) for (let i = 0; i < 300; i++) {
+      const c = newCar(rng.pick([b.l, b.r]), rng.pick([b.t, b.b]), rng.angle());
+      let far = 0;
+      const x = c.x, y = c.y;
+      for (let k = 0; k < 120 * 3; k++) { stepCar(c, { steer: 0, drift: false, ability: false }, s, 1 / 120, b, [], { x: 0, y: 0 }); far = Math.max(far, Math.hypot(c.x - x, c.y - y)); }
+      expect(far, `start ${i}`).toBeGreaterThan(60);
+    }
+  });
+  it('a bump conserves momentum', () => {
+    const a = newCar(100, 100, 0), b = { x: 108, y: 100, vx: -80, vy: 0 };
+    const before = a.vx + b.vx, d = bumpCars(a, b)!;
+    expect(a.vx + b.vx + d.x).toBeCloseTo(before, 5);
+    expect(a.vx).toBeLessThan(0);
+  });
+  it('the boss eases a virus out at cruise speed, and lets a boosted one through', () => {
+    const s = baseStats(100, 1), boss = { x: 224, y: 126 };
+    const go = (boost: number, dy: number) => {
+      const c = newCar(150, 126 + dy, 0);
+      c.boost = boost; c.vx += boost;
+      let min = Infinity, crossed = false, inside = 0;
+      for (let k = 0; k < 120 * 1.5; k++) {
+        stepCar(c, { steer: 0, drift: false, ability: false }, s, 1 / 120, B, [], { x: 0, y: 0 });
+        if (repel(c, boss, 1 / 120)) inside += 1 / 120;
+        const d = Math.hypot(c.x - boss.x, c.y - boss.y);
+        min = Math.min(min, d);
+        if (c.x > boss.x + 10 && Math.abs(c.y - boss.y) < 30) crossed = true;
+      }
+      return { min, crossed, inside, end: Math.hypot(c.x - boss.x, c.y - boss.y) };
+    };
+    for (const dy of [0, 4, 10, -15]) {
+      const q = go(0, dy);
+      expect(q.min, `dy ${dy}`).toBeGreaterThan(8);
+      expect(q.inside).toBeLessThan(0.8);
+      expect(q.end).toBeGreaterThan(BOSS.push.reach);
+    }
+    const fast = go(CAR.boost, 2);
+    expect(fast.min).toBeLessThan(10);
+    expect(fast.crossed).toBe(true);
+  });
+  it('drift release boosts', () => {
+    const c = newCar(60, 126, 0), s = baseStats(100, 1), ev = { boosted: 0, wall: 0 };
+    for (let k = 0; k < 120; k++) stepCar(c, { steer: 0, drift: true, ability: false }, s, 1 / 120, B, [], { x: 0, y: 0 }, ev);
+    stepCar(c, { steer: 0, drift: false, ability: false }, s, 1 / 120, B, [], { x: 0, y: 0 }, ev);
+    expect(ev.boosted).toBeGreaterThan(0.9);
+    expect(Math.hypot(c.vx, c.vy)).toBeGreaterThan(140);
+  });
+});
+
+describe('attacks', () => {
+  const all = [...Object.keys(MODULES), ...Object.keys(UNIQUE_MODULES)];
+  it('a size never changes speed or warning time', () => {
+    const f = new Frame();
+    for (const mod of all) for (const size of SIZES) {
+      const base = atk(mod, 0.5), e = atk(mod, 0.5, {}, size), def = moduleDef(mod);
+      for (const k of TEMPO) if (k !== def.pace && k !== 'every') expect(e.p[k], `${mod} ${size} ${k}`).toBe(base.p[k]);
+      if (size !== 'normal' && sizesOf({ mod }).length > 1 && sizesOf({ mod }).includes(size)) expect(e.p, `${mod} ${size}`).not.toEqual(base.p);
+      const run = [{ e, inst: instantiate(e, ctx), fresh: true }];
+      for (let t = 10; t < 18; t += 0.5) sampleAll(run, t, f);
+    }
+  });
+  it('the tier changes tempo only', () => {
+    const check = (knobs: object, who: string) => { for (const [k, v] of Object.entries(knobs)) if (Array.isArray(v) || v?.size?.some(Array.isArray)) expect(TEMPO, `${who}: ${k} must not depend on the tier`).toContain(k); };
+    for (const id of all) check(moduleDef(id).knobs, id);
+    for (const b of BOSS_IDS) for (const m of [...BOSSES[b].uniques, ...BOSSES[b].shared]) if ('mod' in m) check(m.knobs ?? {}, `${b}/${m.mod}`);
+  });
+  it('missiles: the number is for the team, shares are even, and two on one player turn differently', () => {
+    for (const team of [1, 2, 4]) {
+      const men = Array.from({ length: team }, (_, i) => ({ id: 'p' + i, x: 50 + i * 90, y: 60, vx: 0, vy: 0, a: 0 })), got: any[] = [];
+      const e = { ...atk('homing', 0.3, {}, 'normal'), t: 0, d: { k: {} } as Atk['d'] };
+      CODE.homing.tick!({ now: 0, rng: new Rng(5), targets: () => men, boss: () => ({ x: 200, y: 120 }), spawn: (_e: Atk, _t: string, _x: number, _y: number, _a: number, o: any) => got.push(o) } as any, e, e.p, 0);
+      expect(got).toHaveLength(e.p.n);
+      const each = men.map((m) => got.filter((g) => g.target === m.id));
+      expect(Math.max(...each.map((g) => g.length)) - Math.min(...each.map((g) => g.length))).toBeLessThanOrEqual(1);
+      for (const g of each) expect(new Set(g.map((q) => q.turn)).size).toBe(g.length);
+    }
+  });
+  it('a sniper shoots once at every player, a third of a second apart, and the beam stays on the boss', () => {
+    const men = ['a', 'b', 'c'].map((id, i) => ({ id, x: 60 + i * 120, y: 40 + i * 70, vx: 0, vy: 0, a: 0 }));
+    const boss = (t: number) => ({ x: 200 + t * 20, y: 120 });
+    const e = { ...atk('sniper', 0.3), t: 0, d: { k: {} } as Atk['d'] };
+    const h = { now: 0, rng: new Rng(3), targets: () => men, boss: (_i: number, t: number) => boss(t), patch: (q: Atk, k: number, v: number[]) => { q.d.k[k] = v; } } as any;
+    CODE.sniper.plan!(h, e, e.p, new Rng(4));
+    const inst = instantiate(e, { boss: (_i, t) => boss(t), bodies: () => 1, player: () => null }), run = [{ e, inst, fresh: true }], f = new Frame(), shots = new Map<number, number>();
+    for (let t = 0; t < inst.dur; t += 0.01) {
+      h.now = t;
+      CODE.sniper.tick!(h, e, e.p, t);
+      sampleAll(run, t, f);
+      for (const z of f.haz) if (z.s === Live) {
+        const a = Math.round(Math.atan2(z.y2 - z.y, z.x2 - z.x) * 100);
+        if (!shots.has(a)) shots.set(a, t);
+        const b = boss(t), off = Math.abs((b.x - z.x) * (z.y2 - z.y) - (b.y - z.y) * (z.x2 - z.x)) / Math.hypot(z.x2 - z.x, z.y2 - z.y);
+        expect(off).toBeLessThan(1);
+      }
+    }
+    const at = [...shots.values()].sort((a, b) => a - b);
+    expect(at).toHaveLength(3);
+    expect(at[1] - at[0]).toBeCloseTo(0.33, 1);
+    expect(at[2] - at[1]).toBeCloseTo(0.33, 1);
+  });
+  it('every module in the data has code and every move refers to a module', () => {
+    for (const id of all) expect(CODE[id], id).toBeTruthy();
+    for (const b of BOSS_IDS) for (const m of [...BOSSES[b].uniques, ...BOSSES[b].shared]) if ('mod' in m) expect(moduleDef(m.mod), `${b}: ${m.mod}`).toBeTruthy();
+  });
+  it('are deterministic across clients (same event => same shapes)', () => {
+    for (const id of all) for (const I of [0, 1.2]) {
+      const e = atk(id, I), host = instantiate(e, ctx);
+      // The client sees different current boss positions inside make(): anchors must win.
+      const copy: Atk = JSON.parse(JSON.stringify(e)), other = instantiate(copy, { ...ctx, boss: () => ({ x: 1, y: 1 }) });
+      expect(other.dur, id).toEqual(host.dur);
+    }
+  });
+  it('never produce NaN and never hurt before a telegraph had time to show', () => {
+    const f = new Frame();
+    for (const id of all) for (const I of [0, 0.6, 1.2]) {
+      const e = atk(id, I), inst = instantiate(e, ctx);
+      const end = Math.min(inst.dur, 20);
+      for (let t = 0; t < end; t += 0.05) {
+        sampleAll([{ e, inst, fresh: true }], e.t + t, f);
+        for (const h of f.haz) {
+          expect(Number.isFinite(hazDist(h, 100, 100)), `${id} ${h.k}`).toBe(true);
+          if (h.s === Live) expect(t, id).toBeGreaterThanOrEqual(DIFFICULTY.minTelegraph - 0.051);
+          if (h.s === Tele) { expect(h.p).toBeGreaterThanOrEqual(0); expect(h.p).toBeLessThanOrEqual(1.001); }
+        }
+      }
+    }
+  });
+  it('a zero-length beam is a dot, not the whole arena', () => {
+    const f = new Frame();
+    expect(hazDist(f.beam(50, 50, 50, 50, 4, Live, 1), 300, 200)).toBeGreaterThan(200);
+  });
+  it('the mirror is a point reflection', () => {
+    const f = new Frame(), e = { ...atk('beams', 0.5), mx: 1 }, inst = instantiate(e, ctx);
+    sampleAll([{ e, inst, fresh: true }], e.t + 2, f);
+    const n = f.haz.length / 2;
+    for (let i = 0; i < n; i++) expect(hazDist(f.haz[i], 60, 50)).toBeCloseTo(hazDist(f.haz[n + i], ARENA.w - 60, ARENA.h - 50), 3);
+  });
+});
+
+describe('host', () => {
+  it('kills a boss by distance, revives, offers upgrades and raises the tier', () => {
+    let client!: Client;
+    const phases: string[] = [];
+    let offers: string[] | undefined;
+    const host: Host = new Host((m, to) => { if (!to || to === 'h') client.receive('h', structuredClone(m)); }, 7);
+    client = new Client('h', (m) => host.receive('h', m), (e) => { if (e.e === 'run') { phases.push(e.phase); offers = e.offers; } });
+    client.god = true;
+    host.addPlayer('h', 'h', 0, true);
+    let now = 1;
+    host.start(now);
+    for (let i = 0; i < 60 * 120 && host.tier < 2; i++) {
+      now += 1 / 60;
+      host.update(now, 1 / 60);
+      client.update(now, 1 / 60, { steer: Math.sin(now) > 0 ? 1 : -1, drift: false, ability: false });
+      if (client.phase === 'upgrade' && offers) { expect(offers).toHaveLength(3); client.pick(0, offers); offers = undefined; }
+    }
+    expect(phases.slice(0, 5)).toEqual(['lobby', 'intro', 'fight', 'outro', 'upgrade'].slice(phases[0] === 'lobby' ? 0 : 1).concat(phases[0] === 'lobby' ? [] : ['intro']));
+    expect(host.tier).toBe(2);
+    expect(client.taken).toHaveLength(1);
+  });
+  it('a lap around the boss is bonus damage, driving back and forth is not', () => {
+    let client!: Client;
+    const host: Host = new Host((m) => client.receive('h', structuredClone(m)), 5);
+    client = new Client('h', (m) => host.receive('h', m), () => {});
+    client.god = true;
+    host.forceBoss = 'defender'; // one body: rubbing against a twin would stop the count
+    host.addPlayer('h', 'h', 0, true);
+    let now = 1;
+    host.start(now);
+    while (host.phase !== 'fight') { now += 0.05; host.update(now, 0.05); client.update(now, 0.001, { steer: 0, drift: false, ability: false }); }
+    const drive = (angle: (t: number) => number, secs: number) => {
+      for (let t = 0; t < secs; t += 1 / 60) {
+        now += 1 / 60;
+        const b = client.bossAt(0, now), a = angle(t);
+        // Put on rails: only the counting is tested here.
+        Object.assign(client.car, { x: b.x + Math.cos(a) * 50, y: b.y + Math.sin(a) * 50 });
+        client.update(now, 1 / 60, { steer: 0, drift: false, ability: false });
+      }
+    };
+    drive((t) => Math.sin(t * 2) * 2.4, 6);
+    expect(client.laps).toBe(0);
+    const hp = host.hp, dist = client.distance;
+    drive((t) => Math.sin(12) * 2.4 + t * 2.5, 6); // over two laps, minus what is left of the swinging
+    now += 0.1;
+    client.update(now, 0.001, { steer: 0, drift: false, ability: false });
+    expect(client.laps).toBe(2);
+    expect(host.players.get('h')!.stats.laps).toBe(2);
+    expect(hp - host.hp - (client.distance - dist)).toBeGreaterThan(2 * LAP.damage - 10);
+    expect(hp - host.hp - (client.distance - dist)).toBeLessThan(2 * LAP.damage + 10);
+  });
+  it('layers attacks only in the allowed combinations', () => {
+    const ok = ['', 'n', 'h', 'b', 'bn', 'nn', 'bbn', 'bh', 'bb'];
+    for (const [tier, boss] of [[1, 'defender'], [4, 'claude'], [8, 'gemini'], [12, 'gc'], [12, 'chatgpt']] as const) {
+      let client!: Client;
+      const host: Host = new Host((m) => client.receive('h', structuredClone(m)), tier);
+      client = new Client('h', (m) => host.receive('h', m), () => {});
+      client.god = true;
+      host.forceBoss = boss; host.tier0 = tier;
+      host.addPlayer('h', 'h', 0, true);
+      let now = 1, seen = 0;
+      host.start(now);
+      while (now < 70 && host.tier === tier) {
+        now += 1 / 30;
+        host.update(now, 1 / 30);
+        client.update(now, 1 / 30, { steer: 0.5, drift: false, ability: false });
+        if (host.phase !== 'fight') continue;
+        const { layers, budget } = host.labInfo(), key = layers.map((l) => l.size[0]).sort().join('');
+        expect(ok, `${boss} tier ${tier}: ${key}`).toContain(key);
+        expect(layers.reduce((s, l) => s + l.cost, 0)).toBeLessThanOrEqual(budget);
+        seen = Math.max(seen, layers.length);
+      }
+      expect(seen).toBeGreaterThan(0);
+    }
+  });
+  it('skins travel to everybody, unknown ones become the default', () => {
+    const sent: any[] = [];
+    const host = new Host((m) => sent.push(structuredClone(m)), 3);
+    host.addPlayer('a', 'a', 0, true, 'sun');
+    host.receive('b', { m: 'hello', name: 'b', color: 0, skin: 'no such skin' as any });
+    const skins = () => sent.filter((m) => m.m === 'roster').at(-1).players.map((p: any) => p.skin);
+    expect(skins()).toEqual(['sun', 'mace']);
+    host.receive('b', { m: 'prof', name: 'b', color: 1, skin: 'sun' });
+    expect(skins()).toEqual(['sun', 'sun']);
+  });
+  it('a full lap around a cloud brings a friend back', () => {
+    const sent: any[] = [];
+    const host = new Host((m) => sent.push(m), 3);
+    host.addPlayer('a', 'a', 0, true); host.addPlayer('b', 'b', 1);
+    let now = 1;
+    host.start(now);
+    const car = (id: string, x: number, y: number) => host.receive(id, { m: 'car', c: [id, now, x, y, 0, 0, 0, 0, 100, 100, 0, 0, 0, 1, 0] });
+    while (host.phase !== 'fight') { now += 0.05; host.update(now, 0.05); }
+    car('a', 230, 120); car('b', 200, 120);
+    host.receive('b', { m: 'died', x: 200, y: 120, by: 0 });
+    expect(host.players.get('b')!.state).toBe('dead');
+    for (let i = 0; i <= 44; i++) { now += 0.04; const a = (i / 40) * Math.PI * 2; car('a', 200 + Math.cos(a) * 30, 120 + Math.sin(a) * 30); host.update(now, 0.04); }
+    expect(host.players.get('b')!.state).toBe('alive');
+    expect(sent.some((m) => m.m === 'state' && m.id === 'b' && m.s === 'alive' && m.by === 'a')).toBe(true);
+  });
+});

@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>WeAreKindaCooked: paper preview</title>
+<style>
+  html, body { margin: 0; background: #0f0c24; color: #eeebf8; font: 500 13px Rubik, 'Segoe UI', sans-serif; }
+  #nav { position: fixed; right: 8px; top: 6px; display: flex; gap: 4px; z-index: 5; }
+  #nav a { color: #fff; text-decoration: none; background: #252148; padding: 3px 8px; border-radius: 3px; opacity: .6; }
+  #nav a.on { opacity: 1; }
+  canvas { display: block; }
+</style>
+</head>
+<body>
+<nav id="nav"></nav>
+<div id="root"></div>
+<script type="module" src="/src/render/paper/preview.ts"></script>
+</body>
+</html>

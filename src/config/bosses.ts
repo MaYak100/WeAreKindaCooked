@@ -1,0 +1,257 @@
+import type { Knobs } from '../attacks/engine';
+import type { Size } from './game';
+import type { BossId } from '../core/types';
+
+/** One line of a moveset: a module, how often it is chosen, and knob overrides that give the boss its own style. */
+export interface Move {
+  mod: string;
+  /** Relative chance. Default 1. */ w?: number;
+  knobs?: Knobs;
+  /** Display name (phase call, "killed by"). */ name?: string;
+  /** Sizes of this move, if not the module's own. */ sizes?: Size[];
+  /** When it gives the budget back, if not the module's own (see ModuleDef). */ free?: number;
+}
+
+/** Meta attacks have no module of their own: the director handles them. */
+export type Unique = Move | { meta: 'regenerate' | 'plugins' | 'mirror' };
+
+export interface BossDef {
+  id: BossId;
+  /** Phase 0, 1, 2. */
+  uniques: [Unique, Unique, Unique];
+  shared: Move[];
+  move: {
+    /** px/s */ speed: number;
+    /** 0 = wanders anywhere, 1 = sits in the centre. */ center: number;
+    /** Seconds of rest between steps. */ rest: [number, number];
+  };
+  /** 2 for twins. */
+  bodies?: number;
+}
+
+/**
+ * Every boss has ~2/5..4/5 shared modules, re-tuned with knobs. Ranges are [easy, brutal]; see config/modules.ts.
+ * Any boss may come first or last: do not make one "harder" here, keep them comparable at the same intensity.
+ */
+export const BOSSES: Record<BossId, BossDef> = {
+  defender: {
+    id: 'defender',
+    move: { speed: 22, center: 0.6, rest: [0.6, 1.6] },
+    uniques: [
+      { mod: 'walls', knobs: { st: 'scan', gaps: 1, th: 6, v: [40, 66], gap: { size: [98, 84, 70] }, every: [2.3, 1.7], opp: { pick: [0, 1, 2] } } },
+      { mod: 'quarantine' },
+      { mod: 'leash' },
+    ],
+    shared: [
+      { mod: 'ring', knobs: { n: 4, w: 9, v: [32, 54] } }, // heavy, steady "shield" pulses
+      { mod: 'sniper', w: 0.8 },
+      { mod: 'select', knobs: { w: { size: [75, 102, 135] }, h: { size: [42, 54, 71] } } },
+      { mod: 'cone', w: 0.7 },
+      { mod: 'charge', w: 0.7 },
+      { mod: 'stream', knobs: { n: { size: [6, 8, 10] }, every: [1.8, 1.2], v: [34, 54] } },
+    ],
+  },
+  kaspersky: {
+    id: 'kaspersky',
+    move: { speed: 30, center: 0.4, rest: [0.3, 1] },
+    uniques: [
+      { mod: 'mark', sizes: ['normal', 'heavy'], knobs: { lead: 0.87, count: { size: [2, 4, 6] }, every: [0.8, 0.5], r: { size: [20, 23, 26] } } },
+      { mod: 'sniper', sizes: ['normal'], knobs: { count: 2 } },
+      { mod: 'vise', sizes: ['normal', 'heavy'], knobs: { every: [1.4, 1.15] } },
+    ],
+    shared: [
+      { mod: 'homing', w: 0.6 },
+      { mod: 'walls' },
+      { mod: 'stream', w: 0.7, knobs: { aim: 'player', n: { size: [3, 3, 4] }, arc: 1.28, every: [1.4, 1], v: [52, 80], step: 0, r: { size: [4.5, 5.2, 6] } } },
+      { mod: 'cut', w: 0.8 },
+      { mod: 'charge', knobs: { rest: [0.35, 0.15], trail: 0 } },
+      { mod: 'stalker', w: 0.7 },
+      { mod: 'ring', knobs: { n: 3, w: 6, gap: 87, v: [46, 76] } }, // thinner and faster than the others
+    ],
+  },
+  firewall: {
+    id: 'firewall',
+    move: { speed: 14, center: 0.85, rest: [1, 2.4] },
+    uniques: [
+      { mod: 'portwall' },
+      { mod: 'comb', knobs: { scroll: { pick: [0, 22] }, live: 0.46, every: [1.7, 1.2] } },
+      { mod: 'rain' },
+    ],
+    shared: [
+      { mod: 'walls', knobs: { th: 9, v: [34, 52], every: [3.2, 2.4] } },
+      { mod: 'edge', w: 0.9 },
+      { mod: 'turret', w: 0.8 },
+      { mod: 'ring', knobs: { n: 4, w: 11, v: [28, 44] } },
+      { mod: 'grid', w: 0.7 },
+      { mod: 'shrink', w: 0.5 },
+    ],
+  },
+  gc: {
+    id: 'gc',
+    move: { speed: 26, center: 0.55, rest: [0.5, 1.4] },
+    uniques: [
+      { mod: 'gravity', knobs: { count: { size: [3, 4, 5] }, g: [54, 84] } },
+      { mod: 'vortex' },
+      { mod: 'collect' },
+    ],
+    shared: [
+      { mod: 'ring', knobs: { dir: -1, n: 3, v: [34, 56], every: [3, 2.2], rot: { pick: [0, 0.12, -0.12] } } }, // swallows inward
+      { mod: 'boomer', knobs: { curve: 0.35 } },
+      { mod: 'tidal' },
+      { mod: 'zip', w: 0.8, knobs: { depth: 1 } },
+      { mod: 'stream', knobs: { n: { size: [1, 2, 2] }, arc: 6.2832, count: { size: [9, 12, 15] }, every: [0.5, 0.32], step: { pick: [0.42, -0.42] }, v: [36, 54] } }, // spiral: here a volley is one step of it, not a wave
+      { mod: 'blade', w: 0.8 },
+      { mod: 'select', w: 0.7 },
+    ],
+  },
+  taskmgr: {
+    id: 'taskmgr',
+    move: { speed: 20, center: 0.6, rest: [0.8, 1.6] },
+    uniques: [
+      { mod: 'queue', knobs: { n: { size: [8, 11, 14] }, snakes: { size: [1, 1, 2] } } },
+      { mod: 'tidal', knobs: { graph: 1 } },
+      { mod: 'edge', name: 'End Task', knobs: { fling: [85, 130], depth: { size: [74, 86, 98] } } },
+    ],
+    shared: [
+      { mod: 'select', knobs: { every: [0.85, 0.55] } },
+      { mod: 'grid' },
+      { mod: 'popups', w: 0.6 },
+      { mod: 'belts', name: 'Open Windows', knobs: { axis: 1 } },
+      { mod: 'ring', knobs: { n: 4, every: [2.3, 1.7], v: [38, 58] } },
+      { mod: 'sniper', w: 0.7 },
+      { mod: 'charge', w: 0.6 },
+    ],
+  },
+  defrag: {
+    id: 'defrag',
+    move: { speed: 18, center: 0.7, rest: [0.8, 2] },
+    uniques: [
+      { mod: 'tiles' },
+      { mod: 'zip', knobs: { depth: { pick: [1, 2, 2] }, count: { size: [2, 3, 4] } } },
+      { mod: 'belts', name: 'Moving Blocks', knobs: { push: [26, 44], rows: { size: [3, 4, 5] }, iw: { size: [35, 40, 46] }, gap: { size: [98, 90, 82] }, axis: 0, st: 'block' } },
+    ],
+    shared: [
+      { mod: 'walls', knobs: { th: 11, v: [34, 54] } },
+      { mod: 'comb', w: 0.8, knobs: { strip: 28 } },
+      { mod: 'bounce', knobs: { st: 'block', fire: 2.2 } },
+      { mod: 'stream', knobs: { n: { size: [3, 4, 5] }, arc: 6.2832, every: [1.2, 0.85], step: 0.7854, v: [40, 62], r: { size: [4.5, 5.2, 6] } } },
+      { mod: 'shrink', w: 0.5 },
+      { mod: 'cone', w: 0.6 },
+    ],
+  },
+  claude: {
+    id: 'claude',
+    move: { speed: 18, center: 0.75, rest: [0.8, 1.8] },
+    uniques: [
+      { mod: 'sniper', name: 'Attention', sizes: ['normal'], knobs: { side: 1, sideA: 0.5, track: [1.2, 0.9] } }, // multi-head
+      { mod: 'tokens' },
+      { mod: 'context' },
+    ],
+    shared: [
+      { mod: 'star', knobs: { n: { size: [4, 6, 7] } } },
+      { mod: 'stream', knobs: { n: { size: [6, 8, 10] }, curve: { pick: [0.14, -0.14] }, v: [36, 54], every: [1.7, 1.2] } },
+      { mod: 'radar', w: 0.7 },
+      { mod: 'mark', w: 0.8 },
+      { mod: 'ring', knobs: { n: 4, gap: 72, v: [30, 48], rot: { pick: [0.1, -0.1] } } },
+      { mod: 'islands', w: 0.6 },
+    ],
+  },
+  chatgpt: {
+    id: 'chatgpt',
+    move: { speed: 24, center: 0.5, rest: [0.5, 1.4] },
+    uniques: [
+      { mod: 'worm' },
+      { meta: 'regenerate' },
+      { meta: 'plugins' },
+    ],
+    shared: [
+      { mod: 'walls' },
+      { mod: 'belts', name: 'Chat History' },
+      { mod: 'ring', knobs: { n: 3, rot: { pick: [0.14, -0.14] }, v: [34, 56] } },
+      { mod: 'stream', knobs: { n: { size: [3, 4, 5] }, arc: 2.12, aim: 'player', step: 0, every: [1.7, 1.25], sineA: 12, sineF: 2.2, v: [42, 62], r: { size: [4.5, 5.2, 6] } } },
+      { mod: 'boomer' },
+      { mod: 'queue', w: 0.8 },
+      { mod: 'gravity', w: 0.5 },
+    ],
+  },
+  gemini: {
+    id: 'gemini',
+    bodies: 2,
+    move: { speed: 30, center: 0.3, rest: [0.2, 0.8] },
+    uniques: [
+      { mod: 'tether', knobs: { on: 3.28 } },
+      { meta: 'mirror' },
+      { mod: 'split', knobs: { hw: { size: [25, 29, 33] }, push: [38, 58] } },
+    ],
+    shared: [
+      { mod: 'ring', knobs: { n: 4, gap: 81, v: [34, 54] } },
+      { mod: 'stream', w: 0.8, knobs: { n: { size: [4, 6, 7] }, every: [1.7, 1.2], v: [36, 56] } },
+      { mod: 'tidal' },
+      { mod: 'star', w: 0.8, knobs: { n: { size: [3, 4, 5] } } },
+      { mod: 'charge' },
+      { mod: 'select', w: 0.8 },
+      { mod: 'mark', w: 0.8, knobs: { lead: 0.6 } },
+      { mod: 'cut', w: 0.6 },
+    ],
+  },
+  mcafee: {
+    id: 'mcafee',
+    move: { speed: 24, center: 0.5, rest: [0.4, 1.4] },
+    uniques: [
+      { mod: 'popups', knobs: { cascade: 1, count: { size: [4, 6, 8] }, every: [0.32, 0.2], live: 4.4 } },
+      { mod: 'belts', name: 'Banner Carousel', knobs: { push: 0, iw: { size: [58, 67, 77] }, gap: { size: [107, 98, 89] }, axis: 0, st: 'banner' } },
+      { mod: 'bounce', name: 'Toolbars', knobs: { tail: { size: [4, 6, 7] }, fire: 0, n: { size: [1, 2, 3] }, st: 'logo', live: 7.8 } },
+    ],
+    shared: [
+      { mod: 'stalker' }, // "are you still there?"
+      { mod: 'zip' },
+      { mod: 'stream', knobs: { aim: 'player', n: { size: [4, 5, 6] }, arc: 1.92, seq: 0.12, step: 0, every: [2.1, 1.6], v: [46, 70], r: { size: [4.5, 5.2, 6] } } }, // sequential fan
+      { mod: 'ring', knobs: { n: 3, v: [38, 60] } },
+      { mod: 'edge', w: 0.8 },
+      { mod: 'charge', w: 0.7, knobs: { trail: 1 } },
+    ],
+  },
+  ccleaner: {
+    id: 'ccleaner',
+    move: { speed: 28, center: 0.45, rest: [0.3, 1.2] },
+    uniques: [
+      { mod: 'walls', name: 'Cleanup', knobs: { sway: 25.6, swayF: [1, 1.5], gaps: 2, gap: { size: [87, 74, 62] }, th: 8, every: [2.5, 1.8], v: [36, 58], st: 'brush' } },
+      { mod: 'grid', name: 'Registry', knobs: { nx: { size: [3, 4, 5] }, ny: { size: [2, 2, 3] } } },
+      { mod: 'cut', name: 'Shredder', knobs: { n: { size: [2, 3, 3] } } },
+    ],
+    shared: [
+      { mod: 'blade', knobs: { n: { size: [2, 3, 4] }, om: [0.9, 1.5] } },
+      { mod: 'beams' },
+      { mod: 'boomer', knobs: { n: { size: [3, 4, 5] } } },
+      { mod: 'rain', w: 0.7, knobs: { both: 0, every: [0.38, 0.22] } },
+      { mod: 'charge', w: 0.8, knobs: { trail: 1 } },
+      { mod: 'cone', w: 0.6 },
+    ],
+  },
+  update: {
+    id: 'update',
+    move: { speed: 12, center: 0.9, rest: [1, 2.4] },
+    uniques: [
+      { mod: 'star', name: 'Loading Spinner', knobs: { n: { size: [3, 5, 6] }, count: { size: [2, 4, 6] }, every: [1.1, 0.75] } },
+      { mod: 'stream', name: 'Do Not Turn Off', knobs: { n: { size: [7, 9, 11] }, count: { size: [2, 3, 4] }, every: [1.4, 1.05], freeze: [1.8, 1.4], freezeFor: [1.2, 1], v: [44, 66], step: 0.21 } },
+      { mod: 'dark', name: 'Restarting' },
+    ],
+    shared: [
+      { mod: 'ring', knobs: { n: 3, every: [2.8, 2], v: [36, 58] } },
+      { mod: 'beams', w: 0.9 },
+      { mod: 'tidal', w: 0.7 },
+      { mod: 'turret', w: 0.7 },
+      { mod: 'mark', w: 0.8 },
+      { mod: 'islands', w: 0.5 },
+      { mod: 'homing', w: 0.4 },
+    ],
+  },
+};
+
+/** Any boss may also throw one of these in (rarely), so no moveset is fully predictable. */
+export const WILDCARDS: Move[] = [
+  { mod: 'ring' }, { mod: 'walls' }, { mod: 'stream' }, { mod: 'queue' }, { mod: 'mark' }, { mod: 'select' }, { mod: 'charge' },
+  { mod: 'cut' }, { mod: 'homing' }, { mod: 'zip' }, { mod: 'turret' }, { mod: 'leash' }, { mod: 'islands' }, { mod: 'vise' }, { mod: 'belts' }, { mod: 'tidal' },
+];
+export const WILDCARD_CHANCE = 0.12;
+export const BOSS_IDS = Object.keys(BOSSES) as BossId[];

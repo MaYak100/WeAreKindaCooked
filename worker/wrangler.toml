@@ -1,0 +1,7 @@
+name = "wakc-turn"
+main = "turn.js"
+compatibility_date = "2026-01-01"
+
+[vars]
+# Comma separated origins of your deployed game, without a trailing slash.
+ALLOWED_ORIGIN = "https://your-game.pages.dev,http://localhost:5173"

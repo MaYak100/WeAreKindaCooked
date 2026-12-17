@@ -1,0 +1,26 @@
+// Dev helper: walks boss death -> upgrade -> game over and takes screenshots.
+import { chromium } from 'playwright-core';
+const [w = '1280', h = '720'] = process.argv.slice(2);
+const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--mute-audio'] });
+const p = await b.newPage({ viewport: { width: +w, height: +h } });
+p.on('pageerror', (e) => console.log('[pageerror]', e.stack?.slice(0, 500)));
+p.on('console', (m) => { if (m.type() === 'error') console.log('[error]', m.text().slice(0, 300)); });
+const shot = (n) => p.screenshot({ path: `shots/game/flow-${w}-${n}.png` });
+await p.goto('http://localhost:5173/?auto=solo&god=1&boss=mcafee&tier=2&name=tester');
+await p.waitForTimeout(5000);
+await p.evaluate(() => { const h = window.wakc.session.host; h.hp = h.boss.hpMax * 0.66; });
+await p.waitForTimeout(500); await shot('phase');
+await p.waitForTimeout(3500);
+await p.evaluate(() => { window.wakc.session.host.hp = 5; });
+await p.waitForTimeout(650); await shot('deleted');
+await p.waitForTimeout(700); await shot('deleted2');
+await p.waitForTimeout(2600); await shot('upgrade');
+await p.keyboard.press('Digit3');
+await p.waitForTimeout(350); await shot('picked');
+await p.waitForTimeout(3800); await shot('next');
+await p.keyboard.press('KeyE'); await p.waitForTimeout(150); await shot('ability');
+await p.evaluate(() => { const c = window.wakc.session.client; c.god = false; c.hp = 1; c.abilityOn = 0; c.frame.haz.push(); const r = window.wakc.session.client; });
+await p.waitForFunction(() => window.wakc.session.client.state === 'dead' || window.wakc.session.client.phase === 'over', null, { timeout: 60000 });
+await p.waitForTimeout(250); await shot('dead1'); await p.waitForTimeout(700); await shot('dead2');
+await p.waitForTimeout(2200); await shot('over');
+await b.close();

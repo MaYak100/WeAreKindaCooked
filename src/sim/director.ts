@@ -1,0 +1,240 @@
+import { DIFFICULTY, SIZES, type Size } from '../config/game';
+import { BOSSES, WILDCARDS, WILDCARD_CHANCE, type Move, type Unique } from '../config/bosses';
+import { BOSS_TEXT } from '../config/bossText';
+import { MODULES, freeOf, moduleDef, sizesOf } from '../config/modules';
+import { resolveKnobs, type Atk } from '../attacks/engine';
+import { clamp } from '../core/math';
+import type { Rng } from '../core/rng';
+import type { BossId } from '../core/types';
+
+/** What the director needs from the host. */
+export interface DirectorHost {
+  now: number;
+  rng: Rng;
+  /** Publish an attack. Returns its duration in seconds. */
+  launch(e: Omit<Atk, 'id'>, name: string): { id: number; dur: number };
+}
+
+interface Active {
+  id: number; mod: string; name: string; size: Size; excl: string[]; rev: boolean;
+  /** Start, real end, and how long before the end the budget comes back. */ from: number; end: number; free: number;
+  /** Runs until the boss dies: scenery, not counted. */ persistent: boolean;
+}
+interface Pick { m: Unique; unique: boolean; size: Size }
+const costOf = (s: Size) => DIFFICULTY.sizes[s].cost;
+
+const MODULE_NAMES: Record<string, string> = {
+  ring: 'Ring Wave', walls: 'Walls', portwall: 'Open Ports', tidal: 'Tidal Wave', comb: 'Comb', grid: 'Cut Grid', beams: 'Rotating Beams', star: 'Beam Star',
+  cut: 'Freezing Cut', cone: 'Front Cone', sniper: 'Sniper Lock', stream: 'Bullet Stream', rain: 'Bullet Rain', zip: 'Zip Bomb', turret: 'Planted Nodes',
+  boomer: 'Boomerangs', bounce: 'Bouncers', blade: 'Orbit Blade', select: 'Select & Delete', queue: 'Process Queue', mark: 'Mark', stalker: 'Stalker Zone',
+  homing: 'Homing Missiles', worm: 'Worm', islands: 'Safe Islands', radar: 'Radar', leash: 'Leash', vise: 'Vise', edge: 'Pistons', shrink: 'Shrink',
+  gravity: 'Gravity', popups: 'Pop-ups', belts: 'Conveyor', charge: 'Charge',
+};
+export const moveName = (m: Move) => m.name ?? MODULE_NAMES[m.mod] ?? m.mod;
+
+/** Decides which attack runs when. All tuning comes from DIFFICULTY, MODULES and BOSSES. */
+export class Director {
+  phase = 0;
+  mirror = false;
+  private active: Active[] = [];
+  private readyAt = 0;
+  private cooldown = new Map<string, number>();
+  private last = '';
+  /** What the running normal attack will share the full budget with. */
+  private company: Size = 'back';
+  private forced: number | null = 0;
+  private history: { e: Omit<Atk, 'id'>; name: string; size: Size }[] = [];
+  private sinceUnique = 0;
+  /** Attack lab: this move in this size is always on the screen, the boss builds everything else around it by the normal rules. */
+  private focus: Unique | null = null;
+  private focusSize: Size = 'normal';
+  /** Attack lab: casts of the rated attack, its release time while it is being tuned, and the last one that gave its budget back. */
+  readonly focusIds = new Set<number>();
+  focusFree: number | null = null;
+  freed = 0;
+  /** How long attacks keep their budget on this tier. The lab shows a lone attack without it. */
+  hold: number;
+
+  get load() { return this.active.reduce((s, a) => s + (a.persistent ? 0 : costOf(a.size)), 0); }
+  get budget() {
+    const b = DIFFICULTY.budget(this.tier, this.phase);
+    return this.focus ? Math.max(b, this.focusSize === 'normal' ? 2 : 3) : b;
+  }
+  get layers() { return this.active.filter((a) => !a.persistent).map((a) => ({ id: a.id, name: a.name, size: a.size, cost: costOf(a.size), dur: a.end - a.from })); }
+
+  constructor(private boss: BossId, private tier: number, private bodies: number) { this.hold = DIFFICULTY.hold(tier); }
+
+  /** A new phase: unlocks its unique attack and plays it first. */
+  setPhase(i: number, now: number, lull: number) {
+    this.phase = i;
+    this.forced = this.focus ? null : i;
+    this.readyAt = now + lull;
+    const u = BOSSES[this.boss].uniques[i];
+    if ('meta' in u && u.meta === 'mirror') { this.mirror = true; this.forced = null; }
+  }
+  /** Attack lab, before the fight starts. */
+  rehearse(u: Unique, size: Size) {
+    // Mirroring is not a cast of its own: the whole fight is mirrored.
+    if ('meta' in u && u.meta === 'mirror') { this.mirror = true; return; }
+    this.focus = u;
+    this.focusSize = size;
+  }
+  /** Attacks with no natural end stay through a phase change. */
+  persistentIds() { return this.active.filter((a) => a.persistent).map((a) => a.id); }
+  cleared(keep: number[]) { this.active = this.active.filter((a) => keep.includes(a.id)); }
+  delay(until: number) { this.readyAt = Math.max(this.readyAt, until); }
+
+  /** Budget comes back a little before an attack is really over. */
+  expire(now: number) {
+    this.active = this.active.filter((a) => {
+      const own = this.focusIds.has(a.id), free = own && this.focusFree !== null ? this.focusFree : a.free;
+      if (a.persistent || now < a.from + Math.max(0.2, a.end - a.from - free) * this.hold) return true;
+      if (own) this.freed = a.id;
+      return false;
+    });
+  }
+
+  update(h: DirectorHost, rage: number) {
+    const { now, rng } = h;
+    this.expire(now);
+    if (now < this.readyAt || this.load >= this.budget) return;
+    const move = this.choose(rng, now);
+    if (!move) return;
+    this.cast(h, move, rage);
+    if (move.size === 'normal') this.company = rng.chance(0.5) ? 'normal' : 'back';
+    if (move.m === this.focus) this.focusIds.add(this.active[this.active.length - 1].id);
+    this.readyAt = now + DIFFICULTY.stagger;
+  }
+
+  /** Something that is not just a background is running. */
+  private get lead() { return this.active.some((a) => !a.persistent && a.size !== 'back'); }
+
+  private fits(mod: string, size: Size, now: number, budget: number, ignoreCd = false) {
+    if (this.load + costOf(size) > budget || (size === 'back' && !this.lead)) return false;
+    if (!ignoreCd && (this.cooldown.get(mod) ?? 0) > now) return false;
+    if (this.active.some((a) => a.mod === mod && !a.persistent)) return false;
+    return !moduleDef(mod).excl?.some((g) => this.active.some((a) => a.excl.includes(g)));
+  }
+
+  /** The sizes a move could be cast in right now, with their chances. */
+  private sizes(u: Unique, unique: boolean, now: number, budget: number, ignoreCd = false): { size: Size; w: number }[] {
+    if ('meta' in u) {
+      if (u.meta === 'regenerate') return this.active.some((a) => a.rev) ? [] : this.past().filter((q) => this.fits(q.e.mod, q.size, now, budget, true)).map((q) => ({ size: q.size, w: 1 }));
+      return u.meta === 'plugins' && this.borrowed(now, budget).length ? [{ size: 'normal', w: 1 }] : [];
+    }
+    const all = sizesOf(u), h = DIFFICULTY.heavyChance, w = { back: 1, normal: 1 - h, heavy: h };
+    // A boss's own attack is never just a background, unless it is made to be one.
+    return all.filter((s) => !(unique && s === 'back' && all.length > 1) && this.fits(u.mod, s, now, budget, ignoreCd)).map((s) => ({ size: s, w: w[s] }));
+  }
+
+  private choose(rng: Rng, now: number): Pick | null {
+    const def = BOSSES[this.boss], empty = this.load === 0;
+    let budget = this.budget;
+    if (this.forced !== null) {
+      // The debut of a phase: as big as the budget allows.
+      const u = def.uniques[this.forced], can = this.sizes(u, true, now, budget, true);
+      if (!can.length && !empty) return null;
+      this.forced = null;
+      return { m: u, unique: true, size: can.at(-1)?.size ?? ('mod' in u ? sizesOf(u)[0] : 'normal') };
+    }
+    const f = this.focus;
+    let avoid: string[] = [], not = '';
+    if (f && !this.active.some((a) => this.focusIds.has(a.id))) {
+      if ('meta' in f) {
+        const can = this.sizes(f, true, now, budget, true);
+        if (can.length) return { m: f, unique: true, size: rng.pick(can).size };
+      } else if (this.focusSize !== 'back' || this.lead) {
+        return empty || this.fits(f.mod, this.focusSize, now, budget, true) ? { m: f, unique: true, size: this.focusSize } : null; // or wait for a place
+      } else {
+        // A background needs something to lie under: pick a lead that leaves room for it.
+        budget -= costOf('back');
+        avoid = moduleDef(f.mod).excl ?? []; not = f.mod;
+      }
+    }
+    // With the full budget a normal attack gets either a second normal one or backgrounds. It was decided when it started.
+    const pair = this.lead && budget === costOf('normal') * 2 && !this.active.some((a) => a.size === 'heavy'), want = this.company;
+    if (pair && want === 'normal' && this.load > costOf('normal')) return null; // wait until the old background is gone
+    const pool: (Pick & { w: number })[] = [];
+    const add = (m: Unique, unique: boolean, w: number) => {
+      if ('mod' in m && (m.mod === not || moduleDef(m.mod).excl?.some((g) => avoid.includes(g)))) return;
+      const all = this.sizes(m, unique, now, budget), wanted = pair ? all.filter((q) => q.size === want) : all, can = wanted.length ? wanted : all;
+      if (can.length) pool.push({ m, unique, w, size: rng.weighted(can, (q) => q.w).size });
+    };
+    // Uniques become more likely the longer they have not been seen.
+    for (let i = 0; i <= this.phase; i++) add(def.uniques[i], true, 1.3 + this.sinceUnique * 0.8);
+    for (const m of def.shared) if (m.mod !== this.last) add(m, false, m.w ?? 1);
+    if (rng.chance(WILDCARD_CHANCE)) add(rng.pick(WILDCARDS), false, 99);
+    const picked = pair ? pool.filter((p) => p.size === want) : pool, from = picked.length ? picked : pool;
+    return from.length ? rng.weighted(from, (p) => p.w) : null;
+  }
+
+  /** Attack lab: play exactly this move now, at a fixed intensity. Returns the module that was cast. */
+  castOnly(h: DirectorHost, u: Unique, intensity: number, size: Size) {
+    this.active = [];
+    this.hold = 1;
+    this.cooldown.clear();
+    const mark = () => this.focusIds.add(this.active[this.active.length - 1].id);
+    this.mirror = 'meta' in u && u.meta === 'mirror';
+    const shared = BOSSES[this.boss].shared;
+    let m: Unique = u;
+    if (this.mirror) m = h.rng.pick(shared.filter((s) => !moduleDef(s.mod).noMirror));
+    // Regenerate needs something to rewind: first the original, then the same attack backwards.
+    if ('meta' in u && u.meta === 'regenerate' && !this.history.length) m = h.rng.pick(shared.filter((s) => moduleDef(s.mod).reversible));
+    else if ('meta' in u && u.meta === 'regenerate') { this.cast(h, { m: u, unique: true, size }, 0, intensity); this.history = []; mark(); return; }
+    this.cast(h, { m, unique: false, size }, 0, intensity);
+    mark();
+    if ('mod' in u && u.mod === 'dark') this.cast(h, { m: h.rng.pick(shared), unique: false, size: 'normal' }, 0, intensity); // darkness alone is not an attack
+  }
+
+  private cast(h: DirectorHost, pick: Pick, rage: number, fixed?: number) {
+    const { rng } = h;
+    this.sinceUnique = pick.unique ? 0 : this.sinceUnique + 1;
+    let intensity = DIFFICULTY.intensity(this.tier, this.phase) + rage * 0.08 + rng.range(-0.06, 0.06);
+    if (fixed !== undefined) intensity = fixed;
+    let mx = 0, m: Move, name: string;
+    const text = BOSS_TEXT[this.boss];
+
+    if ('meta' in pick.m) {
+      name = text.uniques[this.uniqueIndex(pick.m)];
+      if (pick.m.meta === 'regenerate') {
+        const past = this.past(), same = past.filter((q) => q.size === pick.size && this.fits(q.e.mod, q.size, h.now, 99, true));
+        if (past.length) {
+          const q = rng.pick(same.length ? same : past);
+          // Same seed, anchors and host decisions: literally the same attack, backwards.
+          this.launch(h, { ...q.e, t: 0, rev: 1, d: structuredClone(q.e.d) }, name, q.size, DIFFICULTY.free);
+          return;
+        }
+        m = { mod: 'ring' };
+      } else {
+        const ids = this.borrowed(h.now, 99);
+        m = { mod: ids.length ? rng.pick(ids) : 'ring' };
+        mx = 1;
+      }
+    } else {
+      m = pick.m;
+      const ui = this.uniqueIndex(m);
+      name = ui >= 0 ? text.uniques[ui] : moveName(m);
+    }
+    const def = moduleDef(m.mod);
+    if (this.mirror && !def.noMirror) mx = 1;
+    if (def.maxTier) intensity = Math.min(intensity, DIFFICULTY.intensity(def.maxTier, this.phase));
+    const p = resolveKnobs(def, m.knobs, clamp(intensity, 0, 1.2), rng, mx ? SIZES[Math.max(0, SIZES.indexOf(pick.size) - 1)] : pick.size);
+    this.launch(h, { mod: m.mod, t: 0, seed: rng.seed(), p, bi: rng.int(0, this.bodies - 1), d: { k: {} }, mx: mx || undefined }, name, pick.size, freeOf(m));
+  }
+
+  /** What Plugins may steal from the others. */
+  private borrowed(now: number, budget: number) { return Object.keys(MODULES).filter((id) => !MODULES[id].noMirror && !MODULES[id].noBorrow && this.fits(id, 'normal', now, budget, true)); }
+  /** What Regenerate could rewind. */
+  private past() { return this.history.filter((q) => MODULES[q.e.mod]?.reversible && !q.e.rev && !q.e.p.ret); }
+  private uniqueIndex(m: Unique) { return BOSSES[this.boss].uniques.indexOf(m); }
+
+  private launch(h: DirectorHost, e: Omit<Atk, 'id'>, name: string, size: Size, free: number) {
+    const def = moduleDef(e.mod);
+    const r = h.launch(e, name);
+    const persistent = !isFinite(r.dur);
+    this.active.push({ id: r.id, mod: e.mod, name, size, excl: def.excl ?? [], rev: !!e.rev, from: h.now, end: h.now + r.dur, free, persistent });
+    this.cooldown.set(e.mod, persistent ? Infinity : h.now + Math.min(r.dur, 6) + (def.cd ?? 1.5));
+    this.last = e.mod;
+    if (!e.rev) { this.history.push({ e, name, size }); if (this.history.length > 8) this.history.shift(); }
+  }
+}

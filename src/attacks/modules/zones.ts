@@ -1,0 +1,374 @@
+import { define } from '../engine';
+import { Fade, Live, Tele, type Frame } from '../frame';
+import { H, TAU, W, ahead, axRect, chase, clamp, clamp01, everyone, hypot, pickTarget, round1, slot, strike } from '../util';
+
+define('select', {
+  tick(h, e, p, t) {
+    for (let i = 0; i < Math.round(p.count); i++) {
+      if (e.d.k[i] || t < i * p.every) continue;
+      const tg = chase(h, e, h.rng);
+      const c = tg ? ahead(tg, 0.35) : [h.rng.range(50, W - 50), h.rng.range(40, H - 40)];
+      h.patch(e, i, [round1(clamp(c[0], p.w / 3, W - p.w / 3)), round1(clamp(c[1], p.h / 3, H - p.h / 3))]);
+    }
+  },
+  make(e, p) {
+    const count = Math.round(p.count);
+    return {
+      dur: (count - 1) * p.every + p.tele + p.live + 0.25,
+      sample(t, f) {
+        for (let i = 0; i < count; i++) {
+          const c = e.d.k[i];
+          if (c) strike(t - i * p.every, p.tele, p.live, 0.25, (s, k) => {
+            f.rect(c[0], c[1], p.w / 2, p.h / 2, 0, s, k, 'select');
+            if (s === Tele) {
+              const u = clamp01(k / 0.3);
+              f.mark('marquee', { x: c[0] - p.w / 2, y: c[1] - p.h / 2, x2: p.w * u, y2: p.h * u, p: k });
+            }
+          });
+        }
+      },
+    };
+  },
+});
+
+define('queue', {
+  plan(h, e, p, rng) {
+    const v: number[] = [], ts = h.targets();
+    for (let i = 0; i < Math.round(p.snakes); i++) {
+      const tg = ts.length ? ts[(i + rng.int(0, 3)) % ts.length] : null;
+      const at = tg ? ahead(tg, 0.6) : [rng.range(60, W - 60), rng.range(50, H - 50)];
+      v.push(round1(at[0]), round1(at[1]), tg ? Math.round(tg.a * 100) / 100 : rng.angle());
+    }
+    e.d.k[0] = v;
+  },
+  make(e, p, rng) {
+    const n = Math.round(p.n), st = e.d.k[0] || [];
+    const snakes: number[][] = [];
+    for (let i = 0; i < st.length; i += 3) {
+      let x = st[i], y = st[i + 1], a = st[i + 2], bend = rng.range(-0.5, 0.5);
+      const pts: number[] = [];
+      for (let j = 0; j < n; j++) {
+        pts.push(x, y);
+        if (rng.chance(0.3)) bend = rng.range(-0.75, 0.75);
+        a += bend;
+        const d = p.r * 1.45;
+        let nx = x + Math.cos(a) * d, ny = y + Math.sin(a) * d;
+        if (nx < 18 || nx > W - 18) { a = Math.PI - a; nx = x + Math.cos(a) * d; }
+        if (ny < 18 || ny > H - 18) { a = -a; ny = y + Math.sin(a) * d; }
+        x = clamp(nx, 12, W - 12); y = clamp(ny, 12, H - 12);
+      }
+      snakes.push(pts);
+    }
+    return {
+      dur: (n - 1) * p.every + p.tele + p.live + 0.25,
+      sample(t, f) {
+        for (const pts of snakes) for (let j = 0; j < n; j++)
+          strike(t - j * p.every, p.tele, p.live, 0.25, (s, k) => f.circle(pts[j * 2], pts[j * 2 + 1], p.r, s, k, 'zone'));
+      },
+    };
+  },
+});
+
+define('mark', {
+  plan(h, e, _p, rng) { everyone(h, e, rng); },
+  tick(h, e, p, t) {
+    for (let i = 0; i < Math.round(p.count); i++) e.d.tg!.forEach((id, j) => {
+      if (e.d.k[slot(i, j)] || t < i * p.every + j * p.stagger) return;
+      const q = h.targets().find((z) => z.id === id);
+      if (q) { const c = ahead(q, p.lead); h.patch(e, slot(i, j), [round1(c[0]), round1(c[1]), round1(q.x), round1(q.y)]); }
+    });
+  },
+  make(e, p) {
+    const count = Math.round(p.count), men = (e.d.tg || []).length;
+    return {
+      dur: (count - 1) * p.every + Math.max(0, men - 1) * p.stagger + p.tele + p.live + 0.25,
+      sample(t, f) {
+        for (let i = 0; i < count; i++) for (let j = 0; j < men; j++) {
+          const v = e.d.k[slot(i, j)];
+          if (v) strike(t - i * p.every - j * p.stagger, p.tele, p.live, 0.25, (s, k) => {
+            f.circle(v[0], v[1], p.r, s, k, 'zone');
+            if (p.lead && s === Tele && k < 0.5) f.mark('line', { x: v[2], y: v[3], x2: v[0], y2: v[1], p: 1 - k });
+          });
+        }
+      },
+    };
+  },
+});
+
+define('islands', {
+  make(_e, p, rng) {
+    const n = Math.round(p.n);
+    const is = Array.from({ length: n }, (_, i) => ({
+      cx: (W * (i + 0.5)) / n, cy: H / 2, ax: rng.range(22, 40), ay: rng.range(34, 62), a: rng.angle(), b: rng.angle(), d: rng.sign(),
+    }));
+    return {
+      dur: p.tele + p.live + 0.35,
+      sample(t, f) {
+        const q = Math.max(0, t - p.tele);
+        const safe = is.map((o) => ({
+          x: o.cx + Math.cos(o.a + q * p.sp * TAU * 0.5 * o.d) * o.ax, y: o.cy + Math.sin(o.b + q * p.sp * TAU * 0.5) * o.ay, r: p.r,
+        }));
+        strike(t, p.tele, p.live, 0.35, (s, k) => { f.outside(safe, s, k).drain = true; });
+      },
+    };
+  },
+});
+
+define('leash', {
+  make(e, p, _rng, ctx) {
+    return {
+      dur: p.tele + p.live + 0.35,
+      sample(t, f) {
+        const b = ctx.boss(e.bi, e.t + t);
+        strike(t, p.tele, p.live, 0.35, (s, k) => { f.outside([{ x: b.x, y: b.y, r: p.r }], s, k).drain = true; });
+      },
+    };
+  },
+});
+
+define('vise', {
+  plan(h, e, _p, rng) { everyone(h, e, rng); },
+  tick(h, e, p, t) {
+    for (let i = 0; i < Math.round(p.count); i++) e.d.tg!.forEach((id, j) => {
+      if (e.d.k[slot(i, j)] || t < i * p.every + j * p.stagger) return;
+      const q = h.targets().find((z) => z.id === id);
+      if (q) { const c = ahead(q, p.lead); h.patch(e, slot(i, j), [round1(c[0]), round1(c[1]), Math.round(Math.atan2(q.vy, q.vx) * 100) / 100]); }
+    });
+  },
+  make(e, p) {
+    const count = Math.round(p.count), th = 9, men = (e.d.tg || []).length;
+    return {
+      dur: (count - 1) * p.every + Math.max(0, men - 1) * p.stagger + p.tele + p.close + 0.4,
+      sample(t, f) {
+        for (let i = 0; i < count; i++) for (let j = 0; j < men; j++) {
+          const v = e.d.k[slot(i, j)];
+          if (v) strike(t - i * p.every - j * p.stagger, p.tele, p.close + 0.12, 0.25, (s, k) => {
+            const u = s === Tele ? 0 : s === Live ? clamp01(k / p.close) : 1;
+            const off = p.gap + th - u * u * p.gap;
+            const a = v[2], nx = -Math.sin(a), ny = Math.cos(a);
+            if (s === Tele) f.rect(v[0], v[1], p.len, p.gap, a, Tele, k * 0.6, 'zone');
+            for (const d of [-1, 1]) f.rect(v[0] + nx * off * d, v[1] + ny * off * d, p.len, th, a, s, k, 'jaw', d);
+          });
+        }
+      },
+    };
+  },
+});
+
+define('edge', {
+  make(_e, p, rng) {
+    const side = p.side < 0 ? rng.int(0, 3) : p.side, count = Math.round(p.count);
+    const horizontal = side === 0 || side === 2; // pistons move along x
+    const len = horizontal ? H : W, n = Math.round(horizontal ? p.slots * 0.75 : p.slots), slot = len / n;
+    const L = horizontal ? W : H;
+    const depth = Math.min(p.depth * (horizontal ? 1.25 : 1), L * 0.55);
+    const fl = p.fling ? 1.3 : 0, flT = p.fling ? 0.8 : 0;
+    const waves = Array.from({ length: count }, (_, i) => {
+      const o = i % 2 ? 1 : 0;
+      const base = Array.from({ length: n }, (_, j) => (j + o) % 2 === 0);
+      // One random extra piston per wave, so the pattern is never fully automatic.
+      base[rng.int(0, n - 1)] = true;
+      if (base.every(Boolean)) base[rng.int(0, n - 1)] = false;
+      return base;
+    });
+    const dirX = side === 0 ? -1 : side === 2 ? 1 : 0, dirY = side === 1 ? -1 : side === 3 ? 1 : 0;
+    return {
+      dur: fl + flT + (count - 1) * p.every + p.tele + p.live + 0.3,
+      sample(t, f) {
+        if (p.fling && t < fl + flT) {
+          const k = clamp01(t / fl);
+          for (let i = 0; i < 5; i++) for (let j = 0; j < 3; j++)
+            f.mark('flow', { x: (W * (i + 0.5)) / 5, y: (H * (j + 0.5)) / 3, x2: dirX, y2: dirY, p: k, r: 2 });
+          if (t >= fl) f.strip(W / 2, H / 2, W, H, dirX * p.fling, dirY * p.fling);
+        }
+        waves.forEach((w, i) => strike(t - fl - flT * 0.4 - i * p.every, p.tele, p.live, 0.3, (s, k) => {
+          const u = s === Live ? clamp01(k / 0.07) : s === Fade ? 1 - k : 1;
+          const d = depth * Math.max(0.05, u);
+          w.forEach((on, j) => {
+            if (!on) return;
+            const c = (j + 0.5) * slot;
+            const a = side === 0 || side === 1 ? d / 2 : L - d / 2;
+            axRect(f, horizontal ? 0 : 1, a, c, d / 2, slot / 2 - 2, s, k, 'piston', side);
+          });
+        }));
+      },
+    };
+  },
+});
+
+define('shrink', {
+  make(_e, p) {
+    return {
+      dur: p.tele + p.move + p.live + p.move * 0.5,
+      sample(t, f) {
+        const out = t - p.tele - p.move - p.live;
+        const u = t < p.tele ? 0 : out > 0 ? 1 - clamp01(out / (p.move * 0.5)) : clamp01((t - p.tele) / p.move);
+        const x = p.x * u, y = p.y * u;
+        f.inset = [x, y, x, y];
+        const s = t < p.tele ? Tele : out > 0 ? Fade : Live, k = t < p.tele ? t / p.tele : out > 0 ? 1 - u : t - p.tele;
+        const w = 7;
+        if (s === Tele) {
+          // Show where the walls are going to stop.
+          f.rect(p.x / 2, H / 2, p.x / 2, H / 2, 0, s, k, 'zone'); f.rect(W - p.x / 2, H / 2, p.x / 2, H / 2, 0, s, k, 'zone');
+          f.rect(W / 2, p.y / 2, W / 2 - p.x, p.y / 2, 0, s, k, 'zone'); f.rect(W / 2, H - p.y / 2, W / 2 - p.x, p.y / 2, 0, s, k, 'zone');
+          return;
+        }
+        const list = [f.rect(x + w / 2, H / 2, w / 2, H / 2 - y, 0, s, k, 'spike', 0), f.rect(W - x - w / 2, H / 2, w / 2, H / 2 - y, 0, s, k, 'spike', 2),
+          f.rect(W / 2, y + w / 2, W / 2 - x, w / 2, 0, s, k, 'spike', 1), f.rect(W / 2, H - y - w / 2, W / 2 - x, w / 2, 0, s, k, 'spike', 3)];
+        for (const h of list) h.drain = true;
+      },
+    };
+  },
+});
+
+define('gravity', {
+  make(e, p, rng, ctx) {
+    const count = Math.round(p.count), first = rng.chance(0.6) ? -1 : 1;
+    return {
+      dur: p.tele + count * p.pulse + 0.2,
+      sample(t, f) {
+        const b = ctx.boss(e.bi, e.t + t);
+        const s = t - p.tele;
+        const i = clamp(Math.floor(s / p.pulse), 0, count - 1);
+        const sign = first * (i % 2 ? -1 : 1);
+        if (s < 0) f.mark('swirl', { x: b.x, y: b.y, r: 60, p: t / p.tele, v: 0, x2: first });
+        else if (s < count * p.pulse) {
+          const u = s / p.pulse - i;
+          const k = Math.sin(Math.PI * u);
+          f.radial(b.x, b.y, sign * p.g * (0.35 + 0.65 * k), p.r);
+          f.mark('swirl', { x: b.x, y: b.y, r: 150, p: u, v: 0, x2: sign });
+        }
+        strike(t, p.tele, count * p.pulse, 0.2, (q, k) => f.circle(b.x, b.y, p.core, q, k, 'core'));
+      },
+    };
+  },
+});
+
+define('popups', {
+  plan(h, e, p, rng) {
+    const v: number[] = [], n = Math.round(p.count), hw = p.w / 2, hh = p.h / 2;
+    if (p.cascade) {
+      const dx = rng.sign(), dy = rng.sign();
+      const x0 = dx > 0 ? rng.range(hw + 8, W / 3) : rng.range((W * 2) / 3, W - hw - 8), y0 = dy > 0 ? hh + 12 : H - hh - 12;
+      for (let i = 0; i < n; i++) v.push(round1(clamp(x0 + dx * i * 46, hw + 4, W - hw - 4)), round1(clamp(y0 + dy * i * 27, hh + 4, H - hh - 4)));
+    } else for (let i = 0; i < n; i++) {
+      let best = [0, 0], bs = -1e9;
+      for (let q = 0; q < 12; q++) {
+        const x = rng.range(hw + 22, W - hw - 22), y = rng.range(hh + 18, H - hh - 18);
+        let d = 1e3;
+        for (let z = 0; z < v.length; z += 2) d = Math.min(d, hypot(x - v[z], y - v[z + 1]));
+        d = Math.min(d, 110) + rng.next() * 12;
+        if (d > bs) { bs = d; best = [x, y]; }
+      }
+      v.push(round1(best[0]), round1(best[1]));
+    }
+    e.d.k[0] = v;
+  },
+  make(e, p, rng) {
+    const v = e.d.k[0] || [], o = rng.int(0, 5);
+    return {
+      dur: p.tele + (v.length / 2) * p.every + p.live + 0.3,
+      sample(t, f) {
+        for (let i = 0; i < v.length; i += 2) {
+          const s = t - (i / 2) * p.every, x = v[i], y = v[i + 1];
+          strike(s, p.tele, 0.16, 0.12, (q, k) => f.rect(x, y, p.w / 2, p.h / 2, 0, q, k, 'zone'));
+          const a = s - p.tele;
+          if (a >= 0 && a < p.live + 0.3) {
+            const out = clamp01((a - p.live) / 0.3);
+            f.mark('window', { x, y, x2: p.w, y2: p.h, p: out > 0 ? 1 - out : clamp01(a / 0.12), v: (o + i / 2) % 6 });
+            // Solid only after the slam, so a car that was hit can still drive out.
+            if (a > 0.16 && out <= 0) f.solid(x, y, p.w / 2, p.h / 2);
+          }
+        }
+      },
+    };
+  },
+});
+
+define('belts', {
+  make(_e, p, rng) {
+    const ax = p.axis < 0 ? rng.int(0, 1) : p.axis;
+    const L = ax === 0 ? W : H, len = ax === 0 ? H : W;
+    const rows = Math.round(p.rows * (ax === 0 ? 1 : 1.5)), rh = len / rows, d0 = rng.sign();
+    const belts = Array.from({ length: rows }, (_, i) => {
+      const v = p.v * rng.range(0.82, 1.18), items: { at: number; w: number; k: number }[] = [];
+      // Every second belt carries nothing when belts push: somewhere to breathe.
+      if (!(p.push > 0 && i % 2 === 1)) for (let at = rng.range(0, p.gap * 0.6); at < p.live * v;) {
+        const w = Math.round(p.iw * rng.range(1 - p.vary, 1 + p.vary));
+        items.push({ at, w, k: rng.int(0, 5) });
+        at += w + p.gap * rng.range(0.85, 1.25);
+      }
+      return { c: (i + 0.5) * rh, d: d0 * (i % 2 ? -1 : 1), v, items };
+    });
+    const hc = Math.round(Math.min(rh / 2 - 8, 17));
+    const slow = Math.min(...belts.map((b) => b.v));
+    const flow = (f: Frame, along: number, b: (typeof belts)[0], k: number, r: number) =>
+      f.mark('flow', ax === 0 ? { x: along, y: b.c, x2: b.d, y2: 0, p: k, r } : { x: b.c, y: along, x2: 0, y2: b.d, p: k, r });
+    return {
+      dur: p.tele + p.live + (L + p.iw * 1.4) / slow,
+      sample(t, f) {
+        const s = t - p.tele, n = ax === 0 ? 5 : 3;
+        for (const b of belts) {
+          if (s < 0) {
+            const k = t / p.tele;
+            for (let i = 0; i < n; i++) flow(f, (L * (i + 0.5)) / n, b, k, p.push ? 2 : 1);
+            if (b.items.length) axRect(f, ax, b.d > 0 ? 3 : L - 3, b.c, 3, hc, Tele, k, 'strip');
+            continue;
+          }
+          if (p.push && s < p.live) {
+            const g = b.d * p.push * clamp01(s / 0.5);
+            if (ax === 0) f.strip(W / 2, b.c, W / 2, rh / 2, g, 0); else f.strip(b.c, H / 2, rh / 2, H / 2, 0, g);
+            for (let i = 0; i < n; i++) flow(f, (((L * (i + 0.5)) / n + b.d * s * p.push) % L + L) % L, b, 0.5, 2);
+          }
+          for (const q of b.items) {
+            const d = b.v * s - q.at - q.w / 2;
+            if (d < -q.w / 2 || d > L + q.w / 2) continue;
+            axRect(f, ax, b.d > 0 ? d : L - d, b.c, q.w / 2, hc, Live, 9, p.st, q.k);
+          }
+        }
+      },
+    };
+  },
+});
+
+define('charge', {
+  tick(h, e, p, t) {
+    const n = Math.round(p.count);
+    for (let i = 0; i < n; i++) {
+      if (e.d.k[i]) continue;
+      const prev = i ? e.d.k[i - 1] : null;
+      const at = prev ? prev[4] + prev[5] + p.rest : 0;
+      if (t < at) return;
+      const b = h.boss(e.bi, h.now), tg = pickTarget(h, h.rng);
+      const a = tg ? Math.atan2(tg.y - b.y, tg.x - b.x) : h.rng.angle();
+      const d = Math.max(110, (tg ? hypot(tg.x - b.x, tg.y - b.y) : 120) + p.over);
+      const x = clamp(b.x + Math.cos(a) * d, 26, W - 26), y = clamp(b.y + Math.sin(a) * d, 26, H - 26);
+      const dur = Math.max(0.12, hypot(x - b.x, y - b.y) / p.v);
+      // [from, to, dash start, dash duration], seconds from the attack start.
+      const t0 = t + p.tele;
+      h.dash(e.bi, e.t + t0, dur, x, y);
+      h.patch(e, i, [round1(b.x), round1(b.y), round1(x), round1(y), Math.round(t0 * 1000) / 1000, Math.round(dur * 1000) / 1000]);
+      return;
+    }
+  },
+  make(e, p, _rng, ctx) {
+    const n = Math.round(p.count);
+    return {
+      dur: n * (p.tele + 450 / p.v + p.rest) + (p.trail ? 1.4 : 0),
+      sample(t, f) {
+        for (let i = 0; i < n; i++) {
+          const k = e.d.k[i];
+          if (!k) continue;
+          const s = t - k[4], a = Math.atan2(k[3] - k[1], k[2] - k[0]);
+          const ex = k[2] + Math.cos(a) * 18, ey = k[3] + Math.sin(a) * 18;
+          if (s < 0) f.beam(k[0], k[1], ex, ey, 20, Tele, clamp01(1 + s / p.tele), 'lane');
+          else if (s < k[5] + 0.05) {
+            const b = ctx.boss(e.bi, e.t + t);
+            f.circle(b.x, b.y, 21, Live, 9, 'dash');
+          }
+          if (p.trail && s > k[5] * 0.5) strike(s - k[5], 0.75, 0.22, 0.25, (q, z) => f.beam(k[0], k[1], ex, ey, 13, q, z, 'lane'));
+        }
+      },
+    };
+  },
+});

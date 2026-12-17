@@ -1,0 +1,50 @@
+/* A plain developer tool: readable, out of the way, independent of the game's art style. */
+.lab, .lab button, .lab select, .lab textarea, .lab-open { font: 14px/1.4 system-ui, 'Segoe UI', sans-serif; box-sizing: border-box; }
+.lab-open { position: fixed; z-index: 40; right: 18px; bottom: 52px; padding: 9px 14px; color: #e8ebf5; background: #20243a; border: 1px solid #4a5278; border-radius: 8px; cursor: pointer; }
+.lab-open:hover { background: #2b3150; }
+.lab-open[hidden] { display: none; }
+.lab { position: fixed; z-index: 40; top: 0; right: 0; bottom: 0; width: 340px; padding: 14px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 11px; color: #e8ebf5; background: #171a2b; border-left: 1px solid #343b5c; }
+.lab h2 { margin: 2px 0 0; font-size: 22px; line-height: 1.15; }
+.lab p { margin: 0; }
+.lab-sub { color: #a9b1cf; margin-top: -7px !important; }
+.lab-row { display: flex; gap: 7px; align-items: center; }
+.lab-head { justify-content: space-between; }
+.lab-count { margin-left: auto; color: #a9b1cf; font-variant-numeric: tabular-nums; }
+.lab button { padding: 7px 10px; color: inherit; background: #262c47; border: 1px solid #3b4367; border-radius: 7px; cursor: pointer; }
+.lab button:hover { background: #323a5c; }
+.lab button:focus-visible, .lab select:focus-visible, .lab textarea:focus { outline: 2px solid #8fb7ff; outline-offset: 1px; }
+.lab-list { width: 100%; padding: 8px; color: inherit; background: #20243a; border: 1px solid #3b4367; border-radius: 7px; }
+.lab-label { margin-right: auto; color: #a9b1cf; }
+.lab button.is-on { color: #10131f; background: #ffd84a; border-color: #ffd84a; }
+.lab-rate { display: grid; gap: 5px; }
+.lab-level { display: flex; gap: 10px; text-align: left; }
+.lab-level b { width: 12px; }
+.lab-note { width: 100%; min-height: 84px; flex: 1 0 84px; resize: vertical; padding: 10px; color: #f4f6ff; background: #0f1220; border: 1px solid #3b4367; border-radius: 7px; }
+.lab.is-paused .lab-note { border-color: #ffd84a; }
+.lab-stats, .lab-state { color: #a9b1cf; font-variant-numeric: tabular-nums; }
+.lab-state { min-height: 1.4em; color: #9fe0bd; }
+.lab-nav button { flex: 1; }
+.lab-nav .lab-next { color: #10131f; background: #8fb7ff; border-color: #8fb7ff; }
+.lab-help { color: #8a93b5; font-size: 12.5px; }
+.lab-modes button { flex: 1; }
+.lab-cap { color: #a9b1cf; margin-bottom: -6px !important; }
+.lab-rate { grid-template-columns: 1fr 1fr; }
+.lab-quality { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+.lab-quality button { display: flex; gap: 10px; text-align: left; }
+.lab-quality b { width: 12px; }
+.lab-meter { display: grid; gap: 5px; color: #a9b1cf; font-variant-numeric: tabular-nums; }
+.lab-bar { position: relative; display: flex; height: 26px; background: #0f1220; border: 1px solid #3b4367; border-radius: 6px; overflow: hidden; }
+.lab-bar span { box-sizing: border-box; padding: 3px 7px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12.5px; color: #e8ebf5; background: #3b4367; border-right: 2px solid #171a2b; }
+.lab-bar .is-own { color: #10131f; background: #ffd84a; }
+.lab-version { text-align: left; }
+.lab-version[hidden] { display: none; }
+.lab-sizes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+.lab-sizes > div { display: grid; gap: 3px; }
+.lab-sizes label { display: flex; align-items: center; justify-content: center; gap: 5px; color: #a9b1cf; font-size: 12.5px; cursor: pointer; }
+.lab-sizes input { margin: 0; accent-color: #ffd84a; }
+.lab-bar i { position: absolute; right: 0; top: 0; bottom: 0; background: repeating-linear-gradient(135deg, #2a3050 0 5px, #171a2b 5px 10px); }
+.lab-row[hidden] { display: none; }
+.lab-free { white-space: nowrap; }
+.lab-signal { position: fixed; z-index: 39; translate: -50% 0; padding: 7px 14px; color: #10131f; background: #7ee2a8; border-radius: 7px; font: 600 16px/1.2 system-ui, 'Segoe UI', sans-serif; pointer-events: none; }
+.lab-signal[hidden] { display: none; }
+.lab .lab-nav { position: sticky; bottom: -14px; padding: 8px 0 14px; margin-bottom: -8px; background: #171a2b; }
