@@ -194,17 +194,17 @@ describe('host', () => {
     const host: Host = new Host((m) => client.receive('h', structuredClone(m)), 5);
     client = new Client('h', (m) => host.receive('h', m), () => {});
     client.god = true;
-    host.forceBoss = 'defender'; // one body: rubbing against a twin would stop the count
+    host.forceBoss = 'defender'; // one body: with twins a lap around each counts
     host.addPlayer('h', 'h', 0, true);
     let now = 1;
     host.start(now);
     while (host.phase !== 'fight') { now += 0.05; host.update(now, 0.05); client.update(now, 0.001, { steer: 0, drift: false, ability: false }); }
-    const drive = (angle: (t: number) => number, secs: number) => {
+    const drive = (angle: (t: number) => number, secs: number, r = 50) => {
       for (let t = 0; t < secs; t += 1 / 60) {
         now += 1 / 60;
         const b = client.bossAt(0, now), a = angle(t);
         // Put on rails: only the counting is tested here.
-        Object.assign(client.car, { x: b.x + Math.cos(a) * 50, y: b.y + Math.sin(a) * 50 });
+        Object.assign(client.car, { x: b.x + Math.cos(a) * r, y: b.y + Math.sin(a) * r });
         client.update(now, 1 / 60, { steer: 0, drift: false, ability: false });
       }
     };
@@ -218,6 +218,18 @@ describe('host', () => {
     expect(host.players.get('h')!.stats.laps).toBe(2);
     expect(hp - host.hp - (client.distance - dist)).toBeGreaterThan(2 * LAP.damage - 10);
     expect(hp - host.hp - (client.distance - dist)).toBeLessThan(2 * LAP.damage + 10);
+    // At any distance, also leaning on the boss; only its very middle does not count.
+    const turns = (r: number) => { const n = client.laps; drive((t) => t * 2.5, 6, r); return client.laps - n; };
+    expect(turns(170)).toBeGreaterThanOrEqual(2);
+    expect(turns(BOSS.push.reach - 8)).toBeGreaterThanOrEqual(2);
+    expect(turns(LAP.core - 4)).toBe(0);
+    // Half a circle the wrong way first takes nothing away from the lap after it.
+    (client as any).orbit = [];
+    const n = client.laps;
+    drive((t) => -t * 2.5, 1.2);
+    expect(client.laps - n).toBe(0);
+    drive((t) => -3 + t * 2.5, (Math.PI * 2 + 0.2) / 2.5);
+    expect(client.laps - n).toBe(1);
   });
   it('layers attacks only in the allowed combinations', () => {
     const ok = ['', 'n', 'h', 'b', 'bn', 'nn', 'bbn', 'bh', 'bb'];
@@ -241,6 +253,86 @@ describe('host', () => {
         seen = Math.max(seen, layers.length);
       }
       expect(seen).toBeGreaterThan(0);
+    }
+  });
+  it('the budget is the same in every phase, and the window dial pulls budget time and screen time apart', () => {
+    expect([1, 2, 12].map((t) => DIFFICULTY.budget(t))).toEqual([3, 4, 4]);
+    expect(DIFFICULTY.holds(2, { mul: 1, shift: 0 })).toBe(2);
+    expect(DIFFICULTY.holds(2, { mul: 1, shift: 0.2 })).toBeCloseTo(2.2);
+    expect(DIFFICULTY.holds(2, { mul: 1, shift: -9 })).toBe(1);
+    const play = (shift: number) => {
+      let client!: Client;
+      const host: Host = new Host((m) => client.receive('h', structuredClone(m)), 11);
+      client = new Client('h', (m) => host.receive('h', m), () => {});
+      client.immortal = true;
+      host.addPlayer('h', 'h', 0, true);
+      host.tier = 4;
+      host.labPlay({ id: 'defender', move: { mod: 'ring' }, size: 'normal', intensity: 0.4, fight: true }, 1);
+      host.labWindow({ mul: 1, shift });
+      let over = 0, empty = 0, own = 0, n = 0;
+      for (let now = 1; now < 60; now += 1 / 30) {
+        host.update(now, 1 / 30);
+        client.update(now, 1 / 30, { steer: 0.5, drift: false, ability: false });
+        const q = host.labInfo(), on = host.debug().running.map((r) => r.mod);
+        // Attacks that exclude each other never share the screen, however early the budget comes back.
+        for (const a of on) for (const g of moduleDef(a).excl ?? []) expect(on.filter((b) => moduleDef(b).excl?.includes(g)), g).toHaveLength(1);
+        n++; if (q.seen > q.budget) over++; if (!q.seen) empty++; if (on.includes('ring')) own++;
+      }
+      return { over: over / n, empty: empty / n, own: own / n };
+    };
+    const rest = play(2), dense = play(-2);
+    expect(rest.over).toBe(0);
+    expect(dense.over).toBeGreaterThan(0.1);
+    expect(dense.empty).toBeLessThan(rest.empty);
+    expect(dense.own).toBeGreaterThan(0.4);
+  });
+  it('a new phase leaves the attacks on the screen, the wipe ability removes them', () => {
+    let client!: Client;
+    const host: Host = new Host((m) => client.receive('h', structuredClone(m)), 5), wiped: (string | undefined)[] = [];
+    client = new Client('h', (m) => host.receive('h', m), (e) => { if (e.e === 'clear') wiped.push(e.by); });
+    client.god = true;
+    host.forceBoss = 'defender'; host.tier0 = 4;
+    host.addPlayer('h', 'h', 0, true);
+    let now = 1;
+    host.start(now);
+    const step = (ability = false) => { now += 1 / 30; host.update(now, 1 / 30); client.update(now, 1 / 30, { steer: 0.5, drift: false, ability }); };
+    while (host.phase !== 'fight' || !client.running.length) step();
+    for (let i = 0; i < 20; i++) step();
+    const before = client.running.map((r) => r.e.id);
+    host.hp = host.boss!.hpMax * 0.6;
+    step(); step();
+    expect(client.phaseIdx).toBe(1);
+    expect(client.running.map((r) => r.e.id)).toEqual(expect.arrayContaining(before));
+    expect(wiped).toEqual([]);
+
+    client.ability = 'wipe';
+    step(true); step();
+    expect(wiped).toEqual(['h']);
+    expect(client.running).toHaveLength(0);
+    expect(client.abilityCd).toBeGreaterThan(19.8);
+    expect(client.abilityCd).toBeLessThanOrEqual(20);
+    // 10 s more for every friend.
+    client.abilityCd = 0;
+    host.addPlayer('b', 'b', 1);
+    step(); step(true);
+    expect(client.abilityCd).toBeGreaterThan(29.8);
+    expect(client.abilityCd).toBeLessThanOrEqual(30);
+  });
+  it('an attack is not much longer than what it shows', () => {
+    const f = new Frame(), men = [{ id: 'a', x: 100, y: 60, vx: 80, vy: 0, a: 0 }];
+    for (const mod of ['turret', 'tokens', 'belts', 'walls', 'ring', 'rain']) for (let k = 0; k < 4; k++) {
+      const e: Atk = { ...atk(mod, 0.3), t: 0, seed: k, d: { tg: ['a'], k: {} } };
+      CODE[mod].plan?.({ now: 0, rng: new Rng(k), targets: () => men, boss: ctx.boss } as any, e, e.p, new Rng(k));
+      const inst = instantiate(e, ctx);
+      let last = 0;
+      for (let t = 0; t < inst.dur + 2; t += 0.05) {
+        f.reset(); inst.sample(t, f);
+        let on = false;
+        for (let x = 0; x <= ARENA.w && !on; x += 8) for (let y = 0; y <= ARENA.h && !on; y += 8) on = f.haz.some((h) => h.s === Live && hazDist(h, x, y) < 2);
+        if (on) last = t;
+      }
+      expect(inst.dur - last, `${mod} ${k}: empty tail`).toBeLessThan(1.5);
+      expect(last - inst.dur, `${mod} ${k}: cut short`).toBeLessThan(0.1);
     }
   });
   it('skins travel to everybody, unknown ones become the default', () => {

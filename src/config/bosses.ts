@@ -66,7 +66,7 @@ export const BOSSES: Record<BossId, BossDef> = {
       { mod: 'cut', w: 0.8 },
       { mod: 'charge', knobs: { rest: [0.35, 0.15], trail: 0 } },
       { mod: 'stalker', w: 0.7 },
-      { mod: 'ring', knobs: { n: 3, w: 6, gap: 87, v: [46, 76] } }, // thinner and faster than the others
+      { mod: 'ring', knobs: { n: 3, w: 6, gap: { size: [105, 87, 79] }, v: [46, 76] } }, // thinner and faster than the others
     ],
   },
   firewall: {
@@ -152,7 +152,7 @@ export const BOSSES: Record<BossId, BossDef> = {
       { mod: 'stream', knobs: { n: { size: [6, 8, 10] }, curve: { pick: [0.14, -0.14] }, v: [36, 54], every: [1.7, 1.2] } },
       { mod: 'radar', w: 0.7 },
       { mod: 'mark', w: 0.8 },
-      { mod: 'ring', knobs: { n: 4, gap: 72, v: [30, 48], rot: { pick: [0.1, -0.1] } } },
+      { mod: 'ring', knobs: { n: 4, gap: { size: [86, 72, 66] }, v: [30, 48], rot: { pick: [0.1, -0.1] } } },
       { mod: 'islands', w: 0.6 },
     ],
   },
@@ -184,7 +184,7 @@ export const BOSSES: Record<BossId, BossDef> = {
       { mod: 'split', knobs: { hw: { size: [25, 29, 33] }, push: [38, 58] } },
     ],
     shared: [
-      { mod: 'ring', knobs: { n: 4, gap: 81, v: [34, 54] } },
+      { mod: 'ring', knobs: { n: 4, gap: { size: [97, 81, 75] }, v: [34, 54] } },
       { mod: 'stream', w: 0.8, knobs: { n: { size: [4, 6, 7] }, every: [1.7, 1.2], v: [36, 56] } },
       { mod: 'tidal' },
       { mod: 'star', w: 0.8, knobs: { n: { size: [3, 4, 5] } } },

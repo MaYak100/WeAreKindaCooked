@@ -1,6 +1,6 @@
 import { define } from '../engine';
 import { Live, Tele, type Frame } from '../frame';
-import { H, TAU, W, ahead, axRect, clamp, clamp01, dots, farCorner, flyTo, fold, hypot, pickTarget, round1, strike } from '../util';
+import { H, TAU, W, ahead, axRect, clamp, clamp01, dots, exitDist, farCorner, flyTo, fold, hypot, pickTarget, round1, strike } from '../util';
 
 define('stream', {
   plan(h, e, p, rng) { if (p.aim === 'player') { const t = pickTarget(h, rng); e.d.tg = t ? [t.id] : []; } },
@@ -195,8 +195,12 @@ define('turret', {
     const pts = e.d.k[0] || [], arms = Math.round(p.arms), shots = Math.floor(p.live / p.every);
     const a0 = Array.from({ length: pts.length / 2 }, () => rng.angle());
     const life = 460 / p.v;
+    // Until the last bullet has left the arena, not until the slowest one could have.
+    let end = p.live + 0.15;
+    for (let i = 0; i < pts.length; i += 2) for (let q = 0; q < shots; q++) for (let j = 0; j < arms; j++)
+      end = Math.max(end, q * p.every + (exitDist(pts[i], pts[i + 1], a0[i / 2] + q * p.step + (j * TAU) / arms) + p.r * 2) / p.v);
     return {
-      dur: p.tele + p.live + life,
+      dur: p.tele + end,
       sample(t, f) {
         for (let i = 0; i < pts.length; i += 2) {
           const x = pts[i], y = pts[i + 1], a = a0[i / 2];

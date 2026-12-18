@@ -79,7 +79,7 @@ export class Session {
     if (m.m === 'roster' && !this.hostId) { this.hostId = from; }
     if (from === this.hostId) this.lastHost = now;
     switch (m.m) {
-      case 'hello': case 'prof': case 'ping': case 'pick': case 'died': return; // meant for the host
+      case 'hello': case 'prof': case 'ping': case 'pick': case 'died': case 'wipe': return; // meant for the host
       case 'deny': this.finish('That room is full. Four viruses is a pandemic, five is a crowd.'); return;
       case 'bye': if (from === this.hostId) this.left(from); return;
       case 'pong': this.clock.pong(m.c, m.h); return;

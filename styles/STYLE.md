@@ -10,6 +10,9 @@ Base reference: `styles/b-cutout-glow.html` (window, desktop around it and bosse
 - Living things (bosses, viruses, UI slips) are stickers: white border around the shape. Nothing else has a white border.
 - At most 2-3 tones per object. One darker sheet instead of gradients (the Gemini icon may keep its gradient).
 
+The one exception: what a **real monitor or terminal** shows (the intro) is drawn like real Windows, with soft shadows and system fonts.
+Everything around it stays paper.
+
 ## Not allowed
 - Neon, glow, bloom, light spots, chromatic glitch, scan lines, grain on top of the picture, glassy highlights.
 - Confetti. Scraps of paper appear only when something is really torn: a hit, a death, a boss defeat. Few and big.

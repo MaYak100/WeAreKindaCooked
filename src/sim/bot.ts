@@ -64,7 +64,7 @@ export class Bot {
         if (edge < 26) cost += (26 - edge) * 0.14;
         if (this.orbit && !goal) {
           const b = c.bossAt(body, now + t), dx = car.x - b.x, dy = car.y - b.y, d = hypot(dx, dy), a = Math.atan2(dy, dx);
-          if (last !== null && d > BOSS.push.reach && d < LAP.radius) around += wrapAngle(a - last) * dir;
+          if (last !== null && d > LAP.core) around += wrapAngle(a - last) * dir;
           last = a;
           cost += Math.max(0, d - 60) * 0.03 + (d < BOSS.push.reach + 4 ? 2 : 0);
         }

@@ -1,4 +1,4 @@
-import { ARENA, BOSS, CLOUD, DIFFICULTY, LAP, NET, PLAYER, type Size } from '../config/game';
+import { ARENA, BOSS, CLOUD, DIFFICULTY, LAP, NET, PLAYER, type Size, type Window } from '../config/game';
 import { BOSSES, BOSS_IDS, type Unique } from '../config/bosses';
 import { BOSS_TEXT } from '../config/bossText';
 import { skinOf, type SkinId } from '../config/skins';
@@ -153,10 +153,12 @@ export class Host {
   /** What the lab shows: the knobs of the rated attack, the budget, and everything that runs. */
   labInfo() {
     const d = this.director, own = (id: number) => !!d?.focusIds.has(id);
-    return { p: this.running.find((r) => own(r.e.id))?.e.p ?? null, own, budget: d?.budget ?? 0, layers: d?.layers ?? [], hold: d?.hold ?? 1, freed: d?.freed ?? 0 };
+    return { p: this.running.find((r) => own(r.e.id))?.e.p ?? null, own, budget: d?.budget ?? 0, layers: d?.layers ?? [], tails: d?.tails(this.now) ?? [], seen: d?.seen(this.now) ?? 0, freed: d?.freed ?? 0 };
   }
   /** Lab: try another release time on the attack that is running right now. */
   labFree(sec: number) { if (this.director) this.director.focusFree = sec; }
+  /** Lab: turn the window dial, also for what is running right now. */
+  labWindow(w: Window) { if (this.director) this.director.window = { ...w }; }
 
   toLobby() {
     this.phase = 'lobby';
@@ -207,11 +209,11 @@ export class Host {
     this.clouds.clear();
   }
 
-  private clearAll(keep: number[]) {
+  private clearAll(keep: number[], by?: string) {
     this.running = this.running.filter((r) => keep.includes(r.e.id));
     this.ents = this.ents.filter((e) => keep.includes(e.src));
     this.director?.cleared(keep);
-    this.emit({ m: 'clr', keep });
+    this.emit({ m: 'clr', keep, by });
   }
 
   // ------------------------------------------------------------ main update
@@ -248,9 +250,9 @@ export class Host {
       if (lab.at && now >= lab.at) { lab.at = 0; lab.cut = now + 22; this.director!.castOnly(dh, lab.move, lab.intensity, lab.size); }
     } else if (lab && this.hp <= 0) {
       // The boss is dead: the same fight from the beginning.
-      const free = this.director!.focusFree;
+      const { focusFree, window } = this.director!;
       this.labPlay({ ...lab, phase: 0 }, now);
-      this.director!.focusFree = free;
+      Object.assign(this.director!, { focusFree, window });
       return;
     } else this.director!.update(dh, rage);
 
@@ -273,10 +275,9 @@ export class Host {
       this.emit({ ...(this.runMsg() as any), time: now - this.fightStart });
       this.reviveAll();
     } else if (idx > this.phaseIdx) {
+      // Whatever is on the screen stays: it was aimed along the announced path, so the boss must not stop either. Wiping is an ability now.
       this.phaseIdx = idx;
-      this.clearAll(this.director!.persistentIds());
       this.director!.setPhase(idx, now, 1.3);
-      for (let i = 0; i < this.paths.length; i++) this.hold(i, now + 1);
       this.emit({ m: 'phase', i: idx, name: BOSS_TEXT[boss.id].uniques[idx] });
     }
 
@@ -488,6 +489,14 @@ export class Host {
         const x = clamp(msg.x, 20, ARENA.w - 20), y = clamp(msg.y, 20, ARENA.h - 20);
         this.clouds.set(from, { x, y, fade: 1, acc: new Map(), last: new Map(), prog: 0 });
         this.emit({ m: 'state', id: from, s: 'dead', x, y });
+        break;
+      }
+      case 'wipe': {
+        // The recharge is the player's own business, like hits and distance.
+        if (p?.state !== 'alive' || this.phase !== 'fight') break;
+        this.clearAll(this.director!.persistentIds(), from);
+        this.director!.delay(this.now + 1.3);
+        for (let i = 0; i < this.paths.length; i++) this.hold(i, this.now + 1); // a dash that was already announced is off
         break;
       }
       case 'pick': {

@@ -17,6 +17,12 @@ export function strike(t: number, tele: number, live: number, fade: number, cb: 
 /** Distance from a point to the farthest arena corner. */
 export const farCorner = (x: number, y: number) => hypot(Math.max(x, W - x), Math.max(y, H - y));
 
+/** How far a ray from a point inside the arena goes before it leaves it. */
+export function exitDist(x: number, y: number, a: number): number {
+  const c = Math.cos(a), s = Math.sin(a);
+  return Math.min(Math.abs(c) < 1e-6 ? Infinity : ((c > 0 ? W : 0) - x) / c, Math.abs(s) < 1e-6 ? Infinity : ((s > 0 ? H : 0) - y) / s);
+}
+
 /** Reflect a coordinate between two walls (closed-form bouncing). */
 export function fold(v: number, lo: number, hi: number): number {
   const l = hi - lo;

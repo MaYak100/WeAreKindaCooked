@@ -1,9 +1,11 @@
-// Smoke test of the attack lab: plays every entry for a moment, checks rating, notes, pause and the saved file.
+// Smoke test of the attack lab: plays every entry for a moment, checks rating, notes, pause, the window dials, copying and saving.
+// Saving goes to memory: the author's feedback/attacks.json is never touched. `node tools/lab.mjs short` skips most entries.
 import { chromium } from 'playwright-core';
-import { existsSync, readFileSync } from 'node:fs';
-if (existsSync('feedback/attacks.json')) { console.log('feedback/attacks.json holds real notes: not running, the test would add to it.'); process.exit(1); }
 const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--mute-audio'] });
-const p = await b.newPage({ viewport: { width: 1600, height: 900 } });
+const ctx = await b.newContext({ viewport: { width: 1600, height: 900 }, permissions: ['clipboard-read', 'clipboard-write'] });
+const p = await ctx.newPage();
+let file = '{}';
+await p.route('**/__lab', (r) => { if (r.request().method() === 'POST') { file = r.request().postData(); return r.fulfill({ json: { ok: true } }); } return r.fulfill({ body: file, contentType: 'application/json' }); });
 p.on('pageerror', (e) => console.log('[pageerror]', e.stack?.slice(0, 400)));
 p.on('console', (m) => { if (m.type() === 'error') console.log('[error]', m.text().slice(0, 200)); });
 await p.goto('http://localhost:5173/');
@@ -32,6 +34,18 @@ await p.keyboard.press('t'); await p.waitForTimeout(6000);
 await p.screenshot({ path: 'shots/game/lab-main.png' });
 console.log('as in a fight, main size:', await p.textContent('.lab-meter'), '|', await p.textContent('.lab-stats'));
 await p.screenshot({ path: 'shots/game/lab-layered.png' });
+// The dials: earlier by 2 s, half the time, back to the game's own.
+const copied = async () => { await p.click('.lab-copy'); await p.waitForTimeout(200); return `${await p.textContent('.lab-state')}\n${await p.evaluate(() => navigator.clipboard.readText())}`; };
+for (let i = 0; i < 10; i++) await p.keyboard.press('-');
+await p.waitForTimeout(12000);
+await p.screenshot({ path: 'shots/game/lab-window.png' });
+console.log('dials:', await p.innerText('.lab-dials'), '|', await p.textContent('.lab-stats'), '|', await p.textContent('.lab-meter'));
+console.log('copy 1:', await copied());
+await p.keyboard.press('9');
+console.log('copy 2, only the dial is new:', await copied());
+console.log('copy 3, nothing new:', await copied());
+await p.click('.lab-dials button');
+console.log('copy 4, the dial is back:', await copied());
 await p.keyboard.press('l');
 await p.waitForTimeout(600);
 const n = process.argv[2] ? 4 : await p.evaluate(() => document.querySelectorAll('.lab-list option').length);
@@ -45,5 +59,5 @@ for (let i = 1; i < n; i++) {
 console.log('entries', n, 'not playing:', JSON.stringify(quiet));
 await p.screenshot({ path: 'shots/game/lab-2.png' });
 await p.click('.lab-x'); await p.waitForTimeout(700);
-console.log('closed, menu visible:', await p.isVisible('.lab-open'), 'file:', readFileSync('feedback/attacks.json', 'utf8').slice(0, 1600));
+console.log('closed, menu visible:', await p.isVisible('.lab-open'), 'file:', file.slice(0, 1600));
 await b.close();

@@ -174,19 +174,16 @@
 /* --- menu --- */
 .screen-menu { flex-direction: row; justify-content: flex-start; align-items: stretch; padding: 0; gap: 0; }
 .menu-col {
-  width: 66%;
+  position: relative; width: max-content; max-width: 70%;
   display: flex; flex-direction: column; align-items: flex-start; justify-content: center;
   gap: 1.5em;
   padding: 2em 2em 2.5em 6.5vw;
 }
-.menu-hero { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2.2em; padding-right: 2vw; }
-.menu-virus { width: min(27vw, 50vh); height: min(27vw, 50vh); --av-sx: 3.5%; --av-sy: 5%; }
-.menu-virus .av-body, .menu-virus .av-shadow { animation: roll 7s ease-in-out infinite; }
-.menu-virus .av-eyes { animation: look 7s ease-in-out infinite; }
-.menu-virus { animation: bob 3.5s ease-in-out infinite; }
-@keyframes roll { 0%, 100% { rotate: -9deg; } 50% { rotate: 11deg; } }
-@keyframes look { 0%, 100% { translate: -2.5% 0.5%; } 50% { translate: 2.5% -0.5%; } }
-@keyframes bob { 0%, 100% { translate: 0 0; } 50% { translate: 0 -2.5%; } }
+/* the dark sheet under the left side; behind it is the last frame of the intro */
+.menu-board { position: absolute; inset: -4% -3.6em -4% -30vw; z-index: -1; filter: drop-shadow(calc(9px * var(--k)) 0 0 rgb(8 4 30 / 0.45)); }
+.menu-board::before { content: ''; position: absolute; inset: 0; background: #17104a; clip-path: polygon(0 0, 100% 0, calc(100% - 5.2em) 100%, 0 100%); }
+/* the skins stand under the player's virus, which is drawn at x = 1450 of a 1920 x 1080 picture */
+.menu-hero { --s: min(100vw, 100vh * 16 / 9); position: absolute; left: calc(50% + var(--s) * 0.2552); top: calc(50% + var(--s) * 0.2245); translate: -50% -50%; }
 
 .logo { display: flex; flex-direction: column; align-items: flex-start; margin-bottom: 0.3em; }
 .logo-row { display: flex; align-items: flex-end; }
@@ -195,7 +192,17 @@
 .logo-kinda { margin-left: -0.25em; margin-bottom: -0.35em; z-index: 1; }
 .logo-we { z-index: 2; }
 .logo-cooked { margin-top: -0.3em; margin-left: 0.4em; --shx: calc(6px * var(--k)); --shy: calc(8px * var(--k)); }
+.logo { position: relative; }
+.logo-tail { position: absolute; left: calc(100% - 0.8em); top: 60%; width: 8em; height: 4.6em; background: var(--c-yellow); clip-path: polygon(0 0, 100% 100%, 0 62%); transform-origin: left; opacity: 0; }
 .logo-cooked .slip-face { font-size: 7.2em; padding: 0.14em 0.3em 0.08em 0.22em; letter-spacing: -0.01em; }
+
+.menu-replay { position: absolute; top: 1.35em; right: 5.4em; }
+
+/* --- buttons over the intro --- */
+.screen-intro { justify-content: flex-end; padding-bottom: 4.5vh; gap: 1em; }
+.intro-skip { position: absolute; right: 1.6em; bottom: 1.6em; }
+.intro-skip .key { margin-left: 0.5em; background: var(--c-frame); }
+.intro-skip .btn-label { display: flex; align-items: center; }
 
 .menu-notice-spot { display: flex; }
 .menu-notice-spot:empty { display: none; }
@@ -527,6 +534,6 @@
 @media (prefers-reduced-motion: reduce) {
   .slip, .slip-shadow { transition-duration: 120ms; transition-timing-function: ease-out; }
   .slip.is-hot { --lift: 2px; --sc: 1.03; }
-  .loader i, .menu-virus, .menu-virus .av-body, .menu-virus .av-shadow, .menu-virus .av-eyes, .bhp-notch.is-broken { animation: none; }
+  .loader i, .bhp-notch.is-broken { animation: none; }
   .mo-del-name::after { transition: none; }
 }

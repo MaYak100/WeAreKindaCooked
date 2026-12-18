@@ -1,4 +1,4 @@
-import { DIFFICULTY, SIZES, type Size } from '../config/game';
+import { DIFFICULTY, SIZES, type Size, type Window } from '../config/game';
 import { BOSSES, WILDCARDS, WILDCARD_CHANCE, type Move, type Unique } from '../config/bosses';
 import { BOSS_TEXT } from '../config/bossText';
 import { MODULES, freeOf, moduleDef, sizesOf } from '../config/modules';
@@ -17,7 +17,8 @@ export interface DirectorHost {
 
 interface Active {
   id: number; mod: string; name: string; size: Size; excl: string[]; rev: boolean;
-  /** Start, real end, and how long before the end the budget comes back. */ from: number; end: number; free: number;
+  /** Start, the moment it leaves the screen, and the correction of its time in the budget. */ from: number; end: number; free: number;
+  /** Its budget is given back. It may still be on the screen: then it is on top of the budget. */ out: boolean;
   /** Runs until the boss dies: scenery, not counted. */ persistent: boolean;
 }
 interface Pick { m: Unique; unique: boolean; size: Size }
@@ -36,6 +37,7 @@ export const moveName = (m: Move) => m.name ?? MODULE_NAMES[m.mod] ?? m.mod;
 export class Director {
   phase = 0;
   mirror = false;
+  /** Everything that holds budget or is still on the screen. Usually the same, the window dial pulls the two apart. */
   private active: Active[] = [];
   private readyAt = 0;
   private cooldown = new Map<string, number>();
@@ -52,17 +54,19 @@ export class Director {
   readonly focusIds = new Set<number>();
   focusFree: number | null = null;
   freed = 0;
-  /** How long attacks keep their budget on this tier. The lab shows a lone attack without it. */
-  hold: number;
+  /** How long attacks hold their budget. The lab turns it while the fight runs; a lone attack is shown without it. */
+  window: Window;
 
-  get load() { return this.active.reduce((s, a) => s + (a.persistent ? 0 : costOf(a.size)), 0); }
-  get budget() {
-    const b = DIFFICULTY.budget(this.tier, this.phase);
-    return this.focus ? Math.max(b, this.focusSize === 'normal' ? 2 : 3) : b;
-  }
-  get layers() { return this.active.filter((a) => !a.persistent).map((a) => ({ id: a.id, name: a.name, size: a.size, cost: costOf(a.size), dur: a.end - a.from })); }
+  get load() { return this.active.reduce((s, a) => s + (a.persistent || a.out ? 0 : costOf(a.size)), 0); }
+  get budget() { return DIFFICULTY.budget(this.tier); }
+  /** What holds budget now. */
+  get layers() { return this.active.filter((a) => !a.persistent && !a.out).map((a) => ({ id: a.id, name: a.name, size: a.size, cost: costOf(a.size), dur: a.end - a.from })); }
+  /** What gave its budget back and is still on the screen. */
+  tails(now: number) { return this.active.filter((a) => !a.persistent && a.out && now < a.end).map((a) => ({ id: a.id, name: a.name, size: a.size, cost: costOf(a.size) })); }
+  /** Budget price of everything on the screen. */
+  seen(now: number) { return this.active.reduce((s, a) => s + (a.persistent || now >= a.end ? 0 : costOf(a.size)), 0); }
 
-  constructor(private boss: BossId, private tier: number, private bodies: number) { this.hold = DIFFICULTY.hold(tier); }
+  constructor(private boss: BossId, private tier: number, private bodies: number) { this.window = DIFFICULTY.window(tier); }
 
   /** A new phase: unlocks its unique attack and plays it first. */
   setPhase(i: number, now: number, lull: number) {
@@ -79,19 +83,20 @@ export class Director {
     this.focus = u;
     this.focusSize = size;
   }
-  /** Attacks with no natural end stay through a phase change. */
+  /** Attacks with no natural end survive a wipe. */
   persistentIds() { return this.active.filter((a) => a.persistent).map((a) => a.id); }
   cleared(keep: number[]) { this.active = this.active.filter((a) => keep.includes(a.id)); }
   delay(until: number) { this.readyAt = Math.max(this.readyAt, until); }
 
-  /** Budget comes back a little before an attack is really over. */
+  /** Seconds this attack holds its budget. */
+  private holds(a: Active) {
+    const free = this.focusFree !== null && this.focusIds.has(a.id) ? this.focusFree : a.free;
+    return DIFFICULTY.holds(Math.max(0.2, a.end - a.from - free), this.window);
+  }
+  /** Gives budget back and forgets what is gone. */
   expire(now: number) {
-    this.active = this.active.filter((a) => {
-      const own = this.focusIds.has(a.id), free = own && this.focusFree !== null ? this.focusFree : a.free;
-      if (a.persistent || now < a.from + Math.max(0.2, a.end - a.from - free) * this.hold) return true;
-      if (own) this.freed = a.id;
-      return false;
-    });
+    for (const a of this.active) if (!a.persistent && !a.out && now >= a.from + this.holds(a)) { a.out = true; if (this.focusIds.has(a.id)) this.freed = a.id; }
+    this.active = this.active.filter((a) => a.persistent || !a.out || now < a.end);
   }
 
   update(h: DirectorHost, rage: number) {
@@ -106,14 +111,16 @@ export class Director {
     this.readyAt = now + DIFFICULTY.stagger;
   }
 
-  /** Something that is not just a background is running. */
-  private get lead() { return this.active.some((a) => !a.persistent && a.size !== 'back'); }
+  /** Something that is not just a background is on the screen and not on its way out. */
+  private lead(now: number) { return this.active.some((a) => !a.persistent && !a.out && now < a.end && a.size !== 'back'); }
 
   private fits(mod: string, size: Size, now: number, budget: number, ignoreCd = false) {
-    if (this.load + costOf(size) > budget || (size === 'back' && !this.lead)) return false;
+    if (this.load + costOf(size) > budget || (size === 'back' && !this.lead(now))) return false;
     if (!ignoreCd && (this.cooldown.get(mod) ?? 0) > now) return false;
-    if (this.active.some((a) => a.mod === mod && !a.persistent)) return false;
-    return !moduleDef(mod).excl?.some((g) => this.active.some((a) => a.excl.includes(g)));
+    // What must not overlap must not overlap on the screen, whoever holds the budget.
+    const seen = this.active.filter((a) => a.persistent || now < a.end);
+    if (seen.some((a) => a.mod === mod && !a.persistent)) return false;
+    return !moduleDef(mod).excl?.some((g) => seen.some((a) => a.excl.includes(g)));
   }
 
   /** The sizes a move could be cast in right now, with their chances. */
@@ -128,7 +135,7 @@ export class Director {
   }
 
   private choose(rng: Rng, now: number): Pick | null {
-    const def = BOSSES[this.boss], empty = this.load === 0;
+    const def = BOSSES[this.boss], empty = !this.active.some((a) => !a.persistent);
     let budget = this.budget;
     if (this.forced !== null) {
       // The debut of a phase: as big as the budget allows.
@@ -139,11 +146,12 @@ export class Director {
     }
     const f = this.focus;
     let avoid: string[] = [], not = '';
+    // While the last cast is still leaving the screen the others fill the place, as they would in the game.
     if (f && !this.active.some((a) => this.focusIds.has(a.id))) {
       if ('meta' in f) {
         const can = this.sizes(f, true, now, budget, true);
         if (can.length) return { m: f, unique: true, size: rng.pick(can).size };
-      } else if (this.focusSize !== 'back' || this.lead) {
+      } else if (this.focusSize !== 'back' || this.lead(now)) {
         return empty || this.fits(f.mod, this.focusSize, now, budget, true) ? { m: f, unique: true, size: this.focusSize } : null; // or wait for a place
       } else {
         // A background needs something to lie under: pick a lead that leaves room for it.
@@ -152,7 +160,7 @@ export class Director {
       }
     }
     // With the full budget a normal attack gets either a second normal one or backgrounds. It was decided when it started.
-    const pair = this.lead && budget === costOf('normal') * 2 && !this.active.some((a) => a.size === 'heavy'), want = this.company;
+    const pair = this.lead(now) && budget === costOf('normal') * 2 && !this.active.some((a) => a.size === 'heavy' && !a.out), want = this.company;
     if (pair && want === 'normal' && this.load > costOf('normal')) return null; // wait until the old background is gone
     const pool: (Pick & { w: number })[] = [];
     const add = (m: Unique, unique: boolean, w: number) => {
@@ -171,7 +179,7 @@ export class Director {
   /** Attack lab: play exactly this move now, at a fixed intensity. Returns the module that was cast. */
   castOnly(h: DirectorHost, u: Unique, intensity: number, size: Size) {
     this.active = [];
-    this.hold = 1;
+    this.window = { mul: 1, shift: 0 };
     this.cooldown.clear();
     const mark = () => this.focusIds.add(this.active[this.active.length - 1].id);
     this.mirror = 'meta' in u && u.meta === 'mirror';
@@ -232,7 +240,7 @@ export class Director {
     const def = moduleDef(e.mod);
     const r = h.launch(e, name);
     const persistent = !isFinite(r.dur);
-    this.active.push({ id: r.id, mod: e.mod, name, size, excl: def.excl ?? [], rev: !!e.rev, from: h.now, end: h.now + r.dur, free, persistent });
+    this.active.push({ id: r.id, mod: e.mod, name, size, excl: def.excl ?? [], rev: !!e.rev, from: h.now, end: h.now + r.dur, free, out: false, persistent });
     this.cooldown.set(e.mod, persistent ? Infinity : h.now + Math.min(r.dur, 6) + (def.cd ?? 1.5));
     this.last = e.mod;
     if (!e.rev) { this.history.push({ e, name, size }); if (this.history.length > 8) this.history.shift(); }

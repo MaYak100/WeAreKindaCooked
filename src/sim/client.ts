@@ -15,7 +15,7 @@ export type GameEvent =
   | { e: 'phase'; i: number; name: string }
   | { e: 'attack'; mod: string; name: string; x: number; y: number }
   | { e: 'strike'; x: number; y: number; big: boolean; mod: string }
-  | { e: 'clear' }
+  | { e: 'clear'; by?: string }
   | { e: 'hit'; x: number; y: number; shield: boolean }
   | { e: 'remoteHit'; id: string; x: number; y: number }
   | { e: 'drain' }
@@ -67,16 +67,16 @@ export class Client {
   invuln = 0;
   ability: AbilityId | null = null;
   abilityCd = 0;
+  /** The whole recharge that `abilityCd` counts down from. */
+  private abilityFull = 1;
   abilityOn = 0;
   distance = 0;
   hits = 0;
   /** Full laps around the boss in this run; every one is bonus damage (LAP). */
   laps = 0;
-  /** The current lap, per boss body: signed angle driven so far and the last bearing. */
-  private orbit: { acc: number; last: number | null }[] = [];
+  /** Per boss body: the angle driven around it so far, how far it went each way since the last lap, and the last bearing. */
+  private orbit: { at: number; lo: number; hi: number; last: number | null }[] = [];
   private shovedAt = 0;
-  /** Touching the boss: no lap progress until this moment. Circling close is the skill, rubbing along it is not. */
-  private touchUntil = 0;
   taken: string[] = [];
   /** While true the car drives itself in a circle (upgrade screen). */
   autopilot = false;
@@ -137,7 +137,7 @@ export class Client {
         this.paths[m.bi].replace(m.from, m.s.slice());
         break;
       case 'clr':
-        if (this.running.some((r) => !m.keep.includes(r.e.id))) this.on({ e: 'clear' });
+        if (this.running.some((r) => !m.keep.includes(r.e.id))) this.on({ e: 'clear', by: m.by });
         this.running = this.running.filter((r) => m.keep.includes(r.e.id));
         for (const [id, v] of this.ents) if (!m.keep.includes(v.src)) this.ents.delete(id);
         break;
@@ -195,6 +195,7 @@ export class Client {
         this.car = newCar(x, y, Math.atan2(ARENA.h / 2 - y, ARENA.w / 2 - x));
         this.hp = by ? Math.round(this.stats.maxHp * PLAYER.reviveHp) : this.stats.maxHp;
         this.invuln = PLAYER.reviveIframes;
+        for (const o of this.orbit) o.last = null; // it did not drive here
       }
       this.state = s;
     } else {
@@ -255,7 +256,7 @@ export class Client {
 
     if (this.state === 'alive') {
       this.drive(dt, this.autopilot ? this.circle() : input);
-      if (this.phase === 'fight') { this.lap(dt); this.damage(dt); }
+      if (this.phase === 'fight') { this.lap(); this.damage(dt); }
     }
     this.prevAbility = input.ability;
 
@@ -289,7 +290,6 @@ export class Client {
     }
     if (ev.boosted > 0) this.on({ e: 'boost', id: this.selfId, x: c.x, y: c.y, power: ev.boosted });
     if (ev.wall > 55) this.on({ e: 'wall', x: c.x, y: c.y, power: ev.wall });
-    if (deep > 0) this.touchUntil = this.now + 0.25;
     if (deep > 0.1 && this.now > this.shovedAt) { this.shovedAt = this.now + 0.4; this.on({ e: 'shove', body, power: deep }); }
     if (ghost) return;
 
@@ -314,19 +314,22 @@ export class Client {
   /** The furthest current lap: which boss body, and how much of it is done, -1..1 (the sign is the direction). */
   get lapNow() {
     let body = 0, p = 0;
-    this.orbit.forEach((o, i) => { const q = o.acc / TAU; if (Math.abs(q) > Math.abs(p)) { p = q; body = i; } });
+    this.orbit.forEach((o, i) => { const f = o.at - o.lo, b = o.hi - o.at, q = f >= b ? f / TAU : -b / TAU; if (Math.abs(q) > Math.abs(p)) { p = q; body = i; } });
     return { body, p };
   }
-  /** Laps are counted here, like the distance: both machines would need the same car and boss at the same moment otherwise. */
-  private lap(dt: number) {
+  /**
+   * Laps are counted here, like the distance: both machines would need the same car and boss at the same moment otherwise.
+   * A lap is a full turn from the furthest point the other way, so half a circle driven backwards before it takes nothing away.
+   */
+  private lap() {
     for (let i = 0; i < this.paths.length; i++) {
-      const o = (this.orbit[i] ??= { acc: 0, last: null }), b = this.bossAt(i, this.now), dx = this.car.x - b.x, dy = this.car.y - b.y, d = hypot(dx, dy);
-      if (d > LAP.radius) { o.last = null; o.acc = Math.sign(o.acc) * Math.max(0, Math.abs(o.acc) - LAP.decay * TAU * dt); continue; }
+      const o = (this.orbit[i] ??= { at: 0, lo: 0, hi: 0, last: null }), b = this.bossAt(i, this.now), dx = this.car.x - b.x, dy = this.car.y - b.y;
+      if (hypot(dx, dy) < LAP.core) { o.last = null; continue; }
       const a = Math.atan2(dy, dx);
-      if (o.last !== null && this.now > this.touchUntil) o.acc += clamp(wrapAngle(a - o.last), -0.6, 0.6);
+      if (o.last !== null) o.at += wrapAngle(a - o.last);
       o.last = a;
-      if (Math.abs(o.acc) < TAU) continue;
-      o.acc -= Math.sign(o.acc) * TAU;
+      o.lo = Math.min(o.lo, o.at); o.hi = Math.max(o.hi, o.at);
+      if (o.at - o.lo >= TAU) { o.lo += TAU; o.hi = o.at; } else if (o.hi - o.at >= TAU) { o.hi -= TAU; o.lo = o.at; } else continue;
       this.laps++;
       this.on({ e: 'lap', id: this.selfId, body: i });
     }
@@ -339,10 +342,13 @@ export class Client {
     return { steer: hypot(dx, dy) > 85 ? clamp(off * 2, -1, 1) : 0.45, drift: false, ability: false };
   }
 
+  /** 0..1, 1 = the ability can be used. */
+  get abilityReady() { return 1 - this.abilityCd / this.abilityFull; }
   private useAbility() {
     if (!this.ability || this.abilityCd > 0) return;
+    if (this.ability === 'wipe' && this.phase !== 'fight') return; // nothing to wipe: do not waste it
     const def = ABILITIES[this.ability], c = this.car;
-    this.abilityCd = def.cooldown * this.stats.abilityCd;
+    this.abilityCd = this.abilityFull = (def.cooldown + (def.perMate ?? 0) * Math.max(0, this.roster.length - 1)) * this.stats.abilityCd;
     this.abilityOn = def.duration;
     if (this.ability === 'ebrake') {
       c.a = wrapAngle(c.a + Math.PI);
@@ -351,6 +357,7 @@ export class Client {
       c.vx = Math.cos(c.a) * v; c.vy = Math.sin(c.a) * v;
       this.invuln = Math.max(this.invuln, def.duration);
     }
+    if (this.ability === 'wipe') { this.invuln = Math.max(this.invuln, def.duration); this.send({ m: 'wipe' }, 'host'); }
     this.on({ e: 'ability', id: this.ability });
   }
 

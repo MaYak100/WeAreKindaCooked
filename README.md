@@ -1,0 +1,102 @@
+# WeAreKindaCooked
+
+Co-op drift boss rush in the browser, up to 4 players. You are a computer virus. Programs come one
+after another to delete you. You cannot shoot and you cannot stop: **the distance your team drives is the damage**.
+
+TypeScript, Vite, Phaser 4, WebRTC through Trystero. No game server.
+
+## Controls
+
+| | Keyboard | Gamepad |
+|---|---|---|
+| Steer | A / D or arrows | stick or d-pad |
+| Drift (hold), boost (release) | Space, Shift or S | A, RB or RT |
+| Ability | E, Enter, Q or W | X, B, LB or LT |
+| Pick an upgrade | 1 / 2 / 3, mouse, or steer + Space | stick + A |
+
+The window edge is soft: you can slide out onto the desktop, but you lose HP until you are back (`PLAYER.outside`, `ARENA.out`).
+
+**Laps.** Every full circle around the boss is bonus damage (`LAP`): 160 px, 1.5 s worth of driving, at any distance, so
+tight laps pay best. The boss is not a wall, it gently eases viruses out (`BOSS.push`, a force that grows with depth, no kick); with a full boost you
+cut through. Touching it is fine, only its very middle (`LAP.core`, 14 px) does not count. Holding one key next to it farms nothing: the push
+throws you out after a lap or two.
+
+**Wiping the screen.** A new third of the boss's HP does not clear the attacks. The ability *Format C:* does: 20 s of recharge, +10 s per friend.
+
+A dead friend is a pile of paper scraps: drive a full circle around it to bring them back.
+
+## Run it locally
+
+Node 22 or newer. On the author's machine it comes from fnm and is not on PATH by default:
+`fnm env --shell powershell | Out-String | Invoke-Expression`.
+
+```sh
+npm install
+npm run dev        # http://localhost:5173
+npm test           # physics, attack determinism, host flow
+npm run build      # static site in dist/
+```
+
+## Test multiplayer in several tabs
+
+Add `?net=local`: tabs of the same browser talk over a BroadcastChannel, without any network.
+
+1. Open `http://localhost:5173/?net=local`, press **Host a room**, click the code to copy the link.
+2. Open the link in more tabs (each tab is a separate player) and press **Join**.
+
+Put the tabs in separate windows: a hidden tab keeps simulating, but you cannot drive it. Useful parameters, combinable with `&`:
+
+| Parameter | Effect |
+|---|---|
+| `bot=1` | autopilot drives this tab |
+| `god=1` | no damage |
+| `boss=claude`, `tier=5` | force the boss / starting tier (host only; ids are in `src/config/bosses.ts`) |
+| `skin=sun`, `color=2`, `name=...` | override the profile |
+| `intro` | play the intro even if it was already seen |
+| `auto=solo`, `auto=host&room=ABCD`, `auto=join&room=ABCD` | skip the menu |
+
+Scripted checks in headless Chrome, with the dev server running:
+
+```sh
+node tools/multi.mjs 3 60          # 3 tabs with bots, prints every client's state
+node tools/multi.mjs 3 30 "" webrtc # the same over real WebRTC and public relays
+node tools/edge.mjs                # hidden host, late join, full room, leaving
+node tools/gallery.mjs out.png ring,walls,worm 0.5   # contact sheet of attacks
+```
+
+When the host leaves, the run ends for everyone. A guest may join in the middle of a run and gets in after the current boss.
+
+## Deploy for free
+
+The build is a static folder with relative paths, so any static host works.
+
+- **Cloudflare Pages:** connect the repository, build command `npm run build`, output directory `dist`. Or from your machine:
+  `npm run build && npx wrangler pages deploy dist`.
+- **GitHub Pages:** push to `main` and set Settings → Pages → Source to *GitHub Actions*. The workflow is in `.github/workflows/deploy.yml`.
+
+The site must be served over **https** (both options do that).
+
+## Optional: TURN for strict networks
+
+Players are connected directly. Cloudflare's and Google's public STUN servers are enough for most home networks. If someone is
+stuck on connecting (mobile carriers, offices, some VPNs), add a relay:
+
+1. Cloudflare dashboard → Realtime → TURN → create a key. You get a key id and an API token. Check the current free allowance there.
+2. Put your game's address into `ALLOWED_ORIGIN` in `worker/wrangler.toml`, then:
+   ```sh
+   cd worker
+   npx wrangler secret put TURN_KEY_ID
+   npx wrangler secret put TURN_KEY_API_TOKEN
+   npx wrangler deploy
+   ```
+3. Build the game with `VITE_TURN_URL=https://wakc-turn.<you>.workers.dev` (a `.env` file, a Pages variable, or a repository variable).
+
+If the worker is missing or down, the game goes on without TURN.
+
+## More
+
+- [docs/attacks.md](docs/attacks.md): tuning, attack sizes and budget, the attack lab, balance tools
+- [docs/architecture.md](docs/architecture.md): how the code is arranged
+- [styles/STYLE.md](styles/STYLE.md): the look
+
+The programs in this game are parodies; names belong to their owners, and all icons are original.

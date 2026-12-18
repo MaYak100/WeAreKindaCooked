@@ -19,6 +19,7 @@ export type Msg =
   | { m: 'prof'; name: string; color: number; skin: SkinId }
   | { m: 'died'; x: number; y: number; by: number }
   | { m: 'pick'; i: number }
+  | { m: 'wipe' }
   | { m: 'ping'; c: number }
   // everyone -> everyone
   | { m: 'car'; c: CarWire }
@@ -33,7 +34,8 @@ export type Msg =
   | { m: 'atk'; e: Atk; name: string }
   | { m: 'patch'; id: number; k: number; v: number[] }
   | { m: 'seg'; bi: number; from: number; s: SegWire[] }
-  | { m: 'clr'; keep: number[] }
+  /** `by`: a player wiped the screen with the ability. */
+  | { m: 'clr'; keep: number[]; by?: string }
   | { m: 'state'; id: string; s: PState; x: number; y: number; by?: string }
   | { m: 'picked'; n: number; of: number }
   | { m: 'snap'; t: number; hp: number; cl: [string, number, number, number, number][]; en: EntWire[]; cars: CarWire[] };

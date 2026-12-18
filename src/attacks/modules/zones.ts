@@ -301,11 +301,11 @@ define('belts', {
       return { c: (i + 0.5) * rh, d: d0 * (i % 2 ? -1 : 1), v, items };
     });
     const hc = Math.round(Math.min(rh / 2 - 8, 17));
-    const slow = Math.min(...belts.map((b) => b.v));
+    const last = Math.max(p.live, ...belts.map((b) => { const q = b.items[b.items.length - 1]; return q ? (L + q.at + q.w) / b.v : 0; }));
     const flow = (f: Frame, along: number, b: (typeof belts)[0], k: number, r: number) =>
       f.mark('flow', ax === 0 ? { x: along, y: b.c, x2: b.d, y2: 0, p: k, r } : { x: b.c, y: along, x2: 0, y2: b.d, p: k, r });
     return {
-      dur: p.tele + p.live + (L + p.iw * 1.4) / slow,
+      dur: p.tele + last,
       sample(t, f) {
         const s = t - p.tele, n = ax === 0 ? 5 : 3;
         for (const b of belts) {

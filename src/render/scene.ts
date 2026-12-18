@@ -186,6 +186,14 @@ export class GameScene extends Phaser.Scene {
       case 'wall': fx.shake(Math.min(0.25, e.power / 600)); break;
       case 'boost': this.look(e.id).pop = 0.9; break;
       case 'ability': this.look(me).pop = 1; break;
+      case 'clear': {
+        // A wiped screen: the red sheets are torn where they were.
+        if (!e.by) break;
+        const red = this.client!.frame.haz, step = Math.max(1, Math.ceil(red.length / 14));
+        fx.shake(0.6);
+        for (let i = 0; i < red.length; i += step) { const h = red[i], beam = h.k === 'beam'; fx.tear(clamp(beam ? (h.x + h.x2) / 2 : h.x, 0, ARENA.w), clamp(beam ? (h.y + h.y2) / 2 : h.y, 0, ARENA.h), 5, 110, [PAL.haz, PAL.hazDeep], 5); }
+        break;
+      }
       case 'phase': fx.shake(0.7); this.jolt = 1; for (let i = 0; i < this.client!.bodies; i++) { const b = this.client!.bossAt(i, now); fx.tear(b.x + 12, b.y + 12, 6, 80, [this.art(i).accent, PAL.white], 5); } break;
       case 'run':
         if (e.phase === 'intro') { this.bossSeen = now; this.bossDead = false; this.torn = []; this.ghosts.clear(); }

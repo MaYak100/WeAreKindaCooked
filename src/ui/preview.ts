@@ -6,6 +6,7 @@ import { BOSS_TEXT } from '../config/bossText';
 import type { BossId, PlayerInfo } from '../core/types';
 import { UPGRADES } from '../config/upgrades';
 import type { HudPlayer, LayoutInfo, UiCallbacks } from './api';
+import { Backdrop } from '../intro/backdrop';
 import { createUi } from './index';
 
 const q = new URLSearchParams(location.search);
@@ -16,7 +17,7 @@ const cb: UiCallbacks = {
   onSolo: () => log('solo'), onHost: () => log('host'), onJoin: (c) => log('join', c),
   onProfile: (p) => log('profile', p), onSkin: (s) => log('skin', s), onStart: () => log('start'), onLeave: () => log('leave'),
   onPick: (i) => log('pick', i), onBackToLobby: () => log('back'), onMute: (m) => log('mute', m),
-  onSound: () => {},
+  onSound: () => {}, onIntro: () => log('intro'), onIntroStart: () => log('intro start'), onIntroSkip: () => log('intro skip'),
 };
 
 const ui = createUi(document.getElementById('ui')!, cb);
@@ -117,6 +118,7 @@ function runHud(opts: { hp?: boolean } = {}) {
 
 switch (state) {
   case 'menu':
+    new Backdrop(2, 'scallop').show();
     ui.showMenu({
       name: q.get('name') ?? 'Mayak', color: 2, skin: 'scallop',
       joinCode: q.has('join') ? 'K7QX' : undefined,

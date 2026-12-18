@@ -7,8 +7,9 @@ import type { LayoutInfo, Ui, UiCallbacks } from './api';
 import { createConnecting } from './connecting';
 import { h, paletteVars } from './dom';
 import { createHud } from './hud';
+import { createIntro, type IntroOpts } from './intro';
 import { createLobby, type LobbyOpts } from './lobby';
-import { createMenu, type MenuOpts } from './menu';
+import { GRAND_MS, createMenu, type MenuOpts } from './menu';
 import { createMoments } from './moments';
 import { SPRING_SNAPPY } from './motion';
 import type { Screen } from './screen';
@@ -59,16 +60,16 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
   const muteWrap = h('div', 'mute-wrap', null, mute.root);
   ui.append(muteWrap);
   let muteShown = false;
-  const showMute = (v: boolean) => {
+  const showMute = (v: boolean, delay = 500) => {
     if (v === muteShown) return;
     muteShown = v;
     muteWrap.classList.toggle('is-on', v);
-    if (v) mute.slap(500, { sound: false, from: 1.3 });
+    if (v) mute.slap(delay, { sound: false, from: 1.3 });
   };
 
   // --- screens ---
   let cur: Screen<any> | null = null;
-  function show<T>(kind: string, make: () => Screen<T>, o: T) {
+  function show<T>(kind: string, make: () => Screen<T>, o: T, muteDelay?: number) {
     if (cur && cur.kind === kind) { cur.update(o); return; }
     leaveScreen();
     const s = make();
@@ -76,7 +77,7 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
     screenLayer.append(s.el);
     s.enter();
     cur = s;
-    showMute(kind === 'menu' || kind === 'lobby');
+    showMute(kind === 'menu' || kind === 'lobby', muteDelay);
   }
   function leaveScreen() {
     if (!cur) return;
@@ -114,7 +115,8 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
 
   return {
     setLayout(l) { hasLayout = true; layout(l); },
-    showMenu(o: MenuOpts) { show('menu', () => createMenu(cb), o); },
+    showMenu(o: MenuOpts) { show('menu', () => createMenu(cb), o, o.grand ? GRAND_MS + 500 : undefined); },
+    showIntro(o: IntroOpts) { show('intro', () => createIntro(cb), o); },
     showConnecting(text: string) { show('connecting', () => createConnecting(cb), text); },
     showLobby(o: LobbyOpts) { show('lobby', () => createLobby(cb), o); },
     hideScreens() { leaveScreen(); },

@@ -1,4 +1,4 @@
-export type AbilityId = 'phase' | 'ebrake' | 'shield';
+export type AbilityId = 'phase' | 'ebrake' | 'shield' | 'wipe';
 
 /** Multipliers/additions applied to the player's car stats. Edit freely. */
 export interface UpgradeDef {
@@ -29,11 +29,15 @@ export const UPGRADES: UpgradeDef[] = [
   { id: 'phase', name: 'Null Pointer', desc: 'Ability: stop existing for 0.8 s. Nothing can hit you.', tag: 'ABILITY', glyph: '0x0', max: 1, ability: 'phase' },
   { id: 'ebrake', name: 'Ctrl+Z', desc: 'Ability: spin around on the spot and launch with a full boost.', tag: 'ABILITY', glyph: '<-|', max: 1, ability: 'ebrake' },
   { id: 'shield', name: 'Run as Admin', desc: 'Ability: a 2.5 s shield that eats one hit.', tag: 'ABILITY', glyph: '[O]', max: 1, ability: 'shield' },
+  { id: 'wipe', name: 'Format C:', desc: 'Ability: wipe every attack off the screen. Recharges in 20 s, +10 s per friend.', tag: 'ABILITY', glyph: 'C:\\', max: 1, ability: 'wipe' },
   { id: 'cron', name: 'Cron Job', desc: 'Ability recharges 30% faster.', tag: 'PASSIVE', glyph: '@5m', max: 2, mod: { abilityCd: 0.7 } },
 ];
 
-export const ABILITIES: Record<AbilityId, { name: string; glyph: string; cooldown: number; duration: number }> = {
+/** `perMate`: extra seconds of recharge for every other player in the room. */
+export const ABILITIES: Record<AbilityId, { name: string; glyph: string; cooldown: number; duration: number; perMate?: number }> = {
   phase: { name: 'Null Pointer', glyph: '0x0', cooldown: 9, duration: 0.8 },
   ebrake: { name: 'Ctrl+Z', glyph: '<-|', cooldown: 6, duration: 0.25 },
   shield: { name: 'Run as Admin', glyph: '[O]', cooldown: 13, duration: 2.5 },
+  /** The host wipes the screen; `duration` is the invulnerability that covers the way there and back. */
+  wipe: { name: 'Format C:', glyph: 'C:\\', cooldown: 20, duration: 0.3, perMate: 10 },
 };

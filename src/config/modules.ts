@@ -14,7 +14,8 @@ import { DIFFICULTY, SIZES, type Size } from './game';
  *               { pick: [..] }        -> random choice per cast
  * Everything that is not tempo (how many, how wide, how long) is a constant or a `size` triple: edit the numbers directly.
  *
- * free : seconds before its end when the attack stops counting in the budget (default DIFFICULTY.free). Tuned by ear in the lab.
+ * free : seconds cut from the end of the attack when its time in the budget is counted (default DIFFICULTY.free). DIFFICULTY.window is applied after it.
+ *        For attacks whose end is quiet, or whose length is only an upper estimate. Tuned by ear in the lab.
  * excl : attacks that share a group never overlap (they would fight over the same answer).
  *        'dash', 'sniper', 'star' mark what is attached to the boss: a charge would drag it across the arena.
  * sizes: which sizes the attack comes in (DIFFICULTY.sizes). Default: all three. The lab's ratings decide.
@@ -45,7 +46,7 @@ export const MODULES: Record<string, ModuleDef> = {
   /** Expanding (dir 1) or contracting (dir -1) ring with gaps. `gap` is the gap width measured 90 px from the centre. */
   ring: {
     reversible: true,
-    knobs: { tele: [1.3, 0.9], v: [34, 58], acc: [0, 6], w: 8, n: 3, gap: 77, rot: 0, count: { size: [1, 2, 3] }, every: [3, 2.1], dir: 1, from: 250 },
+    knobs: { tele: [1.3, 0.9], v: [34, 58], acc: [0, 6], w: 8, n: 3, gap: { size: [92, 77, 70] }, rot: 0, count: { size: [1, 2, 3] }, every: [3, 2.1], dir: 1, from: 250 },
   },
   /** Walls that cross the arena. axis 0 = moves along x, 1 = along y, -1 = random. opp: 0 = all from one side, 1 = from opposite sides in turn, 2 = each from a random side of the four. `gap` is for upright walls; lying ones get it wider, as the arena is wider than high. */
   walls: {
@@ -218,6 +219,7 @@ export const MODULES: Record<string, ModuleDef> = {
   },
   /** The boss dashes at a player. count = dashes in a row, trail = the lane detonates later. */
   charge: {
+    free: 1.2, // its length allows for dashes across the whole arena, they are usually half of that
     sizes: ['back', 'normal'], excl: ['dash', 'sniper', 'star'], noMirror: true, cd: 3,
     knobs: { tele: [0.95, 0.6], v: [330, 470], count: { size: [1, 2, 3] }, rest: [0.45, 0.2], trail: { pick: [0, 1] }, over: 40 },
   },

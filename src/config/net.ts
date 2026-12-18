@@ -1,7 +1,7 @@
 /**
  * Connection settings. STUN is enough for most home networks.
  * Players behind strict NATs need TURN: set VITE_TURN_URL to an endpoint that returns short-lived
- * credentials (see worker/turn.js and CLAUDE.md). Nothing secret belongs in this file.
+ * credentials (see worker/turn.js and README.md). Nothing secret belongs in this file.
  */
 export const ICE = {
   stun: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'],

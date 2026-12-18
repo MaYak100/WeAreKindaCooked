@@ -16,6 +16,11 @@ export interface UiCallbacks {
   onMute(muted: boolean): void;
   /** UI sounds: the game plays them. */
   onSound(s: 'hover' | 'press' | 'slap' | 'tear'): void;
+  /** Menu: watch the intro again. */
+  onIntro(): void;
+  /** Intro: the monitor is switched on by the player. */
+  onIntroStart(): void;
+  onIntroSkip(): void;
 }
 
 export interface LayoutInfo {
@@ -53,7 +58,10 @@ export interface Ui {
   setLayout(l: LayoutInfo): void;
 
   // --- screens (only one visible at a time; hideScreens() for gameplay) ---
-  showMenu(o: { name: string; color: number; skin: SkinId; joinCode?: string; notice?: string }): void;
+  /** `grand`: the end of the intro. First only the logo, as the line of the virus; the rest follows when the scene has stopped. */
+  showMenu(o: { name: string; color: number; skin: SkinId; joinCode?: string; notice?: string; grand?: boolean }): void;
+  /** Buttons over the intro. `gate`: it waits for the player, because browsers allow sound only after a click. */
+  showIntro(o: { gate: boolean }): void;
   showConnecting(text: string): void;
   showLobby(o: {
     code: string | null; link: string | null; players: PlayerInfo[]; selfId: string; isHost: boolean; maxPlayers: number;

@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>WeAreKindaCooked: intro preview</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0f0c24; color: #eeebf8; font: 500 15px Rubik, 'Segoe UI', sans-serif; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
+  #bar { position: fixed; left: 12px; right: 12px; bottom: 10px; display: flex; gap: 12px; align-items: center; background: #252148; padding: 8px 12px; }
+  #bar input { flex: 1; }
+  #time { font-variant-numeric: tabular-nums; min-width: 4em; text-align: right; }
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div id="bar"><button id="play">Play / pause</button><input id="t" type="range" step="0.01" min="0" /><span id="time"></span></div>
+<script type="module" src="/src/intro/preview.ts"></script>
+</body>
+</html>

@@ -147,7 +147,7 @@ define('tokens', {
       return { y: (i + 0.5) * rh, v, d: d0 * (i % 2 ? -1 : 1), words };
     });
     return {
-      dur: p.tele + p.live + (W + 160) / (p.v * 0.82),
+      dur: p.tele + Math.max(...lines.map((l) => { const q = l.words[l.words.length - 1]; return q ? (W + q.x + wordW(q.w)) / l.v : 0; })),
       sample(t, f) {
         const s = t - p.tele;
         for (const l of lines) {

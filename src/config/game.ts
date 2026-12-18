@@ -76,14 +76,12 @@ export const BOSS = {
   upgradeTime: 22,
 };
 
-/** Full laps around the boss deal bonus damage. A tight lap takes ~2.5 s, a wide one ~5 s, and both pay the same: being close is worth it. */
+/** Full laps around the boss deal bonus damage, at any distance. A tight lap takes ~2.5 s, one along the edges ~10 s, and both pay the same: being close is worth it. */
 export const LAP = {
-  /** Only counts while the virus is within this distance from the boss. */
-  radius: 95,
+  /** The very middle of the boss: no progress while the virus is this close to its centre. Touching the boss anywhere else is fine. */
+  core: 14,
   /** Bonus damage in driven pixels: 1.5 s of driving. */
   damage: 160,
-  /** Progress lost per second away from the boss, in laps. */
-  decay: 0.35,
 };
 
 export const NET = {
@@ -101,6 +99,9 @@ export const NET = {
 export type Size = 'back' | 'normal' | 'heavy';
 export const SIZES: Size[] = ['back', 'normal', 'heavy'];
 
+/** How long an attack holds its place in the budget: its time on the screen x `mul` + `shift` seconds. */
+export interface Window { mul: number; shift: number }
+
 /**
  * Difficulty curve. Everything that makes the game harder deep into a run is here.
  * `tier` starts at 1. `phase` is 0, 1, 2 (thirds of the boss HP).
@@ -117,23 +118,30 @@ export const DIFFICULTY = {
   /**
    * The layering budget. An attack costs what its size costs: back 1, normal 2, heavy 3. So
    *   2 = one normal attack;   3 = normal + back, or one heavy;   4 = heavy + back, normal + normal, or normal + two backs.
-   * Each row: from this tier on, budget in phases 1, 2, 3. 4 is the ceiling; only the first tier stops at 3.
+   * The same in all three phases. Each row: from this tier on.
    */
   budgets: [
-    { tier: 1, phases: [2, 3, 3] },
-    { tier: 2, phases: [3, 3, 4] },
+    { tier: 1, max: 3 },
+    { tier: 2, max: 4 },
   ],
-  budget(tier: number, phase: number): number {
-    return DIFFICULTY.budgets.filter((q) => tier >= q.tier).at(-1)!.phases[phase];
+  budget(tier: number): number {
+    return DIFFICULTY.budgets.filter((q) => tier >= q.tier).at(-1)!.max;
   },
-  /** An attack gives its budget back this many seconds before its last shape is gone, unless the module or the move says otherwise (`free`). */
-  free: 0.6,
+  /** Correction of one attack's own time, seconds before its end, unless the module or the move says otherwise (`free`). 0 = it counts until its last shape is gone. */
+  free: 0,
   /**
-   * The main dial of density: how long an attack keeps its budget, as a multiple of its own time (length minus `free`).
-   * Above 1 the place stays taken after the attack is gone, below 1 the next attack comes earlier and more than the budget is on the screen.
+   * The main dial of difficulty, smooth where the budget is a step. { mul: 1, shift: 0 } = an attack holds its place exactly as long as it is on the screen.
+   * Positive shift = that many seconds of rest after it, negative = the next attack comes that much earlier, on top of the budget.
+   * The tiers use the shift: attacks last from 1.3 to 30 s, so one multiplier would mean 0.3 s of rest after a Mark and 6 s after Tokens.
    */
-  hold(tier: number): number {
-    return Math.max(1, 1.4 - (tier - 1) * 0.04);
+  window(tier: number): Window {
+    return { mul: 1, shift: Math.round(Math.max(-0.6, 1.6 - (tier - 1) * 0.2) * 10) / 10 };
+  },
+  /** However far the dial is turned, an attack holds its place for at least this part of its time. */
+  windowMin: 0.5,
+  /** Seconds in the budget for an attack of `len` seconds. */
+  holds(len: number, w: Window): number {
+    return Math.max(len * DIFFICULTY.windowMin, len * w.mul + w.shift);
   },
   /** Minimal gap between two attack starts, so telegraphs never appear in one frame. */
   stagger: 1.2,

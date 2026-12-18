@@ -1,15 +1,18 @@
+import { INTRO } from '../config/intro';
 import { PLAYER_COLORS } from '../config/palette';
 import { SKINS, SKIN_DEFAULT, type SkinId } from '../config/skins';
 import type { UiCallbacks } from './api';
 import { virusAvatar, type Avatar } from './avatar';
 import { h } from './dom';
-import { SPRING_WOBBLY, animAdd, rand, reduced } from './motion';
+import { EASE_OUT, rand, reduced } from './motion';
 import type { Screen } from './screen';
 import { Slip, slip, slipButton } from './slip';
 
-export interface MenuOpts { name: string; color: number; skin: SkinId; joinCode?: string; notice?: string }
+export interface MenuOpts { name: string; color: number; skin: SkinId; joinCode?: string; notice?: string; grand?: boolean }
 
 const NAME_MAX = 16;
+/** After the intro: how long the logo is alone on the scene, as the line of the virus, before the menu opens around it. */
+export const GRAND_MS = (INTRO.menu - INTRO.logo) * 1000;
 
 /** The title: three big slips, display weight. */
 function buildLogo(): { el: HTMLElement; slips: Slip[] } {
@@ -32,10 +35,11 @@ export function createMenu(cb: UiCallbacks): Screen<MenuOpts> {
   let notice: string | undefined;
   let noticeSlip: Slip | null = null;
   let profileTimer = 0;
-  let blinkTimer = 0;
 
   const el = h('div', 'screen screen-menu');
   const logo = buildLogo();
+  const tail = h('i', 'logo-tail', { 'aria-hidden': 'true' }); // makes the logo a line that the virus says
+  logo.el.append(tail);
 
   // --- name ---
   const nameSlip = slip({ paper: 'white', tilt: -1.2, cls: 'menu-name', cut: 7 });
@@ -120,10 +124,7 @@ export function createMenu(cb: UiCallbacks): Screen<MenuOpts> {
     h('span', null, null, key('Space'), ' drift'),
     h('span', null, null, key('E'), ' ability'));
 
-  // --- the player's virus, big on the right ---
-  const hero = virusAvatar(0, skin, 420, 'menu-virus');
-
-  // --- skins, under it ---
+  // --- skins, under the player's virus (the virus itself is a part of the background, see src/intro/backdrop.ts) ---
   const skinSlip = slip({ paper: 'lilac', tilt: -1.2, cls: 'menu-skins', cut: 7 });
   const skinRow = h('div', 'swatches', { role: 'radiogroup', 'aria-label': 'Virus skin' });
   const skinTiles = SKINS.map((k, i) => {
@@ -144,20 +145,15 @@ export function createMenu(cb: UiCallbacks): Screen<MenuOpts> {
     return { id: k.id, s, av };
   });
   skinSlip.face.append(skinRow);
-  const heroWrap = h('div', 'menu-hero', null, hero.el, skinSlip.root);
+  const heroWrap = h('div', 'menu-hero', null, skinSlip.root);
 
   const noticeSpot = h('div', 'menu-notice-spot');
   const profileRow = h('div', 'menu-row', null, nameSlip.root, colorSlip.root);
-  const col = h('div', 'menu-col', null, logo.el, noticeSpot, profileRow, actions, keys);
-  el.append(col, heroWrap);
-
-  const blink = () => {
-    blinkTimer = window.setTimeout(() => {
-      hero.setMood('blink');
-      blinkTimer = window.setTimeout(() => { hero.setMood('ok'); blink(); }, 130);
-    }, rand(2200, 5200));
-  };
-  if (!reduced()) blink();
+  const board = h('div', 'menu-board', null); // a dark sheet under the left side, so everything on it is easy to read
+  const col = h('div', 'menu-col', null, board, logo.el, noticeSpot, profileRow, actions, keys);
+  const replay = slipButton('Intro', { paper: 'white', size: 'small', tilt: -2, cls: 'menu-replay', attrs: { title: 'Watch the intro again' } });
+  replay.root.addEventListener('click', () => { flush(); cb.onIntro(); });
+  el.append(col, heroWrap, replay.root);
 
   function setJoinCode(jc: string | undefined) {
     joinCode = jc;
@@ -170,7 +166,6 @@ export function createMenu(cb: UiCallbacks): Screen<MenuOpts> {
 
   function setLook(i: number, wear: SkinId) {
     const n = ((i % PLAYER_COLORS.length) + PLAYER_COLORS.length) % PLAYER_COLORS.length;
-    const changed = color >= 0 && (n !== color || wear !== skin);
     color = n; skin = wear;
     swatchSlips.forEach((s, j) => {
       const on = j === n;
@@ -185,11 +180,6 @@ export function createMenu(cb: UiCallbacks): Screen<MenuOpts> {
       k.s.root.setAttribute('aria-checked', String(on));
       k.s.root.tabIndex = on ? 0 : -1;
       k.av.setLook(n, k.id);
-    }
-    hero.setLook(n, skin);
-    if (changed && !reduced()) {
-      animAdd(hero.el, [{ transform: 'translateY(-6%) rotate(-10deg) scale(1.08)' }, { transform: 'translateY(0) rotate(0) scale(1)' }],
-        { duration: SPRING_WOBBLY.ms, easing: SPRING_WOBBLY.easing });
     }
   }
 
@@ -208,6 +198,7 @@ export function createMenu(cb: UiCallbacks): Screen<MenuOpts> {
   }
 
   let first = true;
+  let grand = false;
   return {
     kind: 'menu',
     el,
@@ -217,23 +208,24 @@ export function createMenu(cb: UiCallbacks): Screen<MenuOpts> {
       const jc = o.joinCode ? cleanCode(o.joinCode) : undefined;
       if (first || jc !== joinCode) setJoinCode(jc);
       setNotice(o.notice || undefined, !first);
+      grand = !!o.grand;
       first = false;
     },
     enter() {
-      logo.slips.forEach((s, i) => s.slap(i * 90, { sound: i !== 1 }));
-      noticeSlip?.slap(300);
-      nameSlip.slap(300, { sound: false });
-      colorSlip.slap(370, { sound: false });
-      skinSlip.slap(520, { sound: false });
-      [soloBtn, hostBtn, joinBox].forEach((s, i) => s.slap(460 + i * 80, { sound: i === 0 }));
-      keys.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, delay: 700, fill: 'backwards' });
-      if (!reduced()) {
-        hero.el.animate([
-          { transform: 'translate(30%, 8%) rotate(40deg) scale(0.6)', opacity: 0 },
-          { transform: 'none', opacity: 1 },
-        ], { duration: SPRING_WOBBLY.ms, easing: SPRING_WOBBLY.easing, delay: 250, fill: 'backwards' });
-      }
+      const late = grand ? GRAND_MS : 0;
+      if (grand) {
+        logo.slips.forEach((s, i) => s.slap(INTRO.words[i] * 1000, { sound: false })); // the intro brings its own sounds
+        tail.animate([{ opacity: 1, transform: 'scaleX(0)' }, { opacity: 1, transform: 'none', offset: 0.1 }, { opacity: 1, transform: 'none', offset: 0.92 }, { opacity: 1, transform: 'scaleX(0)' }], { duration: (INTRO.chase - INTRO.logo - INTRO.words[2]) * 1000 - 130, delay: INTRO.words[2] * 1000 + 130 });
+      } else logo.slips.forEach((s, i) => s.slap(i * 90, { sound: i !== 1 }));
+      board.animate([{ transform: 'translateX(-112%)' }, { transform: 'none' }], { duration: reduced() ? 0 : 420, delay: grand ? late + 60 : 0, easing: EASE_OUT, fill: 'backwards' });
+      noticeSlip?.slap(late + 300);
+      nameSlip.slap(late + 300, { sound: false });
+      colorSlip.slap(late + 370, { sound: false });
+      skinSlip.slap(late + 520, { sound: false });
+      replay.slap(late + 560, { sound: false, from: 1.3 });
+      [soloBtn, hostBtn, joinBox].forEach((s, i) => s.slap(late + 460 + i * 80, { sound: i === 0 && !grand }));
+      keys.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, delay: late + 700, fill: 'backwards' });
     },
-    destroy() { clearTimeout(profileTimer); clearTimeout(blinkTimer); },
+    destroy() { clearTimeout(profileTimer); },
   };
 }

@@ -13,12 +13,16 @@ import { cleanCode, newRoomCode, type TransportKind } from './net/transport';
 import { GameScene, computeLayout, type Layout } from './render/scene';
 import { Bot } from './sim/bot';
 import type { GameEvent } from './sim/client';
+import { Intro } from './intro';
+import { Backdrop } from './intro/backdrop';
 import { Lab, labButton } from './lab/lab';
 import { createUi } from './ui';
 import type { HudPlayer } from './ui/api';
+import { reduced } from './ui/motion';
 
 /**
  * URL parameters:  ?room=ABCD  join link   |  ?net=local  BroadcastChannel instead of WebRTC (several tabs, no network)
+ *                  ?intro  show the intro even if it was seen
  * Testing:         ?lab=1 attack lab (every attack in turn, ratings and notes)  |
  *                 ?bot=1 autopilot  ?god=1 no damage  ?boss=claude  ?tier=5  ?auto=solo|host|join
  */
@@ -41,6 +45,7 @@ let bot: Bot | null = null;
 let hudOn = false;
 
 const scene = new GameScene();
+const backdrop = new Backdrop(profile.color, profile.skin);
 let lab: Lab | null = null;
 
 const ui = createUi(document.getElementById('ui')!, {
@@ -55,9 +60,13 @@ const ui = createUi(document.getElementById('ui')!, {
   onBackToLobby: () => { if (solo) leave(); else session?.toLobby(); },
   onMute: (m) => audio.setMuted(m),
   onSound: (s) => audio.play(s),
+  onIntro: () => playIntro(false),
+  onIntroStart: () => intro?.start(),
+  onIntroSkip: () => intro?.skip(),
 });
 function saveProfile(p: Partial<typeof profile>) {
   Object.assign(profile, p);
+  backdrop.setLook(profile.color, profile.skin);
   localStorage.setItem('wakc-profile', JSON.stringify(profile));
   // In a room the host may have given another colour because ours was taken: keep it.
   session?.setProfile(nick(), session.client.self?.color ?? profile.color, profile.skin);
@@ -68,9 +77,36 @@ function showMenu(notice?: string) {
   hudOn = false;
   ui.showHud(false); ui.setBoss(null); ui.hideUpgrades(); ui.setDeadNote(null);
   audio.music(0);
+  backdrop.show();
   ui.showMenu({ ...profile, joinCode: roomParam || undefined, notice });
   labBtn.hidden = false;
 }
+
+// ------------------------------------------------------------------ intro
+const INTRO_SEEN = 'wakc-intro';
+let intro: Intro | null = null;
+/** `gate`: waits for a click first, because browsers allow sound only after one. */
+function playIntro(gate: boolean) {
+  labBtn.hidden = true;
+  audio.music(0);
+  const me: Intro = (intro = new Intro({
+    color: profile.color,
+    skin: profile.skin,
+    muted: audio.muted,
+    onStart: () => ui.showIntro({ gate: false }),
+    onLogo: () => { backdrop.show(); ui.showMenu({ ...profile, grand: true }); },
+    onDone: () => {
+      if (intro !== me) return;
+      intro = null;
+      localStorage.setItem(INTRO_SEEN, '1');
+      showMenu(); // after a skip the menu is not there yet
+    },
+  }));
+  ui.showIntro({ gate });
+  if (!gate) me.start();
+}
+/** Once per browser, and never in the way: not on an invite link, in tests, or when motion is reduced. */
+const wantsIntro = () => q.has('intro') || (!localStorage.getItem(INTRO_SEEN) && !['room', 'auto', 'lab', 'net', 'bot', 'boss'].some((k) => q.has(k)) && !navigator.webdriver && !reduced());
 
 /** Attack lab: every attack of every boss in turn, with ratings and notes. */
 async function openLab() {
@@ -85,6 +121,7 @@ const labBtn = labButton(() => void openLab());
 async function open(kind: TransportKind, host: boolean, roomCode: string, run = true) {
   leave(false);
   labBtn.hidden = true;
+  backdrop.hide();
   const id = ++opening;
   solo = kind === 'solo';
   code = roomCode;
@@ -169,6 +206,7 @@ function onEvent(e: GameEvent) {
     case 'shove': audio.play('bump', 0.35); break;
     case 'lap': if (e.id === s.selfId) { audio.play('lap'); localStorage.setItem('wakc-lapped', '1'); } break;
     case 'ability': audio.play('ability'); break;
+    case 'clear': if (e.by) { audio.play('tear'); if (e.by !== s.selfId) ui.toast(`${nameOf(e.by)} wiped the screen`, 'good'); } break;
     case 'phase': {
       audio.play('phase'); audio.music(e.i + 1, c.tier);
       ui.phaseCall({ attack: e.name, phase: e.i });
@@ -258,7 +296,7 @@ function hud() {
     const self = p.id === s.selfId, r = c.remotes.get(p.id), cl = c.clouds.find((k) => k.id === p.id);
     return { ...p, self, hp: self ? Math.max(0, Math.ceil(c.hp)) : r?.hp ?? 100, maxHp: self ? c.stats.maxHp : r?.maxHp ?? 100, state: self ? c.state : r?.state ?? 'alive', fade: cl?.fade ?? 1, revive: cl?.prog ?? 0 };
   }));
-  ui.setAbility(c.ability ? { name: ABILITIES[c.ability].name, glyph: ABILITIES[c.ability].glyph, ready: 1 - c.abilityCd / (ABILITIES[c.ability].cooldown * c.stats.abilityCd), key: abilityKey() } : null);
+  ui.setAbility(c.ability ? { name: ABILITIES[c.ability].name, glyph: ABILITIES[c.ability].glyph, ready: c.abilityReady, key: abilityKey() } : null);
 }
 
 function layout(l: Layout) {
@@ -285,7 +323,7 @@ void Promise.all(['900 italic 20px Rubik', '700 20px Rubik', '500 20px Rubik'].m
 });
 hiddenTicker(tick);
 
-showMenu();
+if (wantsIntro()) playIntro(true); else showMenu();
 const auto = q.get('auto');
 if (q.has('lab')) void openLab();
 else if (auto === 'solo') void open('solo', true, '');
