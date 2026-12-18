@@ -16,7 +16,7 @@ const spawner = (type: EntType, count: (p: any) => number, spread: number) => de
       const a = (tg ? Math.atan2(tg.y - b.y, tg.x - b.x) : h.rng.angle()) + (n > 1 ? (i / (n - 1) - 0.5) * spread : h.rng.range(-0.6, 0.6));
       const d = type === 'homing' ? 24 : 30;
       h.spawn(e, type, clamp(b.x + Math.cos(a) * d, 12, W - 12), clamp(b.y + Math.sin(a) * d, 12, H - 12), a,
-        { r: p.r, v: p.v, turn: (p.turn || 3) * (type === 'homing' ? TURNS[nth % TURNS.length] : 1), life: p.live, tele: p.tele, trail: p.trail || 0, target: tg?.id ?? '' });
+        { r: p.r, v: p.v * (i % 2 ? p.fast || 1 : 1), turn: (p.turn || 3) * (type === 'homing' ? TURNS[nth % TURNS.length] : 1), life: p.live, tele: p.tele, trail: p.trail || 0, target: tg?.id ?? '' });
     }
   },
   make: (_e, p) => ({ dur: p.tele + p.live + (p.trail || 0) + 0.4, sample() {} }),

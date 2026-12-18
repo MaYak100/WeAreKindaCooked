@@ -186,7 +186,7 @@ define('comb', {
   make(_e, p, rng) {
     const count = Math.round(p.count), ax = p.axis < 0 ? rng.int(0, 1) : p.axis;
     const L = ax === 0 ? W : H, len = ax === 0 ? H : W;
-    const P = p.safe + p.strip;
+    const P = p.pitch;
     const o0 = rng.range(0, P), dir = rng.sign();
     const total = p.tele + (count - 1) * p.every + p.live + 0.25;
     return {

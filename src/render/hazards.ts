@@ -77,6 +77,13 @@ export class HazardPainter {
       if (w <= 0) return;
       if (l < 0.5) { g.fillStyle(color, alpha); g.fillCircle(h.x, h.y, w / 2); return; }
       const c = ((h.x2 - h.x) / l) * o, s = ((h.y2 - h.y) / l) * o;
+      if (h.w > 0) { // a flaring beam is a trapezium
+        const nx = -(h.y2 - h.y) / l, ny = (h.x2 - h.x) / l, a = h.r + o, b = h.w + o;
+        if (b <= 0) return;
+        g.fillStyle(color, alpha);
+        g.fillPoints([[h.x - c + nx * a, h.y - s + ny * a], [h.x2 + c + nx * b, h.y2 + s + ny * b], [h.x2 + c - nx * b, h.y2 + s - ny * b], [h.x - c - nx * a, h.y - s - ny * a]].map(([x, y]) => new Phaser.Math.Vector2(x, y)), true);
+        return;
+      }
       g.lineStyle(w, color, alpha); g.lineBetween(h.x - c, h.y - s, h.x2 + c, h.y2 + s);
       // Pieces of a trail are short: round joints keep it one ribbon.
       if (h.st === 'trail') { g.fillStyle(color, alpha); g.fillCircle(h.x2, h.y2, w / 2); g.fillCircle(h.x, h.y, w / 2); }
@@ -123,8 +130,8 @@ export class HazardPainter {
     }
     let pts: number[][];
     if (h.k === 'beam') {
-      const l = hypot(h.x2 - h.x, h.y2 - h.y) || 1, nx = (-(h.y2 - h.y) / l) * h.r, ny = ((h.x2 - h.x) / l) * h.r;
-      this.dash(g, h.x + nx, h.y + ny, h.x2 + nx, h.y2 + ny); this.dash(g, h.x - nx, h.y - ny, h.x2 - nx, h.y2 - ny);
+      const l = hypot(h.x2 - h.x, h.y2 - h.y) || 1, nx = -(h.y2 - h.y) / l, ny = (h.x2 - h.x) / l, a = h.r, b = h.w > 0 ? h.w : h.r;
+      this.dash(g, h.x + nx * a, h.y + ny * a, h.x2 + nx * b, h.y2 + ny * b); this.dash(g, h.x - nx * a, h.y - ny * a, h.x2 - nx * b, h.y2 - ny * b);
       return;
     }
     const c = Math.cos(h.a0), s = Math.sin(h.a0);
@@ -134,7 +141,8 @@ export class HazardPainter {
 
   /** The same hazard with its "thickness" scaled: the sheet that grows in a telegraph and shrinks at the end. */
   private scaled(h: Haz, k: number): Haz {
-    if (h.k === 'circle' || h.k === 'beam' || h.k === 'sector') return { ...h, r: h.r * k };
+    if (h.k === 'beam') return { ...h, r: h.r * k, w: h.w * k };
+    if (h.k === 'circle' || h.k === 'sector') return { ...h, r: h.r * k };
     if (h.k === 'arc') return { ...h, w: h.w * k };
     const long = Math.max(h.x2, h.y2) / Math.max(1, Math.min(h.x2, h.y2)) > 3.2;
     return { ...h, x2: long && h.x2 > h.y2 ? h.x2 : h.x2 * k, y2: long && h.y2 >= h.x2 ? h.y2 : h.y2 * k };
@@ -219,8 +227,8 @@ export class HazardPainter {
       const l = hypot(h.x2 - h.x, h.y2 - h.y) || 1;
       let nx = -(h.y2 - h.y) / l, ny = (h.x2 - h.x) / l;
       if (nx * 0.55 + ny < 0) { nx = -nx; ny = -ny; }
-      const o = h.r * 0.68;
-      this.shape(g, { ...h, x: h.x + nx * o, y: h.y + ny * o, x2: h.x2 + nx * o, y2: h.y2 + ny * o, r: h.r * 0.32 }, 0, PAL.hazDim);
+      const o = h.r * 0.68, o2 = (h.w > 0 ? h.w : h.r) * 0.68;
+      this.shape(g, { ...h, x: h.x + nx * o, y: h.y + ny * o, x2: h.x2 + nx * o2, y2: h.y2 + ny * o2, r: h.r * 0.32, w: h.w * 0.32 }, 0, PAL.hazDim);
       return;
     }
     if (Math.abs(Math.sin(h.a0)) > 0.01) return;

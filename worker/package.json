@@ -1,0 +1,12 @@
+{
+  "name": "wakc-turn",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "stats": "wrangler d1 execute wakc-stats --remote --command"
+  },
+  "devDependencies": {
+    "wrangler": "4.176.0"
+  }
+}

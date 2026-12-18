@@ -80,12 +80,15 @@ export type Knobs = Record<string, Knob>;
 /** The knobs that may be tempo ranges. Anything else must not depend on the tier. */
 export const TEMPO = ['tele', 'v', 'acc', 'om', 'every', 'period', 'time', 'spin', 'arm', 'track', 'lock', 'close', 'fly', 'sp', 'turn', 'blast', 'fill', 'pulse', 'off', 'rest', 'g', 'pull', 'push', 'fling', 'freeze', 'freezeFor', 'swayF'];
 
+/** How fast things fly and travel. The tier speeds these up 1.5 times slower than warnings and pauses get shorter (DIFFICULTY.speedScale). */
+export const SPEED = ['v', 'acc'];
+
 export function resolveKnobs(def: { knobs: Knobs; pace?: string }, over: Knobs | undefined, intensity: number, rng: Rng, size: Size = 'normal'): Params {
   const p: Params = {};
   const all = over ? { ...def.knobs, ...over } : def.knobs;
   for (const k in all) {
     const q = all[k], v = typeof q === 'object' && 'size' in q ? q.size[SIZES.indexOf(size)] : q;
-    if (Array.isArray(v)) p[k] = Math.round((v[0] + (v[1] - v[0]) * intensity) * 1000) / 1000;
+    if (Array.isArray(v)) p[k] = Math.round((v[0] + (v[1] - v[0]) * intensity * (SPEED.includes(k) ? DIFFICULTY.speedScale : 1)) * 1000) / 1000;
     else if (typeof v === 'object') p[k] = rng.pick((v as { pick: (number | string)[] }).pick);
     else p[k] = v;
   }

@@ -55,6 +55,7 @@ Put the tabs in separate windows: a hidden tab keeps simulating, but you cannot 
 |---|---|
 | `bot=1` | autopilot drives this tab |
 | `god=1` | no damage |
+| `lab=1&drafts=1` | the attack lab with candidate attacks only (`docs/attacks.md`, "Candidates") |
 | `boss=claude`, `tier=5` | force the boss / starting tier (host only; ids are in `src/config/bosses.ts`) |
 | `skin=sun`, `color=2`, `name=...` | override the profile |
 | `intro` | play the intro even if it was already seen |
@@ -86,17 +87,32 @@ The site must be served over **https** (both options do that).
 Players are connected directly. Cloudflare's and Google's public STUN servers are enough for most home networks. If someone is
 stuck on connecting (mobile carriers, offices, some VPNs), add a relay:
 
-1. Cloudflare dashboard → Realtime → TURN → create a key. You get a key id and an API token. Check the current free allowance there.
-2. Put your game's address into `ALLOWED_ORIGIN` in `worker/wrangler.toml`, then:
+1. Cloudflare dashboard → Realtime → TURN → create a key. You get a key id and the key's secret (the worker calls it `TURN_KEY_API_TOKEN`).
+2. `ALLOWED_ORIGIN` in `worker/wrangler.toml` already holds the GitHub Pages address and the dev server. Then:
    ```sh
    cd worker
+   npm install          # wrangler is pinned in worker/package.json
+   npx wrangler login
    npx wrangler secret put TURN_KEY_ID
    npx wrangler secret put TURN_KEY_API_TOKEN
    npx wrangler deploy
    ```
-3. Build the game with `VITE_TURN_URL=https://wakc-turn.<you>.workers.dev` (a `.env` file, a Pages variable, or a repository variable).
+   Check it: `curl -X POST -H "Origin: https://mayak100.github.io" https://wakc-turn.<you>.workers.dev` prints `iceServers`.
+3. GitHub → Settings → Secrets and variables → Actions → Variables: `VITE_TURN_URL` = `https://wakc-turn.<you>.workers.dev`
+   (or `gh variable set VITE_TURN_URL --body ...`), then run the Deploy workflow again. Locally the same line goes into `.env`.
 
 If the worker is missing or down, the game goes on without TURN.
+
+Cost: Realtime includes 1,000 GB a month for free, then $0.05 per GB Cloudflare relays to a player. Only players who cannot
+connect directly go through it, roughly 0.1–0.2 GB per hour each (an estimate from the message rates, not measured), so the free
+part covers about 5,000–10,000 hours of such play a month. The origin check stops other websites, not scripts: set a billing
+notification in Cloudflare anyway.
+
+## Statistics
+
+The same worker stores balance statistics of every fight in a D1 database (`POST /stats`). The build sends them when the
+repository variable `VITE_STATS_URL` is `https://wakc-turn.<you>.workers.dev/stats`. Database, views and queries:
+[docs/attacks.md](docs/attacks.md), "Statistics from real games".
 
 ## More
 

@@ -3,11 +3,13 @@ import { BOSSES, BOSS_IDS, type Unique } from '../config/bosses';
 import { BOSS_TEXT } from '../config/bossText';
 import { skinOf, type SkinId } from '../config/skins';
 import { UPGRADES } from '../config/upgrades';
+import { BUILD } from '../config/net';
 import { CODE, instantiate, type Atk, type EntDef, type EntType, type HostApi, type Running, type SampleCtx, type Target } from '../attacks';
 import { clamp, hypot, wrapAngle, TAU } from '../core/math';
 import { Rng } from '../core/rng';
 import type { BossId, PlayerInfo, RunPhase, RunSummary, Vec } from '../core/types';
-import type { BossState, CarWire, Msg, PState, SegWire } from '../net/messages';
+import type { BossState, CarWire, Msg, NetPath, PState, SegWire } from '../net/messages';
+import { FightRecorder, type FightRecord } from './record';
 import { OUTSIDE } from './client';
 import { BossPath } from './bossPath';
 import { Director } from './director';
@@ -23,7 +25,11 @@ interface HPlayer {
   /** Last HP this player reported, to add up what they lose. */ hpSeen: number;
   picked: boolean;
   taken: string[];
+  /** Typical round trip to this player, seconds, as they report it. */ rtt: number;
+  /** Bot, god mode or a forced boss/tier: not a real player for the statistics. */ test: boolean;
+  /** How they reached the host and how long it took, ms. */ net?: [NetPath, number];
 }
+const NET_PATHS: NetPath[] = ['direct', 'relay', 'local', 'unknown'];
 /** `damage`: boss HP this player took away. `hurt`: HP they lost. */
 interface Stats { distance: number; laps: number; hits: number; deaths: number; revives: number; killer: string; damage: number; hurt: number }
 const newStats = (): Stats => ({ distance: 0, laps: 0, hits: 0, deaths: 0, revives: 0, killer: '', damage: 0, hurt: 0 });
@@ -63,15 +69,23 @@ export class Host {
   private lastKiller = '';
   private lastKillerId: BossId | undefined;
 
+  /** Balance statistics: one record per boss fight (src/sim/record.ts). Nothing is recorded while this is null. */
+  onRecord: ((r: FightRecord) => void) | null = null;
+  recordMode = 'solo';
+  private record: FightRecorder | null = null;
+  private runId = '';
+  private fightNo = 0;
+  private killAt = 0;
+
   constructor(private emit: (m: Msg, to?: string) => void, seed = (Math.random() * 2 ** 32) >>> 0) { this.rng = new Rng(seed); }
 
   // ------------------------------------------------------------ players
-  addPlayer(id: string, name: string, color: number, host = false, skin?: SkinId) {
+  addPlayer(id: string, name: string, color: number, host = false, skin?: SkinId, test = false) {
     if (this.players.has(id)) { this.setProfile(id, name, color, skin); return; }
     if (this.players.size >= PLAYER.maxPlayers) { this.emit({ m: 'deny', why: 'full' }, id); return; }
     const running = this.phase !== 'lobby' && this.phase !== 'over';
     const info = { id, name: name.slice(0, 14) || 'virus', color: this.freeColor(color), skin: skinOf(skin), host };
-    this.players.set(id, { info, state: running ? 'out' : 'alive', car: null, counted: 0, laps: 0, stats: newStats(), hpSeen: 0, picked: false, taken: [] });
+    this.players.set(id, { info, state: running ? 'out' : 'alive', car: null, counted: 0, laps: 0, stats: newStats(), hpSeen: 0, picked: false, taken: [], rtt: 0, test });
     this.sendRoster();
     // Somebody joined in the middle of a run: show them the fight; they get a car after this boss.
     this.emit(this.runMsg(), id);
@@ -127,6 +141,8 @@ export class Host {
     this.defeated = [];
     this.summary = undefined;
     this.runStart = now;
+    this.runId = Math.random().toString(36).slice(2, 10);
+    this.fightNo = 0;
     this.lastKiller = ''; this.lastKillerId = undefined;
     for (const p of this.players.values()) { p.stats = newStats(); p.hpSeen = 0; p.taken = []; p.state = 'alive'; }
     this.emit({ m: 'run', phase: 'lobby', t: now, tier: 0 }); // resets every client's upgrades
@@ -173,6 +189,7 @@ export class Host {
   labWindow(w: Window) { if (this.director) this.director.window = { ...w }; }
 
   toLobby() {
+    this.endRecord('left', this.now);
     this.phase = 'lobby';
     this.boss = null;
     this.clearAll([]);
@@ -225,6 +242,7 @@ export class Host {
     this.running = this.running.filter((r) => keep.includes(r.e.id));
     this.ents = this.ents.filter((e) => keep.includes(e.src));
     this.director?.cleared(keep);
+    this.record?.cleared(keep, this.now);
     this.emit({ m: 'clr', keep, by });
   }
 
@@ -237,8 +255,13 @@ export class Host {
       this.fightStart = now;
       this.emit(this.runMsg());
       this.director!.setPhase(0, now, 0.4);
+      this.beginRecord();
     } else if (this.phase === 'fight') this.fight(dt);
-    else if (this.phase === 'outro' && now >= this.phaseEnd) this.beginUpgrade();
+    else if (this.phase === 'outro' && now >= this.phaseEnd) {
+      // Sent only now: the last HP losses of the fight are still on their way from the guests.
+      this.endRecord('kill', this.killAt);
+      this.beginUpgrade();
+    }
     else if (this.phase === 'upgrade') {
       const all = [...this.players.values()].every((p) => p.picked);
       if (all && this.phaseEnd > now + 0.9) this.phaseEnd = now + 0.9;
@@ -267,6 +290,7 @@ export class Host {
       Object.assign(this.director!, { focusFree, window });
       return;
     } else this.director!.update(dh, rage);
+    this.record?.sample(now, this.hp);
 
     const api = this.api();
     this.running = this.running.filter((r) => now - r.e.t <= r.inst.dur);
@@ -279,6 +303,7 @@ export class Host {
     const idx = this.hp <= 0 ? 3 : this.hp <= boss.hpMax / 3 ? 2 : this.hp <= (boss.hpMax * 2) / 3 ? 1 : 0;
     if (idx === 3) {
       this.defeated.push({ id: boss.id, name: BOSS_TEXT[boss.id].name });
+      this.killAt = now;
       this.phase = 'outro';
       this.phaseEnd = now + BOSS.outroTime;
       this.hp = 0;
@@ -305,7 +330,30 @@ export class Host {
     return clamp(1 - (this.hp - third * (2 - this.phaseIdx)) / third, 0, 1);
   }
 
+  // ------------------------------------------------------------ statistics
+  private beginRecord() {
+    this.record = null;
+    if (!this.onRecord || this.lab || !this.boss || !this.director) return;
+    const head = { build: BUILD, mode: this.recordMode, run: this.runId, fight: ++this.fightNo, boss: this.boss.id, tier: this.tier };
+    const alive = () => [...this.players.values()].filter((p) => p.state === 'alive').length;
+    this.record = new FightRecorder(head, this.now, () => this.phaseIdx, alive);
+    this.director.listener = this.record;
+  }
+  /** The host is closing the room: whatever is being recorded goes out now. */
+  leave() { if (this.phase === 'outro') this.endRecord('kill', this.killAt); else this.endRecord('left', this.now); }
+  /** The fight is over (or abandoned): hand its record out. */
+  endRecord(result: FightRecord['result'], at: number) {
+    const r = this.record;
+    if (!r) return;
+    this.record = null;
+    if (this.director) this.director.listener = null;
+    const ps = [...this.players.values()];
+    const net = ps.filter((p) => p.net).map((p) => [r.slot(p.info.id), p.net![0], p.net![1]] as [number, NetPath, number]);
+    this.onRecord?.(r.finish(result, at, Math.max(0, this.hp), ps.length, ps.filter((p) => p.test).length, net));
+  }
+
   private gameOver() {
+    this.endRecord('wipe', this.now);
     this.summary = {
       bosses: this.defeated, tier: this.tier, time: this.now - this.runStart,
       killer: this.lastKiller || BOSS_TEXT[this.boss!.id].name, killerId: this.lastKiller ? this.lastKillerId : this.boss!.id,
@@ -343,7 +391,8 @@ export class Host {
 
   // ------------------------------------------------------------ attacks
   private launch(e0: Omit<Atk, 'id'>, name: string) {
-    const e: Atk = { ...e0, id: this.atkId++, t: Math.round((this.now + NET.lead) * 1000) / 1000 };
+    const lead = this.lead();
+    const e: Atk = { ...e0, id: this.atkId++, t: Math.round((this.now + lead) * 1000) / 1000 };
     const api = this.api();
     if (!e.rev) CODE[e.mod].plan?.(api, e, e.p, new Rng(this.rng.seed()));
     const inst = instantiate(e, this.ctx());
@@ -351,7 +400,12 @@ export class Host {
     this.running.push({ e, inst, fresh: true, name });
     this.names.set(e.id, name);
     this.emit({ m: 'atk', e, name });
-    return { id: e.id, dur: inst.dur + NET.lead };
+    return { id: e.id, dur: inst.dur + lead };
+  }
+  /** How far ahead to schedule an attack so that it reaches the slowest guest before it starts. */
+  lead() {
+    const rtt = Math.max(0, ...[...this.players.values()].map((p) => p.rtt));
+    return clamp(rtt / 2 + NET.leadJitter, NET.lead, NET.leadMax);
   }
   private ctx(): SampleCtx {
     return {
@@ -479,9 +533,20 @@ export class Host {
   receive(from: string, msg: Msg) {
     const p = this.players.get(from);
     switch (msg.m) {
-      case 'hello': this.addPlayer(from, msg.name, msg.color, false, msg.skin); break;
+      case 'hello':
+        // Tabs from before builds were stamped send no `v`; they are let in as before.
+        if (msg.v !== undefined && msg.v !== BUILD) { this.emit({ m: 'deny', why: 'version' }, from); break; }
+        this.addPlayer(from, msg.name, msg.color, false, msg.skin, msg.x === 1);
+        break;
+      case 'dmg': if (p && this.record && Array.isArray(msg.d)) this.record.damage(from, msg.d.slice(0, 300)); break;
+      case 'net':
+        if (p && NET_PATHS.includes(msg.path)) p.net = [msg.path, clamp(Math.round(msg.ms) || 0, 0, 120000)];
+        break;
       case 'prof': this.setProfile(from, msg.name, msg.color, msg.skin); break;
-      case 'ping': this.emit({ m: 'pong', c: msg.c, h: this.now }, from); break;
+      case 'ping':
+        if (p && msg.r !== undefined) p.rtt = clamp(msg.r, 0, 2);
+        this.emit({ m: 'pong', c: msg.c, h: this.now }, from);
+        break;
       case 'bye': this.removePlayer(from); break;
       case 'car': {
         if (!p) break;

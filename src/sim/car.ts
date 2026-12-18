@@ -1,4 +1,4 @@
-import { BOSS, CAR } from '../config/game';
+import { BOSS, CAR, GRAVITY } from '../config/game';
 import { clamp01, damp, hypot, wrapAngle } from '../core/math';
 
 /** Per-player numbers after upgrades. */
@@ -22,18 +22,19 @@ export interface Car {
   drifting: boolean;
   /** 0..1 drift charge. */ charge: number;
   /** Current extra speed from a boost. */ boost: number;
+  /** Drift gathered from gravity, px/s. */ ux: number; uy: number;
 }
 
 export const newCar = (x: number, y: number, a: number): Car => ({
-  x, y, a, vx: Math.cos(a) * CAR.speed, vy: Math.sin(a) * CAR.speed, steer: 0, drifting: false, charge: 0, boost: 0,
+  x, y, a, vx: Math.cos(a) * CAR.speed, vy: Math.sin(a) * CAR.speed, steer: 0, drifting: false, charge: 0, boost: 0, ux: 0, uy: 0,
 });
 
 export interface CarStepEvents { boosted: number; wall: number }
 
-/** One physics step. `push` is an external carry velocity (gravity, conveyor belts...). Returns the distance driven. */
+/** One physics step. `push` is what the place does to the car: a carry velocity (conveyor belts) and an acceleration (gravity). Returns the distance driven. */
 export function stepCar(
   c: Car, input: CarInput, s: CarStats, dt: number, b: Bounds, solids: readonly Solid[],
-  push: { x: number; y: number }, ev?: CarStepEvents,
+  push: { x: number; y: number; ax?: number; ay?: number }, ev?: CarStepEvents,
 ): number {
   c.steer += (input.steer - c.steer) * damp(CAR.steerLag, dt);
 
@@ -71,8 +72,11 @@ export function stepCar(
   c.vy = along * fy + lat * fx;
 
   const driven = hypot(c.vx, c.vy) * dt;
-  c.x += (c.vx + push.x) * dt;
-  c.y += (c.vy + push.y) * dt;
+  // Gravity speeds the car up little by little and lets go just as slowly.
+  c.ux += ((push.ax ?? 0) - c.ux * GRAVITY.drag) * dt;
+  c.uy += ((push.ay ?? 0) - c.uy * GRAVITY.drag) * dt;
+  c.x += (c.vx + push.x + c.ux) * dt;
+  c.y += (c.vy + push.y + c.uy) * dt;
 
   const r = CAR.radius;
   const a0 = c.a;
@@ -101,6 +105,8 @@ export function stepCar(
 function wall(c: Car, nx: number, ny: number, depth: number, dt: number, ev?: CarStepEvents, open = 0) {
   c.x += nx * depth;
   c.y += ny * depth;
+  const un = c.ux * nx + c.uy * ny;
+  if (un < 0) { c.ux -= un * nx; c.uy -= un * ny; }
   const vn = c.vx * nx + c.vy * ny;
   if (vn < 0) {
     c.vx -= (1 + CAR.wallBounce) * vn * nx;

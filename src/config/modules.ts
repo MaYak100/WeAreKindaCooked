@@ -1,5 +1,6 @@
 import type { Knobs } from '../attacks/engine';
 import { DIFFICULTY, SIZES, type Size } from './game';
+import { DRAFT_MODULES } from './drafts';
 
 /**
  * Design rule: big and slow beats small and fast. The car is not a twitch shooter: a good attack shows a maze
@@ -19,6 +20,7 @@ import { DIFFICULTY, SIZES, type Size } from './game';
  * excl : attacks that share a group never overlap (they would fight over the same answer).
  *        'dash', 'sniper', 'star' mark what is attached to the boss: a charge would drag it across the arena.
  * sizes: which sizes the attack comes in (DIFFICULTY.sizes). Default: all three. The lab's ratings decide.
+ * steady : dangerous alike until its last second (a zone around the boss, turning beams): the window multiplier never takes its place away early.
  * maxTier : the tempo stops growing at this tier.
  * pace : the pause knob that a size multiplies (DIFFICULTY.sizes.pace). Leave it out when the sizes differ by count alone.
  * reversible : may be replayed backwards by "Regenerate".
@@ -33,6 +35,7 @@ export interface ModuleDef {
   sizes?: Size[];
   pace?: string;
   maxTier?: number;
+  steady?: boolean;
   reversible?: boolean;
   noMirror?: boolean;
   noBorrow?: boolean;
@@ -60,13 +63,13 @@ export const MODULES: Record<string, ModuleDef> = {
   },
   /** A band crossing the arena: thick at the sides, thin near its opening (`gap` px). graph = jagged like a usage chart. */
   tidal: {
-    sizes: ['normal', 'heavy'], excl: ['lane'], reversible: true,
-    knobs: { tele: [1.4, 1], v: [40, 64], lo: 9.6, hi: 60, gap: 64, count: { size: [1, 1, 2] }, every: [4.4, 3.2], axis: -1, graph: 0 },
+    excl: ['lane'], reversible: true,
+    knobs: { tele: [1.4, 1], v: [40, 64], lo: 9.6, hi: 60, gap: { size: [77, 64, 64] }, count: { size: [1, 1, 2] }, every: [4.4, 3.2], axis: -1, graph: 0 },
   },
-  /** Parallel strips with safe corridors. `scroll` moves the strips while they are live. */
+  /** Parallel strips, one every `pitch` px, `strip` wide: a size is how dense they stand, never how fast they strike. `scroll` moves the strips while they are live. */
   comb: {
-    pace: 'every', excl: ['lane', 'grid'],
-    knobs: { tele: [1.6, 1.1], live: 0.39, safe: 50, strip: 24, count: { size: [1, 2, 3] }, every: [1.6, 1.0], scroll: 0, axis: -1 },
+    excl: ['lane', 'grid'],
+    knobs: { tele: [1.6, 1.1], live: 0.39, pitch: { size: [148, 111, 74] }, strip: 22.8, count: 2, every: [1.84, 1.15], scroll: 0, axis: -1 },
   },
   /** Lines stretch across the arena, arm, then strike. */
   grid: {
@@ -76,13 +79,13 @@ export const MODULES: Record<string, ModuleDef> = {
   // ---------------------------------------------------------------- beams
   /** Beams rotating with the boss. */
   beams: {
-    excl: ['beam', 'dash'], cd: 3,
+    steady: true, excl: ['beam', 'dash'], cd: 3,
     knobs: { tele: [1.2, 0.9], n: { size: [1, 2, 3] }, w: 9, om: [0.3, 0.56], live: { size: [3.5, 4.7, 5.8] } },
   },
-  /** Static star of beams that re-angles after each burst. */
+  /** Static star of beams that re-angles after each burst. The beams flare: `w` is the half width at the boss, `w2` 250 px away. */
   star: {
     pace: 'every', excl: ['beam', 'star'],
-    knobs: { tele: [1.05, 0.62], live: 0.25, n: { size: [3, 5, 6] }, w: 10, count: { size: [1, 2, 3] }, every: [1.15, 0.72] },
+    knobs: { tele: [1.05, 0.62], live: 0.25, n: { size: [3, 5, 6] }, w: 5, w2: 16, count: { size: [1, 2, 3] }, every: [1.15, 0.72] },
   },
   /** Preview lines rotate, slow down, stop and strike. */
   cut: {
@@ -110,10 +113,10 @@ export const MODULES: Record<string, ModuleDef> = {
     pace: 'every', reversible: true,
     knobs: { tele: [0.9, 0.6], n: { size: [5, 7, 9] }, arc: 6.2832, count: { size: [1, 2, 3] }, every: [1.5, 1], step: { pick: [0.21, -0.21, 0.35, -0.35] }, v: [36, 58], r: { size: [3.75, 4.4, 5] }, aim: 'free', seq: 0 },
   },
-  /** Bullets raining from two opposite sides. */
+  /** Bullets raining from two opposite sides, one every `every` x `thin` seconds: a size is how many, the bullets are the same. */
   rain: {
-    pace: 'every', reversible: true,
-    knobs: { tele: [1, 0.7], v: [36, 58], every: [0.5, 0.28], live: { size: [4.1, 5.4, 6.8] }, r: { size: [3.75, 4.4, 5] }, lane: 34, axis: -1, both: 1 },
+    reversible: true,
+    knobs: { tele: [1, 0.7], v: [36, 58], every: [0.5, 0.28], thin: { size: [2, 1.5, 1] }, live: { size: [4.1, 5.4, 6.8] }, r: 5, lane: 34, axis: -1, both: 1 },
   },
   /** A shell flies to a spot, swells, bursts into pieces; pieces may burst again (depth 2). */
   zip: {
@@ -124,40 +127,43 @@ export const MODULES: Record<string, ModuleDef> = {
     pace: 'every', cd: 5,
     knobs: { tele: [1.1, 0.8], count: { size: [1, 2, 3] }, live: { size: [4.1, 5.4, 6.8] }, every: [1.35, 0.95], arms: 3, step: { pick: [0.4, -0.4, 0.27] }, v: [32, 50], r: { size: [3.4, 4, 4.5] } },
   },
-  /** Big blades that fly out and come back. */
+  /** Big blades that fly a loop at an even pace: `reach` px out along one side and back along the other, `wide` = how fat the loop is. The whole loop is drawn from the start. */
   boomer: {
     pace: 'every', reversible: true,
-    knobs: { tele: [0.9, 0.6], n: { size: [2, 3, 4] }, time: [4.4, 3.5], reach: 180, curve: 0.25, r: { size: [10, 12, 13] }, count: 1, every: [2.2, 1.7] },
+    knobs: { tele: [0.9, 0.6], n: { size: [2, 3, 4] }, time: [5.6, 4.6], reach: 180, wide: 0.4, r: { size: [10, 12, 13] }, count: 1, every: [2.2, 1.7] },
   },
-  /** Objects bouncing off the walls. fire: they stop every `fire` seconds and shoot along their axes. tail: deadly trail length. */
+  /** Objects bouncing off the walls. fire: they stop every `fire` seconds, take `aim` seconds and shoot along their axes. tail: deadly trail length. */
   bounce: {
     cd: 4,
-    knobs: { tele: [1, 0.75], n: { size: [2, 3, 4] }, v: [42, 70], r: { size: [9, 11, 12] }, live: 7.8, fire: { pick: [0, 2.2] }, w: { size: [6, 7, 8] }, tail: 0, st: 'logo' },
+    knobs: { tele: [1, 0.75], n: { size: [1, 2, 3] }, v: [42, 70], r: { size: [9, 11, 12] }, live: 7.8, fire: { pick: [0, 2.2] }, aim: 0.98, w: { size: [6, 7, 8] }, tail: 0, st: 'logo' },
   },
-  /** Blades circling the boss with a breathing radius. */
+  /** Blades circling the boss. `amp` > 0 makes the radius breathe: off, with it the blades cover the whole screen. */
   blade: {
-    excl: ['dash'], cd: 3,
-    knobs: { tele: [1.1, 0.8], n: { size: [2, 3, 3] }, r0: 68.4, amp: 28.8, period: [3.4, 2.4], om: [0.8, 1.3], r: { size: [11, 13, 15] }, live: { size: [4.1, 5.4, 6.8] } },
+    steady: true, excl: ['dash'], cd: 3,
+    knobs: { tele: [1.1, 0.8], n: { size: [2, 3, 3] }, r0: 68.4, amp: 0, period: [3.4, 2.4], om: [0.8, 1.3], r: { size: [11, 13, 15] }, live: { size: [4.1, 5.4, 6.8] } },
   },
   // ---------------------------------------------------------------- zones
-  /** Dashed rectangles chase one player, each area is wiped a moment later. */
+  /** Dashed rectangles chase one player, each area is wiped a moment later. The point is the spam: many in a row. */
   select: {
-    knobs: { tele: [1.2, 0.88], live: 0.25, count: { size: [1, 2, 3] }, every: [0.97, 0.6], w: { size: [65, 89, 118] }, h: { size: [45, 61, 81] } },
+    knobs: { tele: [1.2, 0.88], live: 0.25, count: { size: [3, 5, 7] }, every: [0.97, 0.6], w: { size: [65, 89, 118] }, h: { size: [45, 61, 81] } },
   },
   /** A snake of circles that detonate in the order they appeared. */
   queue: {
-   
+    sizes: ['back', 'normal'],
     knobs: { tele: [1.2, 0.8], live: 0.22, n: { size: [7, 10, 12] }, every: [0.28, 0.18], r: { size: [20, 23, 26] }, snakes: 1 },
   },
-  /** Circle on every player, `stagger` seconds apart. lead = seconds of prediction (0: under the car). */
+  /**
+   * Circles where a car is going to be. Every wave is `n` circles for the whole team, shared evenly, `stagger` seconds apart.
+   * lead = how far ahead, as a share of the warning time: 1 = exactly where the car is when the circle strikes if it keeps its line, 0 = under the car (harmless).
+   */
   mark: {
     sizes: ['back', 'normal'], pace: 'every',
-    knobs: { tele: [1.0, 0.65], live: 0.22, count: { size: [1, 2, 3] }, every: [0.95, 0.6], stagger: 0.33, r: { size: [20, 23, 27] }, lead: 0 },
+    knobs: { tele: [1.0, 0.65], live: 0.22, count: { size: [1, 2, 3] }, every: [0.95, 0.6], n: 2, stagger: 0.33, r: { size: [20, 23, 27] }, lead: 1 },
   },
-  /** Slow zone that follows a player and drains HP. */
+  /** Slow zone that follows a player and drains HP. Every second one is `fast` times quicker. */
   stalker: {
     sizes: ['back', 'normal'], excl: ['chase'], noMirror: true, cd: 5,
-    knobs: { tele: 1, n: { size: [1, 2, 3] }, r: { size: [22, 26, 30] }, v: [34, 52], live: 8.2 },
+    knobs: { tele: 1, n: { size: [1, 2, 3] }, r: { size: [22, 26, 30] }, v: [34, 52], fast: 1.4, live: 8.2 },
   },
   /** Homing missiles; they can be dragged away and burn out. `n` is for the whole team, shared evenly; missiles on one player turn differently. */
   homing: {
@@ -171,23 +177,23 @@ export const MODULES: Record<string, ModuleDef> = {
   },
   /** Everything is dangerous except a few drifting islands. */
   islands: {
-    sizes: ['normal', 'heavy'], excl: ['safe', 'lane', 'grid'], noMirror: true, cd: 8,
-    knobs: { tele: [2.4, 1.9], live: { size: [2.8, 3.7, 4.6] }, n: 3, r: { size: [61, 56, 51] }, sp: [0.35, 0.6] },
+    steady: true, sizes: ['normal', 'heavy'], excl: ['safe', 'lane', 'grid'], noMirror: true, cd: 8,
+    knobs: { tele: [2.4, 1.9], live: { size: [2.2, 2.8, 3.7] }, n: 3, r: { size: [66, 61, 56] }, sp: [0.3, 0.51] },
   },
   /** Everything is dangerous except a sector that rotates around the boss. */
   radar: {
-    sizes: ['normal', 'heavy'], excl: ['safe', 'beam', 'dash'], noMirror: true, cd: 8,
-    knobs: { tele: [2.5, 2.1], live: { size: [3.2, 4.3, 5.3] }, safe: { size: [1.68, 1.54, 1.4] }, om: [0.4, 0.75] },
+    steady: true, sizes: ['normal', 'heavy'], excl: ['safe', 'beam', 'dash'], noMirror: true, cd: 8,
+    knobs: { tele: [2.5, 2.1], live: { size: [3.2, 4.3, 5.3] }, safe: { size: [1.85, 1.69, 1.33] }, om: [0.4, 0.75] },
   },
   /** Only a circle around the boss is safe. */
   leash: {
-    sizes: ['normal', 'heavy'], excl: ['safe', 'dash', 'lane'], noMirror: true, cd: 8,
-    knobs: { tele: [2.4, 2], live: { size: [3.2, 4.3, 5.3] }, r: { size: [105, 96, 87] } },
+    steady: true, sizes: ['normal', 'heavy'], excl: ['safe', 'dash', 'lane'], noMirror: true, cd: 8,
+    knobs: { tele: [2.4, 2], live: { size: [3.2, 4.3, 5.3] }, r: { size: [116, 106, 93] } },
   },
-  /** Two jaws on both sides of the car's path close in. */
+  /** Two jaws on both sides of a car's path close in. `n` pairs a wave for the whole team, shared evenly; lead = how far ahead, as a share of the warning time. */
   vise: {
     sizes: ['back', 'normal'], pace: 'every',
-    knobs: { tele: [1.0, 0.78], close: 0.24, count: { size: [1, 2, 3] }, every: [1.35, 0.95], len: { size: [34, 40, 45] }, gap: 44, stagger: 0.33, lead: 0.45 },
+    knobs: { tele: [1.0, 0.78], close: 0.24, count: { size: [1, 2, 3] }, every: [1.35, 0.95], len: { size: [34, 40, 45] }, gap: 44, n: 2, stagger: 0.33, lead: 1 },
   },
   /** Pistons punch out of an arena edge. side: 0 left 1 top 2 right 3 bottom, -1 random. fling: throws cars at that wall first. */
   edge: {
@@ -196,18 +202,18 @@ export const MODULES: Record<string, ModuleDef> = {
   },
   /** The walls move in with spikes on them, hold, and go back. */
   shrink: {
-    sizes: ['back', 'normal'], excl: ['bounds', 'safe'], noMirror: true, cd: 10,
-    knobs: { tele: [1.4, 1.1], move: 1.6, live: { size: [3.7, 5, 6.2] }, x: { size: [56, 65, 74] }, y: { size: [24, 28, 32] } },
+    steady: true, sizes: ['back', 'normal'], excl: ['bounds', 'safe'], noMirror: true, cd: 10,
+    knobs: { tele: [1.4, 1.1], move: 1.6, live: { size: [3.7, 5, 6.2] }, x: { size: [50, 65, 74] }, y: { size: [21, 28, 32] } },
   },
-  /** Pull / push pulses around the boss. breathe = number of direction changes. core = deadly radius around the boss. */
+  /** Pull / push pulses around the boss. `g` is an acceleration, px/s2 (see GRAVITY in game.ts): a steady pull ends up as a drift of about g / 1.1 px/s. core = deadly radius around the boss. */
   gravity: {
-    sizes: ['back', 'normal'], excl: ['force', 'dash'], noMirror: true, cd: 5,
-    knobs: { tele: 1, g: [38, 60], r: 330, pulse: [1.7, 1.5], count: { size: [2, 3, 4] }, core: { size: [22, 25, 29] } },
+    steady: true, sizes: ['back', 'normal'], excl: ['force', 'dash'], noMirror: true, cd: 5,
+    knobs: { tele: 1, g: [60, 95], r: 330, pulse: [1.7, 1.5], count: { size: [2, 3, 4] }, core: { size: [22, 25, 29] } },
   },
-  /** Solid windows slam down, block the way for a while, disappear. */
+  /** Solid windows slam down, block the way for a while, disappear. They are in the way more than they threaten, so there is no heavy one. */
   popups: {
-    pace: 'every', excl: ['bounds'], noMirror: true, cd: 6,
-    knobs: { tele: [1.05, 0.75], count: { size: [2, 4, 6] }, every: [0.45, 0.28], live: 5.1, w: { size: [47, 55, 62] }, h: { size: [31, 36, 41] }, cascade: 0 },
+    sizes: ['back', 'normal'], pace: 'every', excl: ['bounds'], noMirror: true, cd: 6,
+    knobs: { tele: [1.05, 0.75], count: { size: [4, 6, 8] }, every: [0.45, 0.28], live: 5.1, w: { size: [55, 62, 70] }, h: { size: [36, 41, 46] }, cascade: 0 },
   },
   /**
    * Conveyor strips: big things drifting across, Frogger-style. axis 0 = along x, 1 = along y, -1 = random.
@@ -215,7 +221,7 @@ export const MODULES: Record<string, ModuleDef> = {
    */
   belts: {
     excl: ['lane', 'force'], noMirror: true, cd: 6,
-    knobs: { tele: [1.4, 1], rows: { size: [2, 3, 4] }, v: [26, 46], push: 0, iw: { size: [47, 55, 63] }, gap: { size: [96, 88, 80] }, vary: 0.3, live: { size: [7, 9, 11] }, axis: -1, st: 'popup' },
+    knobs: { tele: [1.4, 1], rows: { size: [2, 3, 4] }, v: [26, 46], push: 0, iw: { size: [47, 52, 60] }, gap: { size: [96, 91, 83] }, vary: 0.3, live: { size: [7, 8.3, 10.3] }, axis: -1, st: 'popup' },
   },
   /** The boss dashes at a player. count = dashes in a row, trail = the lane detonates later. */
   charge: {
@@ -230,7 +236,7 @@ export const UNIQUE_MODULES: Record<string, ModuleDef> = {
   /** A ring of cursors locks around a player and slices inward. */
   quarantine: { sizes: ['normal'], noMirror: true, noBorrow: true, knobs: { track: [1.1, 0.8], lock: [0.8, 0.62], n: 11, r: 59.6, every: [0.07, 0.05], slice: 0.32, gap: 1.6 } },
   /** A slow vortex that stays until the boss dies. */
-  vortex: { sizes: ['back'], noMirror: true, noBorrow: true, cd: 999, knobs: { tele: 1.6, pull: [30, 46], spin: [34, 52], r: 127, core: 15, sp: [0.12, 0.2] } },
+  vortex: { sizes: ['back'], noMirror: true, noBorrow: true, cd: 999, knobs: { tele: 1.6, pull: [32, 50], spin: [37, 56], r: 127, core: 15, sp: [0.12, 0.2] } },
   /** Hunts pixel clouds; with no clouds it hunts the living. */
   collect: { sizes: ['normal'], excl: ['chase'], noMirror: true, noBorrow: true, cd: 6, knobs: { tele: 1, v: [40, 56], r: 18.6, live: 8.8 } },
   /** Arena tiles slide to new places and go off. */
@@ -238,15 +244,15 @@ export const UNIQUE_MODULES: Record<string, ModuleDef> = {
   /** Rows of text flowing across the arena. */
   tokens: { sizes: ['normal', 'heavy'], excl: ['lane'], noBorrow: true, knobs: { tele: [1.2, 0.8], rows: { size: [3, 4, 5] }, v: [30, 50], gap: { size: [73, 67, 61] }, live: 9.8 } },
   /** The arena fills up and shrinks, then everything outside a small circle is wiped. */
-  context: { sizes: ['heavy'], excl: ['bounds', 'safe', 'lane', 'grid'], noMirror: true, noBorrow: true, cd: 12, knobs: { tele: 0.8, fill: [6, 4.8], x: 105.6, y: 50.8, blast: [1.5, 1.15], safe: 40 } },
+  context: { steady: true, sizes: ['heavy'], excl: ['bounds', 'safe', 'lane', 'grid'], noMirror: true, noBorrow: true, cd: 12, knobs: { tele: 0.8, fill: [6, 4.8], x: 105.6, y: 50.8, blast: [1.5, 1.15], safe: 42.5 } },
   /** Lethal line between the twins, on and off. */
-  tether: { sizes: ['normal', 'heavy'], pace: 'off', excl: ['beam', 'dash'], noMirror: true, noBorrow: true, cd: 1, knobs: { tele: [1.0, 0.75], on: 2.72, off: [1.6, 1.0], count: { size: [1, 2, 3] }, w: 8 } },
+  tether: { steady: true, sizes: ['normal', 'heavy'], pace: 'off', excl: ['beam', 'dash'], noMirror: true, noBorrow: true, cd: 1, knobs: { tele: [1.0, 0.75], on: 2.72, off: [1.6, 1.0], count: { size: [1, 2, 3] }, w: 8 } },
   /** The arena is cut in two and the halves slide apart. */
-  split: { sizes: ['normal', 'heavy'], excl: ['force', 'bounds', 'lane', 'beam'], noMirror: true, noBorrow: true, cd: 7, knobs: { tele: [1.4, 1], hw: { size: [19, 22, 26] }, push: [30, 46], live: { size: [3.5, 4.7, 5.8] } } },
+  split: { steady: true, sizes: ['normal', 'heavy'], excl: ['force', 'bounds', 'lane', 'beam'], noMirror: true, noBorrow: true, cd: 7, knobs: { tele: [1.4, 1], hw: { size: [19, 22, 26] }, push: [30, 46], live: { size: [3.5, 4.7, 5.8] } } },
   /** Lights out. Hazards glow. */
   dark: { sizes: ['back'], noMirror: true, noBorrow: true, cd: 7, knobs: { tele: 1.1, live: 10.2, a: 0.93 } },
 };
 
-export const moduleDef = (id: string): ModuleDef => MODULES[id] ?? UNIQUE_MODULES[id];
+export const moduleDef = (id: string): ModuleDef => MODULES[id] ?? UNIQUE_MODULES[id] ?? DRAFT_MODULES[id];
 export const sizesOf = (m: { mod: string; sizes?: Size[] }): Size[] => m.sizes ?? moduleDef(m.mod).sizes ?? SIZES;
 export const freeOf = (m: { mod: string; free?: number }): number => m.free ?? moduleDef(m.mod).free ?? DIFFICULTY.free;

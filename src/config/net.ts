@@ -9,3 +9,9 @@ export const ICE = {
   /** Do not delay joining a room for longer than this when the TURN endpoint is slow or down. */
   turnTimeoutMs: 2500,
 };
+
+/** Where fight records and connection failures go (worker/turn.js, path /stats). Empty: nothing is sent. Set VITE_STATS_URL at build time. */
+export const STATS_URL = (import.meta.env?.VITE_STATS_URL as string | undefined) || '';
+
+/** Id of this build (set by vite.config.ts on `npm run build`, 'dev' otherwise). A host only lets in guests of the same build. */
+export const BUILD = (import.meta.env?.VITE_BUILD as string | undefined) || 'dev';

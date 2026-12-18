@@ -106,6 +106,11 @@ export function chase(h: HostApi, e: Atk, rng: Rng): Target | null {
 }
 /** Every player in turn, in a random order: shot `i` at player `j` starts at `i * every + j * stagger` and is stored under `slot(i, j)`. */
 export const everyone = (h: HostApi, e: Atk, rng: Rng) => { e.d.tg = rng.shuffle(ids(h)); };
+/**
+ * `n` shots a wave for the whole team, whatever its size: the shares are as even as they can be and who gets the odd one is random.
+ * Shot `j` of wave `i` goes to e.d.tg[j], `j * stagger` after the wave starts, and is stored under `slot(i, j)`. Host only.
+ */
+export const share = (h: HostApi, e: Atk, rng: Rng, n: number) => { const t = rng.shuffle(ids(h)); e.d.tg = t.length ? Array.from({ length: n }, (_, j) => t[j % t.length]) : []; };
 export const slot = (i: number, j: number) => i * 8 + j;
 export const round1 = (v: number) => Math.round(v * 10) / 10;
 export { TAU, clamp, clamp01, hypot };

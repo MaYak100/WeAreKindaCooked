@@ -5,6 +5,8 @@ export class HostClock {
   offset = 0;
   synced = false;
   rtt = 0;
+  /** A round trip that 3 of 4 recent pings beat: what the host plans its events around. */
+  typical = 0;
   private samples: { rtt: number; off: number }[] = [];
   private target = 0;
 
@@ -19,6 +21,8 @@ export class HostClock {
     const best = this.samples.reduce((a, b) => (b.rtt < a.rtt ? b : a));
     this.target = best.off;
     this.rtt = best.rtt;
+    const sorted = this.samples.map((s) => s.rtt).sort((a, b) => a - b);
+    this.typical = sorted[Math.floor((sorted.length - 1) * 0.75)];
     if (!this.synced || Math.abs(this.target - this.offset) > 0.25) { this.offset = this.target; this.synced = true; }
   }
   /** Freeze time (attack lab, solo host only). */

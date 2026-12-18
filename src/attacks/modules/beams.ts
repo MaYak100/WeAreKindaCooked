@@ -24,6 +24,8 @@ define('beams', {
 define('star', {
   make(e, p, rng, ctx) {
     const n = Math.round(p.n), count = Math.round(p.count), st = p.st || 'beam';
+    // Narrow at the boss, wide far away: `w2` is the half width 250 px from it.
+    const far = p.w2 ? p.w + ((p.w2 - p.w) * 540) / 250 : 0;
     const bursts: number[] = [];
     let a = rng.angle();
     for (let i = 0; i < count; i++) {
@@ -35,7 +37,7 @@ define('star', {
       sample(t, f) {
         const b = ctx.boss(e.bi, e.t + t); // attached to the boss
         bursts.forEach((a0, i) => strike(t - i * p.every, p.tele, p.live, 0.25, (s, k) => {
-          for (let j = 0; j < n; j++) f.ray(b.x, b.y, a0 + (j * TAU) / n, 0, 540, p.w, s, k, st);
+          for (let j = 0; j < n; j++) f.ray(b.x, b.y, a0 + (j * TAU) / n, 0, 540, p.w, s, k, st, far);
         }));
       },
     };

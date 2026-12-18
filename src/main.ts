@@ -25,7 +25,7 @@ import { reduced } from './ui/motion';
 /**
  * URL parameters:  ?room=ABCD  join link   |  ?net=local  BroadcastChannel instead of WebRTC (several tabs, no network)
  *                  ?intro  show the intro even if it was seen
- * Testing:         ?lab=1 attack lab (every attack in turn, ratings and notes)  |
+ * Testing:         ?lab=1 attack lab (every attack in turn, ratings and notes)  |  ?lab=1&drafts=1 the same for candidate attacks only  |
  *                 ?bot=1 autopilot  ?god=1 no damage  ?boss=claude  ?tier=5  ?auto=solo|host|join
  */
 const q = new URLSearchParams(location.search);
@@ -117,7 +117,11 @@ const wantsIntro = () => q.has('intro') || (!localStorage.getItem(INTRO_SEEN) &&
 async function openLab() {
   await open('solo', true, '', false);
   if (!session) return;
-  lab = new Lab(session, scene, () => audio.play('free'), () => { lab = null; leave(); });
+  // Candidates are not part of the game: their code is loaded only here.
+  const drafts = q.has('drafts');
+  if (drafts) await import('./attacks/drafts');
+  if (!session) return;
+  lab = new Lab(session, scene, () => audio.play('free'), () => { lab = null; leave(); }, drafts);
   ui.hideScreens(); ui.showHud(true); hudOn = true;
   lab.start();
 }
@@ -135,6 +139,7 @@ async function open(kind: TransportKind, host: boolean, roomCode: string, run = 
     let own: Session | null = null;
     const s = await Session.open({
       kind, host, code: roomCode, name: nick(), color: profile.color, skin: profile.skin,
+      test: ['bot', 'god', 'boss', 'tier'].some((k) => q.has(k)),
       onEvent: (e) => { if (!own || session === own) onEvent(e); },
       onProblem: (t) => ui.toast(t, 'bad'),
       onClosed: (why) => { if (own && session === own) { session = null; scene.client = null; roomParam = ''; showMenu(why); } },

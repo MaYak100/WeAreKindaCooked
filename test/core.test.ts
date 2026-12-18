@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CODE, Frame, Live, Tele, hazDist, instantiate, TEMPO, resolveKnobs, sampleAll, type Atk, type SampleCtx } from '../src/attacks';
 import { BOSSES, BOSS_IDS } from '../src/config/bosses';
-import { ARENA, BOSS, CAR, DIFFICULTY, LAP, SIZES, type Size } from '../src/config/game';
+import { ARENA, BOSS, CAR, DIFFICULTY, GRAVITY, LAP, NET, SIZES, type Size } from '../src/config/game';
 import { MODULES, UNIQUE_MODULES, moduleDef, sizesOf } from '../src/config/modules';
 import { Rng } from '../src/core/rng';
 import { baseStats, bumpCars, newCar, repel, stepCar } from '../src/sim/car';
@@ -68,6 +68,24 @@ describe('car', () => {
     const fast = go(CAR.boost, 2);
     expect(fast.min).toBeLessThan(10);
     expect(fast.crossed).toBe(true);
+  });
+  it('gravity is an acceleration: the drift builds up, is stronger near the centre, and fades after the pull is gone', () => {
+    const f = new Frame(), s = baseStats(100, 1), push = { x: 0, y: 0 };
+    f.radial(224, 126, -70, 330);
+    const at = (x: number) => { f.pushAt(x, 126, push); return (push as any).ax as number; };
+    expect(at(324)).toBeLessThan(-70); // pulls towards the centre, which is to the left of this point
+    expect(at(124)).toBeGreaterThan(70);
+    expect(at(184)).toBeGreaterThan(at(24) * 1.15); // closer is stronger, but not by much
+    expect(at(184)).toBeLessThan(at(24) * 1.6);
+    expect(push.x).toBe(0); // no instant carry
+    const c = newCar(124, 40, Math.PI / 2), drift: number[] = [];
+    for (let k = 0; k < 120; k++) { stepCar(c, { steer: 0, drift: false, ability: false }, s, 1 / 120, B, [], { x: 0, y: 0, ax: 80, ay: 0 }); if (k === 11 || k === 119) drift.push(c.ux); }
+    expect(drift[0]).toBeLessThan(10); // a tenth of a second in: barely moving
+    expect(drift[1]).toBeGreaterThan(35);
+    expect(drift[1]).toBeLessThan(80 / GRAVITY.drag);
+    for (let k = 0; k < 60; k++) stepCar(c, { steer: 0, drift: false, ability: false }, s, 1 / 120, B, [], { x: 0, y: 0 });
+    expect(c.ux).toBeGreaterThan(10); // half a second later it still carries
+    expect(c.ux).toBeLessThan(drift[1] * 0.6);
   });
   it('drift release boosts', () => {
     const c = newCar(60, 126, 0), s = baseStats(100, 1), ev = { boosted: 0, wall: 0 };
@@ -155,6 +173,49 @@ describe('attacks', () => {
         }
       }
     }
+  });
+  it('things that fly speed up with the tier one and a half times slower than the rest of the tempo', () => {
+    const lo = atk('ring', 0), hi = atk('ring', 0.9), k = MODULES.ring.knobs as any;
+    expect((hi.p.v - lo.p.v) / (k.v[1] - k.v[0])).toBeCloseTo(0.9 / 1.5, 2);
+    expect((hi.p.tele - lo.p.tele) / (k.tele[1] - k.tele[0])).toBeCloseTo(0.9, 2);
+  });
+  it('a mark lands where the car is going to be: keeping the line is a hit, in solo too, and the team shares one number of circles', () => {
+    for (const team of [1, 2, 4]) {
+      const men = Array.from({ length: team }, (_, i) => ({ id: 'p' + i, x: 60, y: 40 + i * 50, vx: CAR.speed, vy: 0, a: 0 }));
+      const e = { ...atk('mark', 0.3, {}, 'back'), t: 0, d: { k: {} } as Atk['d'] };
+      const h = { now: 0, rng: new Rng(3), targets: () => men, patch: (q: Atk, k: number, v: number[]) => { q.d.k[k] = v; } } as any;
+      CODE.mark.plan!(h, e, e.p, new Rng(4));
+      expect(e.d.tg).toHaveLength(e.p.n);
+      if (team >= e.p.n) expect(new Set(e.d.tg).size).toBe(e.p.n);
+      const inst = instantiate(e, ctx), f = new Frame(), hit = new Set<string>();
+      for (let t = 0; t < inst.dur; t += 1 / 60) {
+        for (const m of men) m.x = 60 + CAR.speed * t;
+        CODE.mark.tick!(h, e, e.p, t);
+        sampleAll([{ e, inst, fresh: true }], t, f);
+        for (const m of men) if (f.haz.some((z) => z.s === Live && hazDist(z, m.x, m.y) < 0)) hit.add(m.id);
+      }
+      expect([...hit].sort()).toEqual([...new Set(e.d.tg)].sort());
+    }
+  });
+  it('a boomerang flies a closed loop at an even pace, and the loop is drawn before it starts', () => {
+    const e = atk('boomer', 0.4), inst = instantiate(e, { ...ctx, boss: () => ({ x: 224, y: 126 }) }), f = new Frame();
+    const at = (t: number) => { f.reset(); inst.sample(t, f); return f; };
+    expect(at(0.3).deco.find((d) => d.k === 'dots')!.pts!.length).toBeGreaterThan(30);
+    const blade = (t: number) => at(e.p.tele + t).haz.find((z) => z.st === 'blade')!;
+    const far = blade(e.p.time / 2), end = blade(e.p.time - 0.05);
+    expect(Math.hypot(far.x - 224, far.y - 126)).toBeGreaterThan(90);
+    expect(Math.hypot(far.x - 224, far.y - 126)).toBeLessThanOrEqual(e.p.reach + 1);
+    expect(far.x > far.r && far.x < ARENA.w - far.r && far.y > far.r && far.y < ARENA.h - far.r).toBe(true);
+    expect(Math.hypot(end.x - 224, end.y - 126)).toBeLessThan(12);
+    const speeds = [0.5, 1.5, 2.5, 3.5].map((t) => { const a = blade(t), b = blade(t + 0.1); return Math.hypot(b.x - a.x, b.y - a.y) / 0.1; });
+    expect(Math.max(...speeds) / Math.min(...speeds)).toBeLessThan(1.15);
+    expect(Math.max(...speeds)).toBeLessThan(CAR.speed * 0.9);
+  });
+  it('a flaring beam is as wide as it is drawn: narrow at its start, wide at its end', () => {
+    const f = new Frame(), z = f.beam(0, 100, 200, 100, 4, Live, 1, 'beam', 20);
+    expect(hazDist(z, 10, 108)).toBeGreaterThan(0);
+    expect(hazDist(z, 190, 108)).toBeLessThan(0);
+    expect(hazDist(z, 100, 111)).toBeCloseTo(-1, 5);
   });
   it('a zero-length beam is a dot, not the whole arena', () => {
     const f = new Frame();
@@ -259,7 +320,13 @@ describe('host', () => {
     expect([1, 2, 12].map((t) => DIFFICULTY.budget(t))).toEqual([3, 4, 4]);
     expect(DIFFICULTY.holds(2, { mul: 1, shift: 0 })).toBe(2);
     expect(DIFFICULTY.holds(2, { mul: 1, shift: 0.2 })).toBeCloseTo(2.2);
-    expect(DIFFICULTY.holds(2, { mul: 1, shift: -9 })).toBe(1);
+expect(DIFFICULTY.holds(2, { mul: 1, shift: -9 })).toBeCloseTo(2 * DIFFICULTY.windowMin);
+    // The tiers turn the multiplier: x1.2, divided by 1.08 for every boss killed; the shift is a constant breath.
+    expect([1, 4, 8].map((t) => DIFFICULTY.window(t))).toEqual([{ mul: 1.2, shift: 0.2 }, { mul: 0.95, shift: 0.2 }, { mul: 0.7, shift: 0.2 }]);
+    // A zone that is dangerous alike to its end keeps its place for all of its time.
+    expect(DIFFICULTY.holds(10, { mul: 0.7, shift: 0.2 })).toBeCloseTo(7.2);
+    expect(DIFFICULTY.holds(10, { mul: 0.7, shift: 0.2 }, true)).toBeCloseTo(10.2);
+    expect(DIFFICULTY.holds(10, { mul: 1.2, shift: 0.2 }, true)).toBeCloseTo(12.2);
     const play = (shift: number) => {
       let client!: Client;
       const host: Host = new Host((m) => client.receive('h', structuredClone(m)), 11);
@@ -320,7 +387,7 @@ describe('host', () => {
   });
   it('an attack is not much longer than what it shows', () => {
     const f = new Frame(), men = [{ id: 'a', x: 100, y: 60, vx: 80, vy: 0, a: 0 }];
-    for (const mod of ['turret', 'tokens', 'belts', 'walls', 'ring', 'rain']) for (let k = 0; k < 4; k++) {
+    for (const mod of ['turret', 'tokens', 'belts', 'walls', 'ring', 'rain', 'stream']) for (let k = 0; k < 4; k++) {
       const e: Atk = { ...atk(mod, 0.3), t: 0, seed: k, d: { tg: ['a'], k: {} } };
       CODE[mod].plan?.({ now: 0, rng: new Rng(k), targets: () => men, boss: ctx.boss } as any, e, e.p, new Rng(k));
       const inst = instantiate(e, ctx);
@@ -344,6 +411,27 @@ describe('host', () => {
     expect(skins()).toEqual(['sun', 'mace']);
     host.receive('b', { m: 'prof', name: 'b', color: 1, skin: 'sun' });
     expect(skins()).toEqual(['sun', 'sun']);
+  });
+  it('a guest from another build is turned away, an unstamped one is let in', () => {
+    const sent: any[] = [];
+    const host = new Host((m, to) => sent.push({ ...m, to }), 3);
+    host.addPlayer('a', 'a', 0, true);
+    host.receive('b', { m: 'hello', name: 'b', color: 1, skin: 'sun', v: 'some-other-build' });
+    expect(sent.at(-1)).toMatchObject({ m: 'deny', why: 'version', to: 'b' });
+    expect(host.players.has('b')).toBe(false);
+    host.receive('c', { m: 'hello', name: 'c', color: 2, skin: 'sun' });
+    expect(host.players.has('c')).toBe(true);
+  });
+  it('attacks are scheduled further ahead for a slow guest, within limits', () => {
+    const host = new Host(() => {}, 3);
+    host.addPlayer('a', 'a', 0, true); host.addPlayer('b', 'b', 1);
+    expect(host.lead()).toBe(NET.lead);
+    host.receive('b', { m: 'ping', c: 0, r: 0.3 });
+    expect(host.lead()).toBeCloseTo(0.15 + NET.leadJitter);
+    host.receive('b', { m: 'ping', c: 0, r: 5 });
+    expect(host.lead()).toBe(NET.leadMax);
+    host.removePlayer('b');
+    expect(host.lead()).toBe(NET.lead);
   });
   it('a full lap around a cloud brings a friend back', () => {
     const sent: any[] = [];

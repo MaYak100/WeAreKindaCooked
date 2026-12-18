@@ -1,4 +1,4 @@
-import { ARENA, PLAYER } from '../config/game';
+import { ARENA, GRAVITY, PLAYER } from '../config/game';
 import { TAU, clamp01, hypot, posAngle } from '../core/math';
 
 /** Hazard state. Only Live ones hurt. */
@@ -12,7 +12,7 @@ export interface SafeCircle { x: number; y: number; r: number }
  *
  *  circle : centre x,y radius r
  *  arc    : centre x,y, middle radius r, half thickness w, from angle a0 spanning a1 (>= TAU: full ring)
- *  beam   : segment x,y -> x2,y2, half width r
+ *  beam   : segment x,y -> x2,y2, half width r; with w > 0 it flares: half width r at the start, w at the end
  *  rect   : centre x,y half sizes x2,y2 rotated by a0
  *  sector : centre x,y radius r, from angle a0 spanning a1
  *  outside: everything except the `safe` circles
@@ -49,6 +49,10 @@ export interface Deco {
 
 export interface Solid { x: number; y: number; hw: number; hh: number }
 export interface Force { k: 'radial' | 'swirl' | 'strip'; x: number; y: number; r: number; g: number; hw: number; hh: number; fx: number; fy: number }
+/** What a place does to a car: `x`, `y` carry it at that speed (belts), `ax`, `ay` accelerate it (gravity, see GRAVITY). */
+export interface Push { x: number; y: number; ax?: number; ay?: number }
+/** Half width of a beam at `t` px from its start (`l` = its length). */
+export const beamHalf = (h: { r: number; w: number }, t: number, l: number) => (h.w > 0 ? h.r + (h.w - h.r) * clamp01(t / l) : h.r);
 
 export class Frame {
   haz: Haz[] = [];
@@ -80,13 +84,14 @@ export class Frame {
   arc(x: number, y: number, r: number, w: number, a0: number, a1: number, s: number, p: number, st = 'ring') {
     return this.push('arc', x, y, 0, 0, r, w, a0, a1, s, p, st);
   }
-  beam(x: number, y: number, x2: number, y2: number, r: number, s: number, p: number, st = 'beam') {
-    return this.push('beam', x, y, x2, y2, r, 0, 0, 0, s, p, st);
+  /** `r2`: half width at the far end, when the beam flares. */
+  beam(x: number, y: number, x2: number, y2: number, r: number, s: number, p: number, st = 'beam', r2 = 0) {
+    return this.push('beam', x, y, x2, y2, r, r2, 0, 0, s, p, st);
   }
   /** Beam from a point along an angle. */
-  ray(x: number, y: number, a: number, from: number, len: number, r: number, s: number, p: number, st = 'beam') {
+  ray(x: number, y: number, a: number, from: number, len: number, r: number, s: number, p: number, st = 'beam', r2 = 0) {
     const c = Math.cos(a), n = Math.sin(a);
-    return this.beam(x + c * from, y + n * from, x + c * len, y + n * len, r, s, p, st);
+    return this.beam(x + c * from, y + n * from, x + c * len, y + n * len, r, s, p, st, r2);
   }
   rect(x: number, y: number, hw: number, hh: number, a: number, s: number, p: number, st = 'zone', v?: string | number) {
     return this.push('rect', x, y, hw, hh, 0, 0, a, 0, s, p, st, v);
@@ -110,6 +115,7 @@ export class Frame {
     this.deco.push({ k, x: 0, y: 0, x2: 0, y2: 0, r: 0, p: 0, ...o });
   }
   solid(x: number, y: number, hw: number, hh: number) { this.solids.push({ x, y, hw, hh }); }
+  /** Gravity: `g` is an acceleration, px/s2, negative pulls in. `swirl` turns it sideways. */
   radial(x: number, y: number, g: number, r: number, swirl = false) {
     this.forces.push({ k: swirl ? 'swirl' : 'radial', x, y, r, g, hw: 0, hh: 0, fx: 0, fy: 0 });
   }
@@ -117,9 +123,9 @@ export class Frame {
     this.forces.push({ k: 'strip', x, y, r: 0, g: 0, hw, hh, fx, fy });
   }
 
-  /** Sum of carry velocities at a point. */
-  pushAt(x: number, y: number, out: { x: number; y: number }) {
-    out.x = out.y = 0;
+  /** What this moment does to a car at a point: carry velocities of the strips and accelerations of the gravity fields. */
+  pushAt(x: number, y: number, out: Push) {
+    out.x = out.y = out.ax = out.ay = 0;
     for (const f of this.forces) {
       const dx = x - f.x, dy = y - f.y;
       if (f.k === 'strip') {
@@ -128,10 +134,10 @@ export class Frame {
       }
       const d = hypot(dx, dy);
       if (d > f.r || d < 1) continue;
-      // Constant pull with a soft outer edge and a soft centre (no slingshots).
-      const k = f.g * clamp01((f.r - d) / (f.r * 0.35)) * clamp01(d / 26);
-      if (f.k === 'radial') { out.x += (dx / d) * k; out.y += (dy / d) * k; }
-      else { out.x += (-dy / d) * k; out.y += (dx / d) * k; }
+      // A little stronger towards the middle, with a soft outer edge and a soft centre (no slingshots).
+      const k = f.g * (1 + GRAVITY.near * (1 - d / f.r)) * clamp01((f.r - d) / (f.r * GRAVITY.edge)) * clamp01(d / GRAVITY.soft);
+      if (f.k === 'radial') { out.ax += (dx / d) * k; out.ay += (dy / d) * k; }
+      else { out.ax += (-dy / d) * k; out.ay += (dx / d) * k; }
     }
   }
 }
@@ -156,7 +162,7 @@ export function hazDist(h: Haz, x: number, y: number): number {
       if (l < 0.01) return hypot(dx, dy) - h.r; // a worm resting in a corner leaves zero-length trail pieces
       const t = (dx * bx + dy * by) / l;
       const n = Math.abs(dx * by - dy * bx) / l;
-      return Math.max(n - h.r, -t, t - l);
+      return Math.max(n - beamHalf(h, t, l), -t, t - l);
     }
     case 'rect': {
       const c = Math.cos(h.a0), s = Math.sin(h.a0);

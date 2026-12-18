@@ -1,6 +1,6 @@
 import { define } from '../engine';
 import { Fade, Live, Tele, type Frame } from '../frame';
-import { H, TAU, W, ahead, axRect, chase, clamp, clamp01, everyone, hypot, pickTarget, round1, slot, strike } from '../util';
+import { H, TAU, W, ahead, axRect, chase, clamp, clamp01, hypot, pickTarget, round1, share, slot, strike } from '../util';
 
 define('select', {
   tick(h, e, p, t) {
@@ -70,12 +70,13 @@ define('queue', {
 });
 
 define('mark', {
-  plan(h, e, _p, rng) { everyone(h, e, rng); },
+  plan(h, e, p, rng) { share(h, e, rng, Math.round(p.n)); },
   tick(h, e, p, t) {
     for (let i = 0; i < Math.round(p.count); i++) e.d.tg!.forEach((id, j) => {
       if (e.d.k[slot(i, j)] || t < i * p.every + j * p.stagger) return;
       const q = h.targets().find((z) => z.id === id);
-      if (q) { const c = ahead(q, p.lead); h.patch(e, slot(i, j), [round1(c[0]), round1(c[1]), round1(q.x), round1(q.y)]); }
+      // Where the car is when the circle strikes, if it keeps its line: staying on it is a hit, in solo too.
+      if (q) { const c = ahead(q, p.lead * p.tele); h.patch(e, slot(i, j), [round1(c[0]), round1(c[1]), round1(q.x), round1(q.y)]); }
     });
   },
   make(e, p) {
@@ -127,12 +128,12 @@ define('leash', {
 });
 
 define('vise', {
-  plan(h, e, _p, rng) { everyone(h, e, rng); },
+  plan(h, e, p, rng) { share(h, e, rng, Math.round(p.n)); },
   tick(h, e, p, t) {
     for (let i = 0; i < Math.round(p.count); i++) e.d.tg!.forEach((id, j) => {
       if (e.d.k[slot(i, j)] || t < i * p.every + j * p.stagger) return;
       const q = h.targets().find((z) => z.id === id);
-      if (q) { const c = ahead(q, p.lead); h.patch(e, slot(i, j), [round1(c[0]), round1(c[1]), Math.round(Math.atan2(q.vy, q.vx) * 100) / 100]); }
+      if (q) { const c = ahead(q, p.lead * p.tele); h.patch(e, slot(i, j), [round1(c[0]), round1(c[1]), Math.round(Math.atan2(q.vy, q.vx) * 100) / 100]); }
     });
   },
   make(e, p) {

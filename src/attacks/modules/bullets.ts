@@ -29,12 +29,26 @@ define('stream', {
       const s = Math.max(0, t - p.tele), c = fe + ff, i = Math.floor(s / c);
       return Math.min(t, p.tele) + i * fe + Math.min(s - i * c, fe);
     };
-    const last = p.tele + (count - 1) * p.every + p.seq * n + life;
-    const real = fe ? last + Math.ceil((last - p.tele) / fe) * ff : last;
     const angle = (i: number, j: number) => {
       const base = (e.d.k[i]?.[0] ?? a0) + (p.aim === 'player' ? 0 : i * p.step);
       return base + (full ? (j * TAU) / n : n > 1 ? (j / (n - 1) - 0.5) * p.arc : 0);
     };
+    // The length is the moment the last bullet is out of the arena, not the moment one could have reached the far corner.
+    // Aimed volleys are not known yet, and bullets that return, bounce or split stay longer: for those the estimate stands.
+    let last = p.tele + (count - 1) * p.every + p.seq * n + life;
+    if (p.aim !== 'player' && !p.ret && !p.bounce && !split) {
+      last = p.tele;
+      for (let i = 0; i < count; i++) for (let j = 0; j < n; j++) {
+        const g = angle(i, j), o = org[i];
+        let out = 0;
+        for (let q = 0; q <= life; q += 0.1) {
+          const z = flyTo(o.x + Math.cos(g) * 16, o.y + Math.sin(g) * 16, g, p.v, q, p as any);
+          if (z.x > -20 && z.y > -20 && z.x < W + 20 && z.y < H + 20) out = q + 0.1;
+        }
+        last = Math.max(last, p.tele + i * p.every + j * p.seq + out);
+      }
+    }
+    const real = fe ? last + Math.ceil((last - p.tele) / fe) * ff : last;
     return {
       dur: real,
       sample(t0, f) {
@@ -82,7 +96,7 @@ define('rain', {
     const lanes = Math.floor(len / p.lane), off = (len - lanes * p.lane) / 2;
     const shots: { t: number; c: number; d: number }[] = [];
     let last = -1;
-    const n = Math.floor(p.live / p.every);
+    const gap = p.every * (p.thin || 1), n = Math.floor(p.live / gap);
     for (let i = 0; i < n; i++) {
       for (let q = 0; q < (ax === 1 ? 2 : 1); q++) {
         let l = rng.int(0, lanes - 1);
@@ -90,11 +104,12 @@ define('rain', {
         last = l;
         // The two directions use interleaved half-lanes, so they never form a moving wall together.
         const d = p.both ? (i + q) % 2 : 0;
-        shots.push({ t: p.tele + i * p.every + rng.range(0, p.every * 0.5), c: off + (l + (d ? 0.75 : 0.25)) * p.lane, d });
+        shots.push({ t: p.tele + i * gap + rng.range(0, gap * 0.5), c: off + (l + (d ? 0.75 : 0.25)) * p.lane, d });
       }
     }
     return {
-      dur: p.tele + p.live + (L + 20) / p.v,
+      // Until the last bullet is out, not until the last one could have been fired: a thin rain ends earlier.
+      dur: shots.reduce((m, q) => Math.max(m, q.t), p.tele) + (L + 20) / p.v,
       sample(t, f) {
         if (t < p.tele) {
           const k = t / p.tele;
@@ -227,22 +242,41 @@ define('boomer', {
   make(e, p, rng, ctx) {
     const n = Math.round(p.n), count = Math.round(p.count);
     const ws = Array.from({ length: count }, (_, i) => ({ a: rng.angle(), d: rng.sign(), b: ctx.boss(e.bi, e.t + p.tele + i * p.every) }));
-    const pos = (w: (typeof ws)[0], j: number, q: number) =>
-      flyTo(w.b.x, w.b.y, w.a + (j * TAU) / n, (p.reach * Math.PI) / p.time, q, { r: p.r, ret: p.time, curve: p.curve * w.d });
+    // The way is an ellipse that starts and ends at the boss. It is walked at an even pace, so a blade never lunges and never hangs.
+    // A loop never leaves the arena: towards a near wall it is shorter, and so slower.
+    const N = 48, loop: number[] = [], len = [0];
+    for (let i = 0; i <= N; i++) {
+      const th = Math.PI + (TAU * i) / N;
+      loop.push(0.5 + 0.5 * Math.cos(th), 0.5 * p.wide * Math.sin(th));
+      if (i) len.push(len[i - 1] + hypot(loop[i * 2] - loop[i * 2 - 2], loop[i * 2 + 1] - loop[i * 2 - 1]));
+    }
+    const pos = (w: (typeof ws)[0], j: number, u: number): [number, number] => {
+      const s = clamp01(u) * len[N];
+      let i = 1;
+      while (i < N && len[i] < s) i++;
+      const k = (s - len[i - 1]) / (len[i] - len[i - 1] || 1);
+      const x = loop[i * 2 - 2] + (loop[i * 2] - loop[i * 2 - 2]) * k, y = (loop[i * 2 - 1] + (loop[i * 2 + 1] - loop[i * 2 - 1]) * k) * w.d;
+      const a = w.a + (j * TAU) / n, c = Math.cos(a), z = Math.sin(a), far = Math.max(50, Math.min(p.reach, exitDist(w.b.x, w.b.y, a) - p.r - 4));
+      return [w.b.x + (c * x - z * y) * far, w.b.y + (z * x + c * y) * far];
+    };
+    const lead = Math.min(p.tele, 0.9);
     return {
       dur: p.tele + (count - 1) * p.every + p.time,
       sample(t, f) {
         ws.forEach((w, i) => {
           const s = t - p.tele - i * p.every;
-          if (s < -0.9 || s > p.time) return;
+          if (s < -lead || s > p.time) return;
           for (let j = 0; j < n; j++) {
             if (s < 0) {
-              dots(f, 10, 1 + s / 0.9, (u) => { const z = pos(w, j, u * p.time * 0.5); return [z.x, z.y]; });
-              const z = pos(w, j, 0.12);
-              f.circle(z.x, z.y, p.r, Tele, 1 + s / 0.9, 'blade', t * 10);
+              // The whole loop, out and back, before anything moves.
+              dots(f, 22, 1 + s / lead, (u) => pos(w, j, u));
+              const z = pos(w, j, 0.03);
+              f.circle(z[0], z[1], p.r, Tele, 1 + s / lead, 'blade', t * 10);
             } else {
-              const z = pos(w, j, s);
-              f.bullet(z.x, z.y, p.r, s, 'blade', t * 12);
+              const u = s / p.time, z = pos(w, j, u);
+              // What is left of the way stays drawn until the blade is home.
+              dots(f, Math.max(2, Math.round(22 * (1 - u))), 1, (q) => pos(w, j, u + q * (1 - u)));
+              f.bullet(z[0], z[1], p.r, s, 'blade', t * 12);
             }
           }
         });
@@ -261,7 +295,7 @@ define('bounce', {
       const q = Math.floor(rng.next() * 4) * (Math.PI / 2) + rng.range(0.45, 1.12);
       return { a: q, x: b.x + Math.cos(a0 + (i * TAU) / n) * 30, y: b.y + Math.sin(a0 + (i * TAU) / n) * 30, v: i % 4 };
     });
-    const stop = 0.95;
+    const aim = p.aim || 0.65, stop = aim + 0.3;
     const clock = (s: number) => {
       if (!p.fire) return s;
       const c = p.fire + stop, i = Math.floor(s / c);
@@ -290,7 +324,7 @@ define('bounce', {
           }
           if (p.fire && end <= 0) {
             const c = p.fire + stop, z = s - Math.floor(s / c) * c - p.fire;
-            if (z > 0) strike(z, 0.65, 0.18, 0.12, (st, k) => {
+            if (z > 0) strike(z, aim, 0.18, 0.12, (st, k) => {
               f.beam(0, y, W, y, p.w, st, k);
               f.beam(x, 0, x, H, p.w, st, k);
             });

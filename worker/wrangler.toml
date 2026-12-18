@@ -1,7 +1,27 @@
 name = "wakc-turn"
 main = "turn.js"
 compatibility_date = "2026-01-01"
+# The game calls https://wakc-turn.<account>.workers.dev; per-version preview addresses are not needed.
+workers_dev = true
+preview_urls = false
+
+[observability]
+enabled = true
 
 [vars]
 # Comma separated origins of your deployed game, without a trailing slash.
-ALLOWED_ORIGIN = "https://your-game.pages.dev,http://localhost:5173"
+ALLOWED_ORIGIN = "https://mayak100.github.io,http://localhost:5173"
+
+# Balance statistics (POST /stats). Schema and views: migrations/, applied with
+#   npx wrangler d1 migrations apply wakc-stats --remote
+[[d1_databases]]
+binding = "DB"
+database_name = "wakc-stats"
+database_id = "021fb542-99ac-473d-a2d9-72e4ebf7fc8c"
+migrations_dir = "migrations"
+
+# At most this many records a minute from one address (a fight is one record).
+[[ratelimits]]
+name = "STATS_LIMIT"
+namespace_id = "1001"
+simple = { limit = 20, period = 60 }

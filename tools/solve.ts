@@ -32,7 +32,7 @@ function solve(mod: string, over: Knobs | undefined, I: number, seed: number): {
   const p = resolveKnobs(moduleDef(mod), over, I, rng, SIZE);
   const e: Atk = { id: 1, mod, t: 0, seed: rng.seed(), p, bi: 0, d: { k: {} } };
   const a0 = rng.angle();
-  const start: Car = { x: rng.range(50, ARENA.w - 50), y: rng.range(40, ARENA.h - 40), a: a0, vx: Math.cos(a0) * CAR.speed, vy: Math.sin(a0) * CAR.speed, steer: 0, drifting: false, charge: 0, boost: 0 };
+  const start: Car = { x: rng.range(50, ARENA.w - 50), y: rng.range(40, ARENA.h - 40), a: a0, vx: Math.cos(a0) * CAR.speed, vy: Math.sin(a0) * CAR.speed, steer: 0, drifting: false, charge: 0, boost: 0, ux: 0, uy: 0 };
   // Aimed attacks lock on a nominal car that circles gently; the searched car must dodge those locks too.
   const nominal = { ...start };
   const ctx = { boss: (i: number) => (i ? boss2 : boss), bodies: () => 2, player: () => nominal };

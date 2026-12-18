@@ -10,6 +10,11 @@
 - `src/sim/ents.ts` Things that keep following players (missiles, worm, stalker) are simulated by the host and streamed.
 - `src/sim/bossPath.ts` Boss movement is announced a few seconds ahead as path segments, so it is identical everywhere.
 - `src/net/transport.ts` The only network interface. Implementations: WebRTC, BroadcastChannel, solo. A WebSocket relay would be a fourth.
+  WebRTC finds peers through `NET.relays` public Nostr relays (some are always down). Guests report their typical round trip in `ping`;
+  the host schedules attacks half of the slowest one ahead (`Host.lead()`, `NET.lead`…`NET.leadMax`). `hello` carries the build
+  (`BUILD` in `src/config/net.ts`), and a host turns away a tab from another deploy.
+- `src/sim/record.ts` Balance statistics of a fight: the director reports casts and freed budget, clients send HP losses (`dmg`),
+  the host sends one record per fight through `src/net/stats.ts` to `worker/turn.js` (`/stats`, D1). See docs/attacks.md, "Statistics".
 - `src/render/` Phaser scene and the hazard painter. `src/render/paper/` all art as vector cut-outs in game units, rasterised once
   at the screen's resolution (`raster.ts`). `src/ui/` DOM interface made of paper slips.
 - `src/intro/` The intro: a canvas between the game and the UI, also a pure function of time (`Film.draw(t)`), so any moment can be

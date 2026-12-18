@@ -31,5 +31,6 @@ export class BroadcastTransport implements Transport {
     else this.onMessage(w.f, w.m!);
   }
   send(m: Msg, to?: string) { this.post({ f: this.selfId, to, k: 'msg', m }); }
+  path = async () => 'local' as const;
   close() { this.bye(); removeEventListener('pagehide', this.bye); this.ch.close(); }
 }

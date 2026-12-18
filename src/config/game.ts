@@ -94,6 +94,14 @@ export const BOSS = {
 /** Where body `i` of `n` stands when a boss arrives. The host starts its path there and the intro strip cuts its hole there. */
 export const bossSpawn = (i: number, n: number) => ({ x: ARENA.w / 2 + (n > 1 ? (i ? BOSS.twinGap : -BOSS.twinGap) : 0), y: ARENA.h / 2 });
 
+/**
+ * Gravity (Gravity, the vortex) is an acceleration, not a carry: a car gathers a drift towards the centre and keeps it for a moment after
+ * the pull is gone. `drag` (1/s) is how fast that drift fades, so a steady pull of g px/s2 ends up as g / drag px/s.
+ * `near`: how much stronger the pull is at the very centre than at the edge of the field (0.6 = 1.6 times).
+ * `edge`: the outer part of the radius where it fades in. `soft`: px around the centre where it fades out, so nobody is slung through it.
+ */
+export const GRAVITY = { drag: 1.4, near: 0.6, edge: 0.35, soft: 26 };
+
 /** Full laps around the boss deal bonus damage, at any distance. A tight lap takes ~2.5 s, one along the edges ~10 s, and both pay the same: being close is worth it. */
 export const LAP = {
   /** The very middle of the boss: no progress while the virus is this close to its centre. Touching the boss anywhere else is fine. */
@@ -110,7 +118,12 @@ export const NET = {
   interp: 0.1,
   /** Events are scheduled at least this far ahead of the host clock. */
   lead: 0.12,
+  /** With slow guests the lead grows to half the slowest typical round trip + `leadJitter`, up to `leadMax`. */
+  leadJitter: 0.08,
+  leadMax: 0.4,
   timeout: 12,
+  /** Nostr relays every player connects to for matchmaking; the room still forms while at least one of them works. */
+  relays: 8,
 };
 
 /** back = a light layer under something else, heavy = the one big attack of the moment. */
@@ -133,6 +146,8 @@ export const DIFFICULTY = {
     const run = 0.9 * (1 - Math.exp(-(tier - 1) / 8.5));
     return Math.min(1.2, 0.04 + run + phase * 0.09);
   },
+  /** Things that fly and travel (the knobs in SPEED, attacks/engine.ts) gain speed this much slower than the rest of the tempo grows. */
+  speedScale: 1 / 1.5,
   /**
    * The layering budget. An attack costs what its size costs: back 1, normal 2, heavy 3. So
    *   2 = one normal attack;   3 = normal + back, or one heavy;   4 = heavy + back, normal + normal, or normal + two backs.
@@ -149,17 +164,22 @@ export const DIFFICULTY = {
   free: 0,
   /**
    * The main dial of difficulty, smooth where the budget is a step. { mul: 1, shift: 0 } = an attack holds its place exactly as long as it is on the screen.
-   * Positive shift = that many seconds of rest after it, negative = the next attack comes that much earlier, on top of the budget.
-   * The tiers use the shift: attacks last from 1.3 to 30 s, so one multiplier would mean 0.3 s of rest after a Mark and 6 s after Tokens.
+   * The tiers turn the multiplier: x1.2 on tier 1, divided by 1.08 for every boss killed (x0.95 on tier 4, x0.70 on tier 8, x0.51 on tier 12, down to the floor `windowMin` from tier 16).
+   * Below 1 the next attack comes before this one is over, on top of the budget. That costs the long attacks most, and their last third is
+   * leftovers flying out, which is the point; a shift in seconds would press the short ones together instead. The shift stays a constant 0.2 s of breath.
+   * An attack that is as dangerous in its last second as in its first is `steady` (config/modules.ts): it never gives its place back early.
    */
+  windowMul: 1.2,
+  windowDrop: 1.08,
+  windowShift: 0.2,
   window(tier: number): Window {
-    return { mul: 1, shift: Math.round(Math.max(-0.6, 1.6 - (tier - 1) * 0.2) * 10) / 10 };
+    return { mul: Math.round((DIFFICULTY.windowMul / DIFFICULTY.windowDrop ** (tier - 1)) * 100) / 100, shift: DIFFICULTY.windowShift };
   },
   /** However far the dial is turned, an attack holds its place for at least this part of its time. */
-  windowMin: 0.5,
+  windowMin: 0.4,
   /** Seconds in the budget for an attack of `len` seconds. */
-  holds(len: number, w: Window): number {
-    return Math.max(len * DIFFICULTY.windowMin, len * w.mul + w.shift);
+  holds(len: number, w: Window, steady = false): number {
+    return Math.max(len * DIFFICULTY.windowMin, len * (steady ? Math.max(1, w.mul) : w.mul) + w.shift);
   },
   /** Minimal gap between two attack starts, so telegraphs never appear in one frame. */
   stagger: 1.2,

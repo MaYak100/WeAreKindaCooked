@@ -16,7 +16,7 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
-        env: { VITE_TURN_URL: "${{ vars.VITE_TURN_URL }}" }
+        env: { VITE_TURN_URL: "${{ vars.VITE_TURN_URL }}", VITE_STATS_URL: "${{ vars.VITE_STATS_URL }}" }
       - uses: actions/upload-pages-artifact@v3
         with: { path: dist }
       - id: page

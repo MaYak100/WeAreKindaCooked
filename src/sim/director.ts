@@ -6,6 +6,7 @@ import { resolveKnobs, type Atk } from '../attacks/engine';
 import { clamp } from '../core/math';
 import type { Rng } from '../core/rng';
 import type { BossId } from '../core/types';
+import type { CastInfo } from './record';
 
 /** What the director needs from the host. */
 export interface DirectorHost {
@@ -56,6 +57,8 @@ export class Director {
   freed = 0;
   /** How long attacks hold their budget. The lab turns it while the fight runs; a lone attack is shown without it. */
   window: Window;
+  /** Balance statistics: told about every cast and the moment it gives its budget back. */
+  listener: { cast(c: CastInfo): void; free(id: number, now: number): void } | null = null;
 
   get load() { return this.active.reduce((s, a) => s + (a.persistent || a.out ? 0 : costOf(a.size)), 0); }
   get budget() { return DIFFICULTY.budget(this.tier); }
@@ -91,11 +94,16 @@ export class Director {
   /** Seconds this attack holds its budget. */
   private holds(a: Active) {
     const free = this.focusFree !== null && this.focusIds.has(a.id) ? this.focusFree : a.free;
-    return DIFFICULTY.holds(Math.max(0.2, a.end - a.from - free), this.window);
+    return DIFFICULTY.holds(Math.max(0.2, a.end - a.from - free), this.window, moduleDef(a.mod).steady);
   }
   /** Gives budget back and forgets what is gone. */
   expire(now: number) {
-    for (const a of this.active) if (!a.persistent && !a.out && now >= a.from + this.holds(a)) { a.out = true; if (this.focusIds.has(a.id)) this.freed = a.id; }
+    for (const a of this.active) {
+      if (a.persistent || a.out || now < a.from + this.holds(a)) continue;
+      a.out = true;
+      if (this.focusIds.has(a.id)) this.freed = a.id;
+      this.listener?.free(a.id, now);
+    }
     this.active = this.active.filter((a) => a.persistent || !a.out || now < a.end);
   }
 
@@ -209,7 +217,7 @@ export class Director {
         if (past.length) {
           const q = rng.pick(same.length ? same : past);
           // Same seed, anchors and host decisions: literally the same attack, backwards.
-          this.launch(h, { ...q.e, t: 0, rev: 1, d: structuredClone(q.e.d) }, name, q.size, DIFFICULTY.free);
+          this.launch(h, { ...q.e, t: 0, rev: 1, d: structuredClone(q.e.d) }, name, q.size, DIFFICULTY.free, true);
           return;
         }
         m = { mod: 'ring' };
@@ -227,7 +235,7 @@ export class Director {
     if (this.mirror && !def.noMirror) mx = 1;
     if (def.maxTier) intensity = Math.min(intensity, DIFFICULTY.intensity(def.maxTier, this.phase));
     const p = resolveKnobs(def, m.knobs, clamp(intensity, 0, 1.2), rng, mx ? SIZES[Math.max(0, SIZES.indexOf(pick.size) - 1)] : pick.size);
-    this.launch(h, { mod: m.mod, t: 0, seed: rng.seed(), p, bi: rng.int(0, this.bodies - 1), d: { k: {} }, mx: mx || undefined }, name, pick.size, freeOf(m));
+    this.launch(h, { mod: m.mod, t: 0, seed: rng.seed(), p, bi: rng.int(0, this.bodies - 1), d: { k: {} }, mx: mx || undefined }, name, pick.size, freeOf(m), pick.unique);
   }
 
   /** What Plugins may steal from the others. */
@@ -236,11 +244,12 @@ export class Director {
   private past() { return this.history.filter((q) => MODULES[q.e.mod]?.reversible && !q.e.rev && !q.e.p.ret); }
   private uniqueIndex(m: Unique) { return BOSSES[this.boss].uniques.indexOf(m); }
 
-  private launch(h: DirectorHost, e: Omit<Atk, 'id'>, name: string, size: Size, free: number) {
+  private launch(h: DirectorHost, e: Omit<Atk, 'id'>, name: string, size: Size, free: number, unique = false) {
     const def = moduleDef(e.mod);
     const r = h.launch(e, name);
     const persistent = !isFinite(r.dur);
     this.active.push({ id: r.id, mod: e.mod, name, size, excl: def.excl ?? [], rev: !!e.rev, from: h.now, end: h.now + r.dur, free, out: false, persistent });
+    this.listener?.cast({ id: r.id, mod: e.mod, name, size, from: h.now, end: h.now + r.dur, unique, rev: !!e.rev, mirror: !!e.mx, persistent });
     this.cooldown.set(e.mod, persistent ? Infinity : h.now + Math.min(r.dur, 6) + (def.cd ?? 1.5));
     this.last = e.mod;
     if (!e.rev) { this.history.push({ e, name, size }); if (this.history.length > 8) this.history.shift(); }

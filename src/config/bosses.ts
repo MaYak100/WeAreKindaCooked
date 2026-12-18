@@ -55,7 +55,7 @@ export const BOSSES: Record<BossId, BossDef> = {
     id: 'kaspersky',
     move: { speed: 30, center: 0.4, rest: [0.3, 1] },
     uniques: [
-      { mod: 'mark', sizes: ['normal', 'heavy'], knobs: { lead: 0.87, count: { size: [2, 4, 6] }, every: [0.8, 0.5], r: { size: [20, 23, 26] } } },
+      { mod: 'mark', sizes: ['normal', 'heavy'], knobs: { every: [0.8, 0.5], r: { size: [20, 23, 26] } } }, // two circles a wave, 1 / 2 / 3 waves, closer together than the shared one
       { mod: 'sniper', sizes: ['normal'], knobs: { count: 2 } },
       { mod: 'vise', sizes: ['normal', 'heavy'], knobs: { every: [1.4, 1.15] } },
     ],
@@ -74,12 +74,11 @@ export const BOSSES: Record<BossId, BossDef> = {
     move: { speed: 14, center: 0.85, rest: [1, 2.4] },
     uniques: [
       { mod: 'portwall' },
-      { mod: 'comb', knobs: { scroll: { pick: [0, 22] }, live: 0.46, every: [1.7, 1.2] } },
+      { mod: 'comb', knobs: { scroll: { pick: [0, 22] }, live: 0.46, every: [1.9, 1.35] } },
       { mod: 'rain' },
     ],
     shared: [
       { mod: 'walls', knobs: { th: 9, v: [34, 52], every: [3.2, 2.4] } },
-      { mod: 'edge', w: 0.9 },
       { mod: 'turret', w: 0.8 },
       { mod: 'ring', knobs: { n: 4, w: 11, v: [28, 44] } },
       { mod: 'grid', w: 0.7 },
@@ -90,13 +89,13 @@ export const BOSSES: Record<BossId, BossDef> = {
     id: 'gc',
     move: { speed: 26, center: 0.55, rest: [0.5, 1.4] },
     uniques: [
-      { mod: 'gravity', knobs: { count: { size: [3, 4, 5] }, g: [54, 84] } },
+      { mod: 'gravity', knobs: { count: { size: [3, 4, 5] }, g: [85, 132] } },
       { mod: 'vortex' },
       { mod: 'collect' },
     ],
     shared: [
       { mod: 'ring', knobs: { dir: -1, n: 3, v: [34, 56], every: [3, 2.2], rot: { pick: [0, 0.12, -0.12] } } }, // swallows inward
-      { mod: 'boomer', knobs: { curve: 0.35 } },
+      { mod: 'boomer', knobs: { wide: 0.55 } },
       { mod: 'tidal' },
       { mod: 'zip', w: 0.8, knobs: { depth: 1 } },
       { mod: 'stream', knobs: { n: { size: [1, 2, 2] }, arc: 6.2832, count: { size: [9, 12, 15] }, every: [0.5, 0.32], step: { pick: [0.42, -0.42] }, v: [36, 54] } }, // spiral: here a volley is one step of it, not a wave
@@ -108,7 +107,7 @@ export const BOSSES: Record<BossId, BossDef> = {
     id: 'taskmgr',
     move: { speed: 20, center: 0.6, rest: [0.8, 1.6] },
     uniques: [
-      { mod: 'queue', knobs: { n: { size: [8, 11, 14] }, snakes: { size: [1, 1, 2] } } },
+      { mod: 'queue', sizes: ['normal', 'heavy'], knobs: { n: { size: [8, 11, 14] }, snakes: { size: [1, 1, 2] } } },
       { mod: 'tidal', knobs: { graph: 1 } },
       { mod: 'edge', name: 'End Task', knobs: { fling: [85, 130], depth: { size: [74, 86, 98] } } },
     ],
@@ -128,11 +127,11 @@ export const BOSSES: Record<BossId, BossDef> = {
     uniques: [
       { mod: 'tiles' },
       { mod: 'zip', knobs: { depth: { pick: [1, 2, 2] }, count: { size: [2, 3, 4] } } },
-      { mod: 'belts', name: 'Moving Blocks', knobs: { push: [26, 44], rows: { size: [3, 4, 5] }, iw: { size: [35, 40, 46] }, gap: { size: [98, 90, 82] }, axis: 0, st: 'block' } },
+      { mod: 'belts', name: 'Moving Blocks', knobs: { push: [26, 44], rows: { size: [3, 4, 5] }, iw: { size: [35, 38, 44] }, gap: { size: [98, 93, 85] }, axis: 0, st: 'block' } },
     ],
     shared: [
       { mod: 'walls', knobs: { th: 11, v: [34, 54] } },
-      { mod: 'comb', w: 0.8, knobs: { strip: 28 } },
+      { mod: 'comb', w: 0.8, knobs: { strip: 26.6 } },
       { mod: 'bounce', knobs: { st: 'block', fire: 2.2 } },
       { mod: 'stream', knobs: { n: { size: [3, 4, 5] }, arc: 6.2832, every: [1.2, 0.85], step: 0.7854, v: [40, 62], r: { size: [4.5, 5.2, 6] } } },
       { mod: 'shrink', w: 0.5 },
@@ -148,7 +147,7 @@ export const BOSSES: Record<BossId, BossDef> = {
       { mod: 'context' },
     ],
     shared: [
-      { mod: 'star', knobs: { n: { size: [4, 6, 7] } } },
+      { mod: 'star', knobs: { n: { size: [4, 6, 7] }, tele: [1.47, 0.87] } }, // more beams, so 1.4 times more warning
       { mod: 'stream', knobs: { n: { size: [6, 8, 10] }, curve: { pick: [0.14, -0.14] }, v: [36, 54], every: [1.7, 1.2] } },
       { mod: 'radar', w: 0.7 },
       { mod: 'mark', w: 0.8 },
@@ -187,10 +186,10 @@ export const BOSSES: Record<BossId, BossDef> = {
       { mod: 'ring', knobs: { n: 4, gap: { size: [97, 81, 75] }, v: [34, 54] } },
       { mod: 'stream', w: 0.8, knobs: { n: { size: [4, 6, 7] }, every: [1.7, 1.2], v: [36, 56] } },
       { mod: 'tidal' },
-      { mod: 'star', w: 0.8, knobs: { n: { size: [3, 4, 5] } } },
+      { mod: 'star', w: 0.8, knobs: { n: { size: [3, 4, 5] }, tele: [1.16, 0.68] } },
       { mod: 'charge' },
       { mod: 'select', w: 0.8 },
-      { mod: 'mark', w: 0.8, knobs: { lead: 0.6 } },
+      { mod: 'mark', w: 0.8, knobs: { lead: 0.75 } },
       { mod: 'cut', w: 0.6 },
     ],
   },
@@ -198,8 +197,8 @@ export const BOSSES: Record<BossId, BossDef> = {
     id: 'mcafee',
     move: { speed: 24, center: 0.5, rest: [0.4, 1.4] },
     uniques: [
-      { mod: 'popups', knobs: { cascade: 1, count: { size: [4, 6, 8] }, every: [0.32, 0.2], live: 4.4 } },
-      { mod: 'belts', name: 'Banner Carousel', knobs: { push: 0, iw: { size: [58, 67, 77] }, gap: { size: [107, 98, 89] }, axis: 0, st: 'banner' } },
+      { mod: 'popups', knobs: { cascade: 1, count: { size: [6, 8, 10] }, every: [0.32, 0.2], live: 4.4 } },
+      { mod: 'belts', name: 'Banner Carousel', knobs: { push: 0, iw: { size: [58, 64, 74] }, gap: { size: [107, 101, 92] }, axis: 0, st: 'banner' } },
       { mod: 'bounce', name: 'Toolbars', knobs: { tail: { size: [4, 6, 7] }, fire: 0, n: { size: [1, 2, 3] }, st: 'logo', live: 7.8 } },
     ],
     shared: [
@@ -207,7 +206,6 @@ export const BOSSES: Record<BossId, BossDef> = {
       { mod: 'zip' },
       { mod: 'stream', knobs: { aim: 'player', n: { size: [4, 5, 6] }, arc: 1.92, seq: 0.12, step: 0, every: [2.1, 1.6], v: [46, 70], r: { size: [4.5, 5.2, 6] } } }, // sequential fan
       { mod: 'ring', knobs: { n: 3, v: [38, 60] } },
-      { mod: 'edge', w: 0.8 },
       { mod: 'charge', w: 0.7, knobs: { trail: 1 } },
     ],
   },

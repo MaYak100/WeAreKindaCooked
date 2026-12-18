@@ -3,7 +3,7 @@ import { ABILITIES, UPGRADES, type AbilityId } from '../config/upgrades';
 import { Frame, Live, hazDist, instantiate, sampleAll, type Running, type SampleCtx } from '../attacks';
 import { clamp, hypot, lerp, lerpAngle, TAU, wrapAngle } from '../core/math';
 import type { PlayerInfo, RunPhase, RunSummary, Vec } from '../core/types';
-import { FLAG, type BossState, type CarWire, type Msg, type PState } from '../net/messages';
+import { FLAG, type BossState, type CarWire, type DmgWire, type Msg, type PState } from '../net/messages';
 import { BossPath } from './bossPath';
 import { baseStats, bumpCars, newCar, repel, stepCar, type Bounds, type Car, type CarInput, type CarStats } from './car';
 import { emitEnt, receiveEnts, type EntView } from './ents';
@@ -88,6 +88,9 @@ export class Client {
   immortal = false;
   /** Who hit us, by attack id (balance statistics). */
   onDamage: ((src: number, amount: number) => void) | null = null;
+  /** HP losses not yet sent to the host (balance statistics), sent once a second. */
+  private dmgLog: DmgWire[] = [];
+  private dmgAt = 0;
 
   private paths: BossPath[] = [];
   private ents = new Map<number, EntView>();
@@ -271,6 +274,7 @@ export class Client {
       this.send({ m: 'car', c: [this.selfId, Math.round(now * 1000) / 1000, r(c.x), r(c.y), r(c.vx), r(c.vy), Math.round(c.a * 100) / 100, flags, Math.ceil(this.hp), this.stats.maxHp,
         Math.round(c.charge * 100) / 100, Math.round(this.distance), this.hits, this.stats.reviveSpeed, this.laps] }, 'all');
     }
+    this.flushDmg(now);
   }
 
   private drive(dt: number, input: CarInput) {
@@ -375,20 +379,38 @@ export class Client {
       if (h.s !== Live || hazDist(h, c.x, c.y) > r) continue;
       if (h.drain) { if (PLAYER.drain > drain) { drain = PLAYER.drain; drainSrc = h.src; } continue; }
       if (this.invuln > 0) continue;
-      if (shield) { this.abilityOn = 0; this.invuln = this.stats.iframes; this.on({ e: 'hit', x: c.x, y: c.y, shield: true }); continue; }
+      if (shield) { this.abilityOn = 0; this.invuln = this.stats.iframes; this.logDmg(h.src, h.dmg, 2); this.on({ e: 'hit', x: c.x, y: c.y, shield: true }); continue; }
       this.hp -= h.dmg;
       this.hits++;
       this.invuln = this.stats.iframes;
       this.onDamage?.(h.src, h.dmg);
+      this.logDmg(h.src, h.dmg, 0);
       this.on({ e: 'hit', x: c.x, y: c.y, shield: false });
       if (this.hp <= 0) { this.die(h.src); return; }
     }
     if (drain && !shield && this.invuln <= 0) {
       this.hp -= drain * dt;
       this.onDamage?.(drainSrc, drain * dt);
+      this.logDmg(drainSrc, drain * dt, 1);
       this.on({ e: 'drain' });
       if (this.hp <= 0) this.die(drainSrc);
     }
+  }
+
+  /** kind: 0 hit, 1 drain (summed per second and source), 2 a hit the shield took. */
+  private logDmg(src: number, amount: number, kind: number) {
+    const t = Math.round(this.now * 100) / 100;
+    if (kind === 1) {
+      const last = this.dmgLog.findLast((w) => w[3] === 1 && w[1] === src);
+      if (last && Math.floor(last[0]) === Math.floor(t)) { last[2] += amount; return; }
+    }
+    if (this.dmgLog.length < 300) this.dmgLog.push([t, src, amount, kind]);
+  }
+  private flushDmg(now: number) {
+    if (now < this.dmgAt || !this.dmgLog.length) return;
+    this.dmgAt = now + 1;
+    this.send({ m: 'dmg', d: this.dmgLog.map((w) => [w[0], w[1], Math.round(w[2] * 100) / 100, w[3]]) }, 'host');
+    this.dmgLog = [];
   }
 
   private die(by: number) {

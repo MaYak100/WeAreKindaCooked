@@ -3,7 +3,8 @@ import { BOSSES, BOSS_IDS, type Unique } from '../config/bosses';
 import { BOSS_TEXT } from '../config/bossText';
 import { Live } from '../attacks';
 import { ARENA, DIFFICULTY, SIZES, type Size, type Window } from '../config/game';
-import { freeOf, sizesOf } from '../config/modules';
+import { freeOf, moduleDef, sizesOf } from '../config/modules';
+import { DRAFTS } from '../config/drafts';
 import { OUTSIDE } from '../sim/client';
 import { moveName } from '../sim/director';
 import type { BossId } from '../core/types';
@@ -61,6 +62,11 @@ function lines(d: Entry): Record<string, string> {
   return out;
 }
 
+/** Candidates only (/?lab=1&drafts=1): every one is an item of its own, grouped by boss. */
+function draftItems(): Item[] {
+  return DRAFTS.map((d) => ({ id: `draft/${d.boss}/${d.id}`, name: d.name, group: `${BOSS_TEXT[d.boss].name}: ${d.kind === 'new' ? 'новые' : 'вариации'}`, kind: `${d.cls}. ${d.idea}`, phase: 0, variants: [{ boss: d.boss, move: d.move }] }));
+}
+
 function buildItems(): Item[] {
   const shared = new Map<string, Item>(), own: Item[] = [];
   for (const boss of BOSS_IDS) {
@@ -95,7 +101,7 @@ export function labButton(open: () => void) {
 
 export class Lab {
   tier = 1;
-  private items = buildItems();
+  private items: Item[];
   private i = 0;
   private mode: Mode = 'solo';
   private size: Size = 'normal';
@@ -141,7 +147,8 @@ export class Lab {
   private outside = 0;
   private saveTimer = 0;
 
-  constructor(private s: Session, private scene: GameScene, private ping: () => void, private close: () => void) {
+  constructor(private s: Session, private scene: GameScene, private ping: () => void, private close: () => void, drafts = false) {
+    this.items = drafts ? draftItems() : buildItems();
     try { this.take(JSON.parse(localStorage.getItem(KEY) ?? '{}')); } catch { /* a broken store starts empty */ }
     this.build();
     reserved.right = WIDTH;
@@ -317,11 +324,12 @@ export class Lab {
     this.freeText.textContent = `Только эта атака ${signed(-this.free)} с`;
     this.shiftText.textContent = `Сдвиг ${signed(this.window.shift)} с`;
     this.mulText.textContent = `Множитель ×${this.window.mul.toFixed(2)}`;
-    const holds = DIFFICULTY.holds(Math.max(0.2, this.dur - this.free), this.window), gap = holds - this.dur;
-    this.windowNote.textContent = !this.dur ? 'Ждём атаку...' : `На экране ${this.dur.toFixed(1)} с, бюджет занят ${holds.toFixed(1)} с: ${Math.abs(gap) < 0.05 ? 'встык' : gap > 0 ? `отдых ${gap.toFixed(1)} с` : `наслоение ${(-gap).toFixed(1)} с`}`;
+    const move = this.played.move, steady = 'mod' in move && !!moduleDef(move.mod).steady;
+    const holds = DIFFICULTY.holds(Math.max(0.2, this.dur - this.free), this.window, steady), gap = holds - this.dur;
+    this.windowNote.textContent = !this.dur ? 'Ждём атаку...' : `На экране ${this.dur.toFixed(1)} с, бюджет занят ${holds.toFixed(1)} с${steady ? ' (ровная зона: множитель меньше 1 не действует)' : ''}: ${Math.abs(gap) < 0.05 ? 'встык' : gap > 0 ? `отдых ${gap.toFixed(1)} с` : `наслоение ${(-gap).toFixed(1)} с`}`;
   }
   private turn(k: keyof Window, d: number) {
-    const [lo, hi] = k === 'mul' ? [0.5, 2] : [-5, 5];
+    const [lo, hi] = k === 'mul' ? [DIFFICULTY.windowMin, 2] : [-5, 5];
     this.setWindow({ ...this.window, [k]: Math.round(Math.max(lo, Math.min(hi, this.window[k] + d)) * 100) / 100 });
   }
   /** Turns the dial of this tier. Alone an attack has nothing to overlap with, so this always shows the fight. */

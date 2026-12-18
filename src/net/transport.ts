@@ -1,4 +1,4 @@
-import type { Msg } from './messages';
+import type { Msg, NetPath } from './messages';
 
 /**
  * Everything the game knows about networking. A room is a set of peers that can send small JSON messages to each other.
@@ -11,8 +11,10 @@ export interface Transport {
   onMessage: (from: string, msg: Msg) => void;
   onPeerJoin: (id: string) => void;
   onPeerLeave: (id: string) => void;
-  /** Something went wrong that the player should know about. */
-  onProblem: (text: string) => void;
+  /** Something went wrong that the player should know about. `code` is short and stable, for the statistics. */
+  onProblem: (text: string, code: string) => void;
+  /** How the connection to this peer goes, once it is up. */
+  path?(id: string): Promise<NetPath>;
   close(): void;
 }
 

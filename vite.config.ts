@@ -26,10 +26,18 @@ const labStore = (file = 'feedback/attacks.json'): Plugin => ({
   },
 });
 
-export default defineConfig({
+/** Stamp of a production build: the commit on GitHub Actions, the build time elsewhere. See BUILD in src/config/net.ts. */
+const build = (process.env.GITHUB_SHA?.slice(0, 7) || Date.now().toString(36));
+
+export default defineConfig(({ command }) => {
+  if (command === 'build') process.env.VITE_BUILD ||= build; // read like any VITE_ variable
+  return config;
+});
+
+const config = {
   base: './', // relative, so it works on GitHub Pages sub-paths too
   plugins: [labStore()],
   build: { target: 'es2022', chunkSizeWarningLimit: 2500 },
   // Notes are written while the game runs: they must not reload the page.
   server: { port: 5173, strictPort: true, watch: { ignored: ['**/feedback/**', '**/shots/**', '**/styles/**'] } },
-});
+};
