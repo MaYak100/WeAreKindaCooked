@@ -188,9 +188,10 @@
 .logo { display: flex; flex-direction: column; align-items: flex-start; margin-bottom: 0.3em; }
 .logo-row { display: flex; align-items: flex-end; }
 .logo-word .slip-face { font: var(--display); text-transform: uppercase; }
-.logo-we .slip-face, .logo-kinda .slip-face { font-size: 3.3em; padding: 0.2em 0.36em 0.14em 0.3em; }
+.logo-we .slip-face, .logo-are .slip-face, .logo-kinda .slip-face { font-size: 3.3em; padding: 0.2em 0.36em 0.14em 0.3em; }
 .logo-kinda { margin-left: -0.25em; margin-bottom: -0.35em; z-index: 1; }
-.logo-we { z-index: 2; }
+.logo-we { z-index: 3; }
+.logo-are { margin-left: -0.8em; margin-bottom: 0.14em; z-index: 2; }
 .logo-cooked { margin-top: -0.3em; margin-left: 0.4em; --shx: calc(6px * var(--k)); --shy: calc(8px * var(--k)); }
 .logo { position: relative; }
 .logo-tail { position: absolute; left: calc(100% - 0.8em); top: 60%; width: 8em; height: 4.6em; background: var(--c-yellow); clip-path: polygon(0 0, 100% 100%, 0 62%); transform-origin: left; opacity: 0; }

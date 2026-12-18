@@ -138,11 +138,11 @@ export class IntroSound {
       this.air(I.clang + at, 2600, 900, 0.05, 0.25 * v, { attack: 0.002 });
     }
 
-    // ---- the line of the virus: three sheets of paper and a chord that is almost happy
-    const [w0, w1, w2] = I.words.map((w) => w + 0.1); // a slip lands 0.1 s after it starts
-    for (const [at, v] of [[w0, 0.7], [w1, 0.7], [w2, 1]]) { this.air(I.logo + at, 1100, 260, 0.11, 0.45 * v, { attack: 0.002, wet: 0.25 }); this.tone(I.logo + at, 150, 0.16, 0.5 * v, { to: 62, attack: 0.002 }); }
-    this.pluck(I.logo + w0, 0, 0.16, 0.8); this.pluck(I.logo + w1, 3, 0.16, 0.8);
-    [-12, 0, 4, 7, 10].forEach((n, i) => this.pluck(I.logo + w2 + i * 0.022, n, 0.15, 1.1));
+    // ---- the line of the virus: four sheets of paper, three notes going up and a chord that is almost happy
+    const [w0, w1, w2, w3] = I.words.map((w) => w + 0.1); // a slip lands 0.1 s after it starts
+    for (const [at, v] of [[w0, 0.7], [w1, 0.7], [w2, 0.7], [w3, 1]]) { this.air(I.logo + at, 1100, 260, 0.11, 0.45 * v, { attack: 0.002, wet: 0.25 }); this.tone(I.logo + at, 150, 0.16, 0.5 * v, { to: 62, attack: 0.002 }); }
+    this.pluck(I.logo + w0, 0, 0.16, 0.8); this.pluck(I.logo + w1, 3, 0.16, 0.8); this.pluck(I.logo + w2, 7, 0.16, 0.8);
+    [-12, 0, 4, 7, 10].forEach((n, i) => this.pluck(I.logo + w3 + i * 0.022, n, 0.15, 1.1));
 
     // ---- they run; everything slows down and stops on a warm chord
     this.tone(I.flee, 260, 0.2, 0.2, { to: 620 }); this.air(I.flee, 500, 3200, I.chase - I.flee + 0.08, 0.4, { attack: 0.18, wet: 0.4 });

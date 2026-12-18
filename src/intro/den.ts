@@ -199,7 +199,7 @@ export class Den {
     const T = t - I.freeze, us = smooth(seg(T, 0.24, 0.34)), sl: Pt = T < 0 ? [-1.7 + S.str * 0.2, 0.35] : [lerp(lerp(-1.7, -2.1, S.stare), 0, us), lerp(-0.2, 0.1, us)];
     const ml: Pt = [lerp(-1.9, -0.5, N.scared) + (1 - N.scared) * N.up * 0.3, lerp(0.9, -0.2, N.scared) - (1 - N.scared) * N.up * 0.8];
     return [
-      { x: S.x, y: S.y, r: SAWYER.r, look: [sl[0] + shake(S.stare * 0.5, 0), sl[1]], fear: S.stare * 0.95, shut: blink(11) || blink(I.freeze + 0.22) || blink(I.logo + I.words[2] + 0.33), yaw: S.yaw },
+      { x: S.x, y: S.y, r: SAWYER.r, look: [sl[0] + shake(S.stare * 0.5, 0), sl[1]], fear: S.stare * 0.95, shut: blink(11) || blink(I.freeze + 0.22) || blink(I.logo + I.words[3] + 0.33), yaw: S.yaw },
       { x: H.x, y: H.y, r: HACKER.r, look: [shake(H.end, 2), -0.4 - H.end * 0.4], fear: H.end, shut: false, yaw: H.yaw },
       { x: N.x, y: N.y, r: MINER.r, look: [ml[0] + shake(N.scared, 4), ml[1]], fear: N.scared * 0.95, shut: blink(14.9) || blink(17.9), yaw: N.yaw },
     ];

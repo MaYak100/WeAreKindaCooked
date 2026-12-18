@@ -14,17 +14,19 @@ const NAME_MAX = 16;
 /** After the intro: how long the logo is alone on the scene, as the line of the virus, before the menu opens around it. */
 export const GRAND_MS = (INTRO.menu - INTRO.logo) * 1000;
 
-/** The title: three big slips, display weight. */
+/** The title: four big slips, display weight, one for every word. */
 function buildLogo(): { el: HTMLElement; slips: Slip[] } {
-  const we = slip({ paper: 'white', tilt: -3, cls: 'logo-word logo-we', cut: 9 });
-  we.face.textContent = 'We are';
+  const we = slip({ paper: 'white', tilt: -4, cls: 'logo-word logo-we', cut: 9 });
+  we.face.textContent = 'We';
+  const are = slip({ paper: 'white', tilt: -1.5, cls: 'logo-word logo-are', cut: 9 });
+  are.face.textContent = 'are';
   const kinda = slip({ paper: 'lilac', tilt: 2, cls: 'logo-word logo-kinda', cut: 9 });
   kinda.face.textContent = 'kinda';
   const cooked = slip({ paper: 'yellow', tilt: -1.5, cls: 'logo-word logo-cooked', cut: 16 });
   cooked.face.textContent = 'cooked';
   const el = h('div', 'logo', { role: 'heading', 'aria-level': '1', 'aria-label': 'We Are Kinda Cooked' },
-    h('div', 'logo-row', null, we.root, kinda.root), h('div', 'logo-row', null, cooked.root));
-  return { el, slips: [we, kinda, cooked] };
+    h('div', 'logo-row', null, we.root, are.root, kinda.root), h('div', 'logo-row', null, cooked.root));
+  return { el, slips: [we, are, kinda, cooked] };
 }
 
 export function createMenu(cb: UiCallbacks): Screen<MenuOpts> {
@@ -215,8 +217,9 @@ export function createMenu(cb: UiCallbacks): Screen<MenuOpts> {
       const late = grand ? GRAND_MS : 0;
       if (grand) {
         logo.slips.forEach((s, i) => s.slap(INTRO.words[i] * 1000, { sound: false })); // the intro brings its own sounds
-        tail.animate([{ opacity: 1, transform: 'scaleX(0)' }, { opacity: 1, transform: 'none', offset: 0.1 }, { opacity: 1, transform: 'none', offset: 0.92 }, { opacity: 1, transform: 'scaleX(0)' }], { duration: (INTRO.chase - INTRO.logo - INTRO.words[2]) * 1000 - 130, delay: INTRO.words[2] * 1000 + 130 });
-      } else logo.slips.forEach((s, i) => s.slap(i * 90, { sound: i !== 1 }));
+        const last = INTRO.words[INTRO.words.length - 1]; // the tail comes with the last word
+        tail.animate([{ opacity: 1, transform: 'scaleX(0)' }, { opacity: 1, transform: 'none', offset: 0.1 }, { opacity: 1, transform: 'none', offset: 0.92 }, { opacity: 1, transform: 'scaleX(0)' }], { duration: (INTRO.chase - INTRO.logo - last) * 1000 - 130, delay: last * 1000 + 130 });
+      } else logo.slips.forEach((s, i) => s.slap(i * 80, { sound: i === 0 || i === 3 }));
       board.animate([{ transform: 'translateX(-112%)' }, { transform: 'none' }], { duration: reduced() ? 0 : 420, delay: grand ? late + 60 : 0, easing: EASE_OUT, fill: 'backwards' });
       noticeSlip?.slap(late + 300);
       nameSlip.slap(late + 300, { sound: false });
