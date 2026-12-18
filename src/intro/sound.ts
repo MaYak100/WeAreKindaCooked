@@ -147,7 +147,7 @@ export class IntroSound {
     // ---- they run; everything slows down and stops on a warm chord
     this.tone(I.flee, 260, 0.2, 0.2, { to: 620 }); this.air(I.flee, 500, 3200, I.chase - I.flee + 0.08, 0.4, { attack: 0.18, wet: 0.4 });
     this.tone(I.chase, 110, 0.5, 0.6, { to: 36, attack: 0.003, wet: 0.4 }); this.air(I.chase, 2600, 160, I.end - I.chase + 0.25, 0.42, { attack: 0.01, wet: 0.5 });
-    for (let i = 0, at = I.chase + 0.03, gap = 0.06; i < 6; i++, at += gap, gap *= 1.45) this.tone(at, 210 - i * 18, 0.09 + i * 0.02, 0.22 - i * 0.025, { to: 90 - i * 6, attack: 0.003 });
+    for (let i = 0, at = I.chase + 0.03, gap = 0.072; i < 6; i++, at += gap, gap *= 1.45) this.tone(at, 210 - i * 18, 0.09 + i * 0.02, 0.22 - i * 0.025, { to: 90 - i * 6, attack: 0.003 });
     this.tone(I.chase + 0.15, 420, I.end - I.chase, 0.09, { to: 70, type: 'triangle', cut: 900, attack: 0.05, wet: 0.5 });
     [-12, 0, 4, 7, 9, 14].forEach((n, i) => this.pluck(I.end + 0.05 + i * 0.03, n, 0.12, 2.2));
   }

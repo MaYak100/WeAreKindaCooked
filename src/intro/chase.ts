@@ -16,7 +16,7 @@ const LONG = INTRO.end - INTRO.chase, FULL = LONG * 0.3, BRAKE = LONG - FULL;
 export const chaseTime = (u: number) => Math.min(u, FULL) + (BRAKE * (1 - (1 - clamp01((u - FULL) / BRAKE)) ** 3)) / 3;
 export const CHASE_END = chaseTime(FULL + BRAKE);
 
-const PACE = 0.36; // scene seconds from the first poses below to the last; a longer scene only starts from further away
+const PACE = 0.434; // scene seconds from the first poses below to the last; a longer scene only starts from further away
 
 const LIGHT = { x: 1450, y: 400 }, HZ = 590; // the lamp and the horizon
 /** The bosses change sides, because we look from the other end. Everybody further from the middle is further away. */

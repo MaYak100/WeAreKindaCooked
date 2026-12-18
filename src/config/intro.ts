@@ -40,12 +40,12 @@ export const INTRO = {
   drop: 21.32,
   clang: 21.62,
   /** Its line: the name of the game is slapped on. */
-  logo: 21.6,
+  logo: 21.8,
   /** When each of its four words comes, counted from `logo`: every pause is longer than the one before. */
-  words: [0, 0.3, 0.64, 1.09],
+  words: [0, 0.4, 0.84, 1.39],
   /** They run; the camera jumps to the other side, sees the bosses, slows down and stops at `end`. The logo leaves for the menu at `menu`. */
-  flee: 23.4,
-  chase: 23.62,
-  menu: 24.12,
-  end: 24.5,
+  flee: 24.1,
+  chase: 24.32,
+  menu: 24.92,
+  end: 25.38,
 } as const;
