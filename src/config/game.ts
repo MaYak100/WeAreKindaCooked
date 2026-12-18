@@ -61,9 +61,15 @@ export const CLOUD = {
   fade: 22,
   fadeMin: 12,
   fadePerTier: 1,
-  /** A rescuer must circle within this distance. */
-  radius: 52,
-  /** Progress lost per second while nobody circles. */
+  /**
+   * A friend is brought back by a full lap around the scraps, counted like a lap around the boss: either way, at any distance inside
+   * `radius`, and turning back takes nothing away. 90 px holds the widest circle a car can drive, a boosted one (~51 px), even when
+   * it is not centred on the scraps. A tight lap takes ~1.5 s, one along the edge of the area ~5 s.
+   */
+  radius: 90,
+  /** The very middle of the scraps: no progress this close to the centre, driving over it is not half a lap. */
+  core: 8,
+  /** How fast the progress goes away once the rescuer is outside the area: about 3/4 of it in a second. */
   decay: 0.22,
 };
 

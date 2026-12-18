@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CODE, Frame, Live, Tele, hazDist, instantiate, TEMPO, resolveKnobs, sampleAll, type Atk, type SampleCtx } from '../src/attacks';
 import { BOSSES, BOSS_IDS } from '../src/config/bosses';
-import { ARENA, BOSS, CAR, DIFFICULTY, GRAVITY, LAP, NET, SIZES, type Size } from '../src/config/game';
+import { ARENA, BOSS, CAR, CLOUD, DIFFICULTY, GRAVITY, LAP, NET, SIZES, type Size } from '../src/config/game';
 import { MODULES, UNIQUE_MODULES, moduleDef, sizesOf } from '../src/config/modules';
 import { Rng } from '../src/core/rng';
 import { baseStats, bumpCars, newCar, repel, stepCar } from '../src/sim/car';
@@ -447,5 +447,40 @@ expect(DIFFICULTY.holds(2, { mul: 1, shift: -9 })).toBeCloseTo(2 * DIFFICULTY.wi
     for (let i = 0; i <= 44; i++) { now += 0.04; const a = (i / 40) * Math.PI * 2; car('a', 200 + Math.cos(a) * 30, 120 + Math.sin(a) * 30); host.update(now, 0.04); }
     expect(host.players.get('b')!.state).toBe('alive');
     expect(sent.some((m) => m.m === 'state' && m.id === 'b' && m.s === 'alive' && m.by === 'a')).toBe(true);
+  });
+  /** A fight with `b` dead at 224,126 (the middle); `drive(from, to, r)` moves `a` around it from turn `from` to turn `to` at radius `r`. */
+  const withCloud = () => {
+    const host = new Host(() => {}, 3);
+    host.addPlayer('a', 'a', 0, true); host.addPlayer('b', 'b', 1);
+    let now = 1;
+    host.start(now);
+    const car = (id: string, x: number, y: number) => host.receive(id, { m: 'car', c: [id, now, x, y, 0, 0, 0, 0, 100, 100, 0, 0, 0, 1, 0] });
+    while (host.phase !== 'fight') { now += 0.05; host.update(now, 0.05); }
+    car('a', 300, 126); car('b', 224, 126);
+    host.receive('b', { m: 'died', x: 224, y: 126, by: 0 });
+    const drive = (from: number, to: number, r: number) => {
+      const n = Math.ceil(Math.abs(to - from) * 60);
+      for (let i = 0; i <= n; i++) { now += 0.04; const a = (from + ((to - from) * i) / n) * Math.PI * 2; car('a', 224 + Math.cos(a) * r, 126 + Math.sin(a) * r); host.update(now, 0.04); }
+    };
+    return { host, drive, state: () => host.players.get('b')!.state };
+  };
+  it('a wide lap around a cloud counts too, but not one outside its area', () => {
+    const near = withCloud();
+    near.drive(0, 1.05, CLOUD.radius - 6);
+    expect(near.state()).toBe('alive');
+    const far = withCloud();
+    far.drive(0, 1.05, CLOUD.radius + 6);
+    expect(far.state()).toBe('dead');
+  });
+  it('a lap around a cloud counts either way, and driving back first takes nothing away', () => {
+    const back = withCloud();
+    back.drive(0, -1.05, 40);
+    expect(back.state()).toBe('alive');
+    const turn = withCloud();
+    turn.drive(0, -0.5, 40);
+    turn.drive(-0.5, 0.45, 40);
+    expect(turn.state()).toBe('dead'); // 0.95 of a lap from the furthest point back
+    turn.drive(0.45, 0.55, 40);
+    expect(turn.state()).toBe('alive');
   });
 });

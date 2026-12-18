@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { ARENA, BOSS, OVER, PLAYER } from '../config/game';
+import { ARENA, BOSS, CLOUD, OVER, PLAYER } from '../config/game';
 import { PAL, PLAYER_COLORS, css } from '../config/palette';
 import { SKIN_DEFAULT, type SkinId } from '../config/skins';
 import { TAU, clamp, clamp01, hypot, lerp } from '../core/math';
@@ -494,13 +494,21 @@ export class GameScene extends Phaser.Scene {
   private drawGhosts(c: Client, t: number) {
     for (const v of c.clouds) if (!this.ghosts.has(v.id)) this.crumble(v.id, v.x, v.y, c.now - 1); // a cloud that existed before we joined
     for (const [id, gh] of this.ghosts) {
-      const view = c.clouds.find((q) => q.id === id), age = c.now - gh.born, prog = view?.prog ?? 0, fade = view?.fade ?? 1, col = PLAYER_COLORS[gh.color], pieces = this.virus(gh.color, gh.skin).scraps;
+      const view = c.clouds.find((q) => q.id === id), age = c.now - gh.born, turn = view?.prog ?? 0, prog = Math.abs(turn), fade = view?.fade ?? 1, col = PLAYER_COLORS[gh.color], pieces = this.virus(gh.color, gh.skin).scraps;
       if (age > 0.4 && c.phase === 'fight') {
-        // The lap to drive: a dashed circle and the progress on top of it.
-        const R = 31, n = 18, g = this.under;
+        const R = 31, n = 18, g = this.under, top = -Math.PI / 2;
+        // The area where a lap counts: a faint dashed edge. Straight pieces: an arc of this size is a quad as big as the whole circle (docs/architecture.md).
+        const N = 36, step = TAU / N;
+        g.lineStyle(1.4, col.main, 0.45);
+        for (let i = 0; i < N; i++) { const a = i * step + t * 0.12, b = a + step * 0.5; g.lineBetween(gh.x + Math.cos(a) * CLOUD.radius, gh.y + Math.sin(a) * CLOUD.radius, gh.x + Math.cos(b) * CLOUD.radius, gh.y + Math.sin(b) * CLOUD.radius); }
+        // The progress: a dashed circle at the scraps and the lap so far on top of it, growing the way the rescuer drives.
         g.lineStyle(1.8, col.main, 0.75);
         for (let i = 0; i < n; i++) { const a = (i / n) * TAU + t * 0.5; g.beginPath(); g.arc(gh.x, gh.y, R, a, a + 0.2); g.strokePath(); }
-        if (prog > 0.01) { g.lineStyle(5, PAL.white, 1); g.beginPath(); g.arc(gh.x, gh.y, R, -Math.PI / 2 - 0.03, -Math.PI / 2 + prog * TAU + 0.03); g.strokePath(); g.lineStyle(3, col.main, 1); g.beginPath(); g.arc(gh.x, gh.y, R, -Math.PI / 2, -Math.PI / 2 + prog * TAU); g.strokePath(); }
+        if (prog > 0.01) {
+          const a0 = Math.min(top, top + turn * TAU), a1 = Math.max(top, top + turn * TAU);
+          g.lineStyle(5, PAL.white, 1); g.beginPath(); g.arc(gh.x, gh.y, R, a0 - 0.03, a1 + 0.03); g.strokePath();
+          g.lineStyle(3, col.main, 1); g.beginPath(); g.arc(gh.x, gh.y, R, a0, a1); g.strokePath();
+        }
       }
       const u = clamp01(age / 0.3), k = (1 - (1 - u) ** 3) * (1 - prog * 0.95);
       gh.bits.forEach((b, i) => {

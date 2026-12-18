@@ -311,7 +311,7 @@ function hud() {
   if (c.boss) ui.setBossHp(Math.max(0, c.bossHp / c.boss.hpMax), c.phaseIdx);
   ui.setPlayers(c.roster.map((p): HudPlayer => {
     const self = p.id === s.selfId, r = c.remotes.get(p.id), cl = c.clouds.find((k) => k.id === p.id);
-    return { ...p, self, hp: self ? Math.max(0, Math.ceil(c.hp)) : r?.hp ?? 100, maxHp: self ? c.stats.maxHp : r?.maxHp ?? 100, state: self ? c.state : r?.state ?? 'alive', fade: cl?.fade ?? 1, revive: cl?.prog ?? 0, taken: self ? c.taken : c.takenBy[p.id] ?? [] };
+    return { ...p, self, hp: self ? Math.max(0, Math.ceil(c.hp)) : r?.hp ?? 100, maxHp: self ? c.stats.maxHp : r?.maxHp ?? 100, state: self ? c.state : r?.state ?? 'alive', fade: cl?.fade ?? 1, revive: Math.abs(cl?.prog ?? 0), taken: self ? c.taken : c.takenBy[p.id] ?? [] };
   }));
   ui.setAbility(c.ability ? { name: ABILITIES[c.ability].name, glyph: ABILITIES[c.ability].glyph, ready: c.abilityReady, key: abilityKey() } : null);
 }

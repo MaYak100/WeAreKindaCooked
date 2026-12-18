@@ -33,7 +33,8 @@ const NET_PATHS: NetPath[] = ['direct', 'relay', 'local', 'unknown'];
 /** `damage`: boss HP this player took away. `hurt`: HP they lost. */
 interface Stats { distance: number; laps: number; hits: number; deaths: number; revives: number; killer: string; damage: number; hurt: number }
 const newStats = (): Stats => ({ distance: 0, laps: 0, hits: 0, deaths: 0, revives: 0, killer: '', damage: 0, hurt: 0 });
-interface Cloud { x: number; y: number; fade: number; acc: Map<string, number>; last: Map<string, number>; prog: number }
+/** `by`: per rescuer, the angle driven around the scraps, how far it went each way, and the last bearing (as `Client.orbit`). `prog`: the best lap, -1..1, the sign is the direction. */
+interface Cloud { x: number; y: number; fade: number; by: Map<string, { at: number; lo: number; hi: number; last: number | null }>; prog: number }
 
 /** Shared state authority. Runs next to the host's own client and talks to everybody (itself included) through messages. */
 export class Host {
@@ -495,34 +496,39 @@ export class Host {
   private updateClouds(dt: number) {
     const life = Math.max(CLOUD.fadeMin, CLOUD.fade - (this.tier - 1) * CLOUD.fadePerTier);
     for (const [id, c] of [...this.clouds]) {
-      let best = 0, busy = false;
+      let best = 0, busy = false, done = false;
       for (const p of this.players.values()) {
-        const k = p.car;
-        if (p.state !== 'alive' || !k) { c.acc.delete(p.info.id); c.last.delete(p.info.id); continue; }
-        const dx = k[2] - c.x, dy = k[3] - c.y, d = hypot(dx, dy), me = p.info.id;
-        let acc = c.acc.get(me) ?? 0;
-        if (d < CLOUD.radius && d > 5) {
-          const a = Math.atan2(dy, dx), l = c.last.get(me);
-          if (l !== undefined) acc += clamp(wrapAngle(a - l), -0.6, 0.6) * k[13];
-          c.last.set(me, a);
-          busy = true;
+        const k = p.car, me = p.info.id;
+        if (p.state !== 'alive' || !k) { c.by.delete(me); continue; }
+        const dx = k[2] - c.x, dy = k[3] - c.y, d = hypot(dx, dy);
+        let o = c.by.get(me);
+        if (!o) c.by.set(me, o = { at: 0, lo: 0, hi: 0, last: null });
+        if (d >= CLOUD.radius) {
+          const f = Math.max(0, 1 - dt * CLOUD.decay * 6);
+          o.at *= f; o.lo *= f; o.hi *= f; o.last = null;
         } else {
-          c.last.delete(me);
-          acc *= Math.max(0, 1 - dt * CLOUD.decay * 6);
+          busy = true;
+          if (d < CLOUD.core) o.last = null;
+          else {
+            // The same count as a lap around the boss (Client.lap): a full turn from the furthest point the other way.
+            const a = Math.atan2(dy, dx);
+            if (o.last !== null) o.at += clamp(wrapAngle(a - o.last), -0.6, 0.6) * k[13];
+            o.last = a;
+            o.lo = Math.min(o.lo, o.at); o.hi = Math.max(o.hi, o.at);
+          }
         }
-        c.acc.set(me, acc);
-        const prog = Math.abs(acc) / TAU;
-        if (prog >= 1) {
+        const fwd = o.at - o.lo, back = o.hi - o.at, prog = (fwd >= back ? fwd : -back) / TAU;
+        if (Math.abs(prog) >= 1) {
           this.clouds.delete(id);
           this.players.get(id)!.state = 'alive';
           p.stats.revives++;
           this.emit({ m: 'state', id, s: 'alive', x: c.x, y: c.y, by: me });
-          best = -1;
+          done = true;
           break;
         }
-        best = Math.max(best, prog);
+        if (Math.abs(prog) > Math.abs(best)) best = prog;
       }
-      if (best < 0) continue;
+      if (done) continue;
       c.prog = best;
       if (!busy) c.fade -= dt / life; // circling pauses the deletion
       if (c.fade <= 0) this.eraseCloud(id);
@@ -579,7 +585,7 @@ export class Host {
         this.lastKiller = msg.by === OUTSIDE ? 'The desktop' : BOSS_TEXT[this.boss!.id].name + (p.stats.killer ? ` (${p.stats.killer})` : '');
         this.lastKillerId = msg.by === OUTSIDE ? undefined : this.boss!.id;
         const x = clamp(msg.x, 20, ARENA.w - 20), y = clamp(msg.y, 20, ARENA.h - 20);
-        this.clouds.set(from, { x, y, fade: 1, acc: new Map(), last: new Map(), prog: 0 });
+        this.clouds.set(from, { x, y, fade: 1, by: new Map(), prog: 0 });
         this.emit({ m: 'state', id: from, s: 'dead', x, y });
         break;
       }

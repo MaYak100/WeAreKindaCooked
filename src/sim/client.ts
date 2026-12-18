@@ -37,6 +37,7 @@ export interface Remote {
   buf: CarWire[];
   x: number; y: number; vx: number; vy: number; a: number; flags: number; hp: number; maxHp: number; charge: number;
 }
+/** `prog`: the lap around the scraps, -1..1, the sign is the direction (as `lapNow`). */
 export interface CloudView { id: string; x: number; y: number; fade: number; prog: number }
 
 const STEP = 1 / 120;
