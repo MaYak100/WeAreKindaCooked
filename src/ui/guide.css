@@ -1,0 +1,84 @@
+/* The guide: a dark sheet over the menu, five paper cards with looped scenes, the controls. See guide.ts. */
+
+.guide {
+  --gk: calc(var(--k) * 0.95); /* scale of the 240 x 140 px scene world */
+  position: absolute; inset: 0; z-index: 30;
+  display: flex; overflow: auto;
+  pointer-events: auto;
+  padding: 1.2em;
+}
+/* a flat dark sheet, cut a little crooked, bigger than the screen */
+.guide-sheet { position: fixed; inset: -3%; background: rgb(10 7 32 / 0.9); clip-path: polygon(0 1%, 100% 0, 99% 100%, 1% 99%); }
+.guide-in { position: relative; margin: auto; display: flex; flex-direction: column; align-items: center; gap: 1.1em; }
+.guide-top { display: flex; align-items: center; justify-content: space-between; align-self: stretch; padding: 0 0.4em; }
+.guide-title .slip-face { font: var(--display); font-size: 2.3em; text-transform: uppercase; padding: 0.22em 0.42em 0.16em 0.34em; }
+.guide-title { --shx: calc(5px * var(--k)); --shy: calc(7px * var(--k)); }
+
+.guide-grid { display: grid; grid-template-columns: repeat(3, auto); gap: 1.1em 1.25em; }
+.guide-card .slip-face { display: flex; flex-direction: column; gap: 0.5em; padding: 0.65em 0.7em 0.75em; height: 100%; }
+.guide-card .slip-body { height: 100%; }
+.gd-head { display: flex; align-items: center; gap: 0.3em; min-height: 1.6em; font: 700 1.05em/1 'Rubik', sans-serif; }
+.gd-head b { margin-left: 0.2em; font: var(--display); font-size: 1.2em; text-transform: uppercase; }
+.gd-head b:first-child { margin-left: 0; }
+.gd-head .key { background: var(--c-white); box-shadow: inset 0 0 0 calc(2px * var(--k)) var(--c-ink1); padding: 0.34em 0.5em 0.3em; }
+.gd-text { margin: 0; width: calc(240px * var(--gk)); font: 500 0.92em/1.3 'Rubik', sans-serif; }
+
+/* the scene: a small dark arena */
+.gd-stage {
+  position: relative; overflow: hidden;
+  width: calc(240px * var(--gk)); height: calc(140px * var(--gk));
+  background: var(--c-ink1);
+  clip-path: polygon(0 1.5%, 100% 0, 99.4% 100%, 0.5% 98.5%);
+}
+.gd-world { position: absolute; left: 0; top: 0; width: 240px; height: 140px; transform-origin: 0 0; scale: var(--gk); }
+.gd-floor { position: absolute; inset: 0; overflow: visible; }
+/* one hard offset shadow for everything that stands on the floor, always down-right, even for a turning virus */
+.gd-actors { position: absolute; inset: 0; filter: drop-shadow(1.5px 2.5px 0 rgb(10 8 34 / 0.6)); }
+
+.gd-v { position: absolute; left: 0; top: 0; width: 30px; height: 30px; offset-rotate: auto; offset-anchor: center; }
+.gd-turn { display: block; width: 100%; height: 100%; rotate: 90deg; }
+.gd-av { width: 100%; height: 100%; }
+.gd-av .av-shadow, .gd-back .av-shadow { display: none; }
+.gd-av .av-eyes, .gd-back .av-eyes { translate: 0 -12.5%; } /* the eyes at the front edge, as in the game */
+
+/* boss HP: the HUD bar in small */
+.gd-hp { position: absolute; left: 56px; top: 6px; display: flex; align-items: center; gap: 5px; }
+.gd-hp-boss { width: 20px; height: 20px; }
+.gd-hp .av-shadow { translate: 1px 1.5px; }
+.gd-hp-bar { position: relative; width: 104px; height: 7px; background: var(--c-frame); }
+.gd-hp-fill { position: absolute; inset: 1.5px; background: var(--c-ink1); transform-origin: left center; }
+
+.gd-ribbon { fill: none; stroke: var(--pc-dark); stroke-dasharray: 36 2000; }
+.gd-lap { fill: none; stroke: var(--pc); }
+.gd-boss { position: absolute; left: 92px; top: 42px; width: 56px; height: 56px; }
+.gd-boss .av { width: 100%; height: 100%; --av-sx: 0px; --av-sy: 0px; } /* the actors layer already casts the shadow */
+
+/* revive: the scraps of a friend, the dashed lap around them, the progress on top */
+.gd-rev-dash { fill: none; stroke: var(--pc); stroke-width: 1.8; stroke-dasharray: 5 5.5; opacity: 0.75; }
+.gd-rev-under, .gd-rev-prog { fill: none; stroke-dasharray: 100 100; }
+.gd-rev-under { stroke: var(--c-white); stroke-width: 5; }
+.gd-rev-prog { stroke: var(--pc); stroke-width: 3; }
+.gd-pile { position: absolute; left: 120px; top: 70px; }
+.gd-scrap { position: absolute; left: -8px; top: -8px; width: 16px; height: 16px; background: var(--c-white); }
+.gd-scrap > i { position: absolute; inset: 1.6px; background: var(--pc); }
+.gd-back { position: absolute; left: 104px; top: 54px; width: 32px; height: 32px; }
+
+/* danger: the exact area in a thin dark-red tint with a dashed cut line; a darker sheet grows; then the solid sheet */
+.gd-area { position: absolute; left: 26px; top: 82px; width: 188px; height: 44px; rotate: -3deg; }
+.gd-tele, .gd-strike { position: absolute; inset: 0; }
+.gd-tele { background: color-mix(in srgb, var(--c-hazDeep) 70%, transparent); outline: 1.5px dashed var(--c-hazHi); outline-offset: -1.5px; }
+.gd-grow { position: absolute; inset: 0; background: var(--c-hazDim); }
+.gd-strike { background: var(--c-haz); box-shadow: inset 0 0 0 2px var(--c-hazHot), 3px 4px 0 rgb(10 8 34 / 0.6); }
+
+/* the controls card */
+.gd-keys { width: calc(240px * var(--gk)); border-collapse: collapse; font: 500 0.82em/1.25 'Rubik', sans-serif; }
+.gd-keys th, .gd-keys td { padding: 0.5em 0.3em; text-align: left; vertical-align: top; }
+.gd-keys thead th { font: 700 0.85em/1 'Rubik', sans-serif; letter-spacing: 0.08em; text-transform: uppercase; color: var(--soft); }
+.gd-keys tbody th, .gd-keys td { white-space: nowrap; }
+.gd-keys tbody th { font-weight: 700; }
+.gd-keys tbody tr + tr > * { border-top: calc(1.5px * var(--k)) solid var(--c-frameLo); }
+.guide-card--keys .gd-head { margin-bottom: 0.1em; }
+
+@media (max-width: 760px) {
+  .guide-grid { grid-template-columns: repeat(2, auto); }
+}

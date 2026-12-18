@@ -2,8 +2,10 @@ import Phaser from 'phaser';
 import { Audio } from './audio/sfx';
 import { Input } from './app/input';
 import { Session } from './app/session';
+import { loadBest, saveBest } from './app/best';
+import { tabIcon, tabTitle } from './app/tab';
 import { hiddenTicker } from './app/ticker';
-import { ARENA, PLAYER } from './config/game';
+import { ARENA, BOSS, OVER, PLAYER, bossSpawn } from './config/game';
 import { PAL } from './config/palette';
 import { BOSS_TEXT } from './config/bossText';
 import { skinOf } from './config/skins';
@@ -68,6 +70,7 @@ const ui = createUi(document.getElementById('ui')!, {
 function saveProfile(p: Partial<typeof profile>) {
   Object.assign(profile, p);
   backdrop.setLook(profile.color, profile.skin);
+  tabIcon(profile.color, profile.skin);
   localStorage.setItem('wakc-profile', JSON.stringify(profile));
   // In a room the host may have given another colour because ours was taken: keep it.
   session?.setProfile(nick(), session.client.self?.color ?? profile.color, profile.skin);
@@ -79,7 +82,8 @@ function showMenu(notice?: string) {
   ui.showHud(false); ui.setBoss(null); ui.hideUpgrades(); ui.setDeadNote(null);
   audio.music(0);
   backdrop.show();
-  ui.showMenu({ ...profile, joinCode: roomParam || undefined, notice });
+  ui.showMenu({ ...profile, joinCode: roomParam || undefined, notice, best: loadBest() });
+  tabTitle(); tabIcon(profile.color, profile.skin);
   labBtn.hidden = false;
 }
 
@@ -95,7 +99,7 @@ function playIntro(gate: boolean) {
     skin: profile.skin,
     gain: audio.gain,
     onStart: () => ui.showIntro({ gate: false }),
-    onLogo: () => { backdrop.show(); ui.showMenu({ ...profile, grand: true }); },
+    onLogo: () => { backdrop.show(); ui.showMenu({ ...profile, grand: true, best: loadBest() }); },
     onDone: () => {
       if (intro !== me) return;
       intro = null;
@@ -237,6 +241,7 @@ function onRun(e: Extract<GameEvent, { e: 'run' }>) {
   const s = session!, c = s.client;
   const text = e.boss ? BOSS_TEXT[e.boss.id] : null;
   if (lab) { if (text) ui.setBoss({ id: e.boss!.id, name: text.name, title: text.title }); ui.setTier(lab.tier, false); return; }
+  if (e.phase === 'intro' || e.phase === 'fight') tabTitle(text?.name); else if (e.phase === 'lobby' || e.phase === 'over') tabTitle();
   if (e.phase !== 'upgrade') { offers = null; ui.hideUpgrades(); }
   c.autopilot = e.phase === 'upgrade' || e.phase === 'over';
   switch (e.phase) {
@@ -246,7 +251,11 @@ function onRun(e: Extract<GameEvent, { e: 'run' }>) {
       hudOn = true; ui.showHud(true);
       ui.setBoss({ id: e.boss!.id, name: text!.name, title: text!.title });
       ui.setTier(e.tier, e.tier > 1);
-      ui.bossIntro({ id: e.boss!.id, name: text!.name, title: text!.title, quip: text!.quips[(e.tier + text!.name.length) % text!.quips.length], tier: e.tier });
+      ui.bossIntro({
+        id: e.boss!.id, name: text!.name, title: text!.title, quip: text!.quips[(e.tier + text!.name.length) % text!.quips.length], tier: e.tier,
+        // The paths of the boss arrive after this message, so the places come from the same rule the host uses.
+        spots: Array.from({ length: e.boss!.bodies }, (_, i) => bossSpawn(i, e.boss!.bodies)), arena: ARENA, peel: BOSS.introPeel,
+      });
       audio.play('bossIn');
       if (e.tier > 1) audio.play('tier');
       audio.music(1, e.tier);
@@ -268,7 +277,9 @@ function onRun(e: Extract<GameEvent, { e: 'run' }>) {
     case 'over':
       audio.play('over'); audio.music(0);
       hudOn = false; ui.showHud(false); ui.setBoss(null);
-      if (e.sum) ui.showSummary({ ...e.sum, isHost: !!s.host, selfId: s.selfId });
+      if (e.sum) saveBest(e.sum);
+      // The window closes first (the scene), then the summary lands on the bare desktop. Not if the run was left meanwhile.
+      if (e.sum) { const sum = e.sum; setTimeout(() => { if (session === s && s.client.phase === 'over') ui.showSummary({ ...sum, isHost: !!s.host, selfId: s.selfId }); }, reduced() ? 0 : (OVER.press + OVER.drop) * 1000); }
       break;
   }
 }
@@ -295,7 +306,7 @@ function hud() {
   if (c.boss) ui.setBossHp(Math.max(0, c.bossHp / c.boss.hpMax), c.phaseIdx);
   ui.setPlayers(c.roster.map((p): HudPlayer => {
     const self = p.id === s.selfId, r = c.remotes.get(p.id), cl = c.clouds.find((k) => k.id === p.id);
-    return { ...p, self, hp: self ? Math.max(0, Math.ceil(c.hp)) : r?.hp ?? 100, maxHp: self ? c.stats.maxHp : r?.maxHp ?? 100, state: self ? c.state : r?.state ?? 'alive', fade: cl?.fade ?? 1, revive: cl?.prog ?? 0 };
+    return { ...p, self, hp: self ? Math.max(0, Math.ceil(c.hp)) : r?.hp ?? 100, maxHp: self ? c.stats.maxHp : r?.maxHp ?? 100, state: self ? c.state : r?.state ?? 'alive', fade: cl?.fade ?? 1, revive: cl?.prog ?? 0, taken: self ? c.taken : c.takenBy[p.id] ?? [] };
   }));
   ui.setAbility(c.ability ? { name: ABILITIES[c.ability].name, glyph: ABILITIES[c.ability].glyph, ready: c.abilityReady, key: abilityKey() } : null);
 }

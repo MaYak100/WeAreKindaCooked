@@ -45,6 +45,13 @@ function virus(v: P.VirusPieces, x: number, y: number, k: number, roll: number, 
   put(v[eyes], x + dx * 1.9 * k, y + (dy * 1.6 - 0.5) * k, k, { shadow: false });
 }
 
+// a virus exactly as the scene turns it: body, fold and eyes together, eyes 3 units towards the front (heading `a`, 0 = up)
+function turned(v: P.VirusPieces, x: number, y: number, k: number, a: number, low: boolean) {
+  put(low ? v.worn : v.body, x, y, k, { rot: a });
+  if (low) put(v.fold, x, y, k, { rot: a });
+  put(v.eyes, x + Math.sin(a) * 3 * k, y - Math.cos(a) * 3 * k, k, { rot: a, shadow: false });
+}
+
 // ------------------------------------------------------------------ sections
 const DIRS: [number, number][] = [[1, 0], [0, -1], [-1, 0], [0, 1]];
 
@@ -68,12 +75,15 @@ function drawVirus() {
     // blink + hurt + all six colours
     virus(P.virusPieces(4, id), cx - 60, 640, 4, 0.5, null, 'blink');
     virus(P.virusPieces(5, id), cx + 60, 640, 4, 1.5, [0, 0], 'hurt');
+    // low HP: the folded corner, big and in all six colours at real size (front up, as the renderer turns it)
+    turned(P.virusPieces(i % 6, id), cx + 150, 640, 4, 0, true);
     for (let c = 0; c < 6; c++) virus(P.virusPieces(c, id), cx - 150 + c * 60, 740, 2.8, c, DIRS[c % 4]);
+    for (let c = 0; c < 6; c++) turned(P.virusPieces(c, id), cx - 150 + c * 60, 810, 2.3, (c - 2) * 0.9, true);
     // scraps, exploded
     const v = P.virusPieces(i % 6, id);
-    for (const sc of v.scraps) put(sc.piece, cx - 80 + sc.x * 6, 900 + sc.y * 6, 6, { shadow: false });
+    for (const sc of v.scraps) put(sc.piece, cx - 80 + sc.x * 6, 940 + sc.y * 6, 6, { shadow: false });
     for (const pass of [0, 1]) for (const sc of v.scraps) {
-      put(sc.piece, cx + 95 + sc.x * 6 * 1.6, 900 + sc.y * 6 * 1.6, 6, { rot: (sc.x - sc.y) * 0.04, shadow: pass === 0, only: pass === 0 });
+      put(sc.piece, cx + 95 + sc.x * 6 * 1.6, 940 + sc.y * 6 * 1.6, 6, { rot: (sc.x - sc.y) * 0.04, shadow: pass === 0, only: pass === 0 });
     }
   }
   // the default on the window frame paper too

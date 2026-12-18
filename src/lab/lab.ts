@@ -86,7 +86,7 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = '') 
 };
 
 export function labButton(open: () => void) {
-  const b = el('button', 'lab-open', 'Разбор атак');
+  const b = el('button', 'lab-open', 'Attack lab');
   b.title = 'Все атаки всех боссов по очереди, с оценкой и заметками';
   b.addEventListener('click', open);
   document.body.append(b);

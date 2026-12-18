@@ -3,6 +3,8 @@
 .lab-open { position: fixed; z-index: 40; right: 18px; bottom: 52px; padding: 9px 14px; color: #e8ebf5; background: #20243a; border: 1px solid #4a5278; border-radius: 8px; cursor: pointer; }
 .lab-open:hover { background: #2b3150; }
 .lab-open[hidden] { display: none; }
+/* The button lives outside the UI root, above everything: it must not hang over the open guide. */
+:root:has(.guide) .lab-open { display: none; }
 .lab { position: fixed; z-index: 40; top: 0; right: 0; bottom: 0; width: 340px; padding: 14px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 11px; color: #e8ebf5; background: #171a2b; border-left: 1px solid #343b5c; }
 .lab h2 { margin: 2px 0 0; font-size: 22px; line-height: 1.15; }
 .lab p { margin: 0; }

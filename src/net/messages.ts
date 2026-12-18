@@ -29,7 +29,7 @@ export type Msg =
   | { m: 'pong'; c: number; h: number }
   | { m: 'deny'; why: 'full' }
   | { m: 'roster'; players: PlayerInfo[] }
-  | { m: 'run'; phase: RunPhase; t: number; tier: number; boss?: BossState; sum?: RunSummary; offers?: Record<string, string[]>; time?: number }
+  | { m: 'run'; phase: RunPhase; t: number; tier: number; boss?: BossState; sum?: RunSummary; offers?: Record<string, string[]>; time?: number; taken?: Record<string, string[]> }
   | { m: 'phase'; i: number; name: string }
   | { m: 'atk'; e: Atk; name: string }
   | { m: 'patch'; id: number; k: number; v: number[] }

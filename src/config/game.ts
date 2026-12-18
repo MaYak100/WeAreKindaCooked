@@ -46,7 +46,15 @@ export const PLAYER = {
   reviveHp: 0.5,
   reviveIframes: 2,
   maxPlayers: 4,
+  /** At or below this HP one more standard hit kills: the HP bar blinks and the sticker shows a folded corner. */
+  lowHp: 34,
 };
+
+/**
+ * Game over, the window closes (src/render/scene.ts): `press` = the X button is held down for a moment, `drop` = the window falls
+ * off the desktop. The summary arrives after both (src/main.ts). With reduced motion the window is just gone and nothing waits.
+ */
+export const OVER = { press: 0.22, drop: 0.5 };
 
 export const CLOUD = {
   /** Seconds until the "file" is deleted: at tier 1, and the floor deep into a run. */
@@ -66,15 +74,25 @@ export const BOSS = {
    * so there is never a kick. `turn` (rad/s) is how fast the nose follows. With a full boost you drive straight through.
    */
   push: { reach: 33, force: 620, speed: 120, turn: 6 },
-  /** HP per player, in driven pixels. ~106 px/s of cruise => about 70 s for a full-uptime player. */
-  hp: 7200,
+  /** HP per player, in driven pixels. ~106 px/s of cruise => about 75 s for a full-uptime player. */
+  hp: 7900,
   /** Added per tier (fraction). Deliberately small: attacks carry the difficulty. */
   hpPerTier: 0.03,
   hpMaxScale: 1.45,
   introTime: 2.6,
+  /**
+   * The intro strip (a DOM slip, src/ui/moments.ts) lies over the boss like the backing sheet of a sticker. Seconds from the start of the intro:
+   * `cover` = the strip has landed and hides the spot, so the boss may be drawn under it; `peel` = the strip leaves with a hole and the boss comes alive.
+   */
+  introCover: 0.25,
+  introPeel: 2,
   outroTime: 2.4,
   upgradeTime: 22,
+  /** Twins arrive this far left and right of the centre. */
+  twinGap: 70,
 };
+/** Where body `i` of `n` stands when a boss arrives. The host starts its path there and the intro strip cuts its hole there. */
+export const bossSpawn = (i: number, n: number) => ({ x: ARENA.w / 2 + (n > 1 ? (i ? BOSS.twinGap : -BOSS.twinGap) : 0), y: ARENA.h / 2 });
 
 /** Full laps around the boss deal bonus damage, at any distance. A tight lap takes ~2.5 s, one along the edges ~10 s, and both pay the same: being close is worth it. */
 export const LAP = {

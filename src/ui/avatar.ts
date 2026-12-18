@@ -9,7 +9,7 @@
  * The sticker fills the element minus PAD units on each side, so the shadow never gets cut off.
  */
 import type { BossId } from '../core/types';
-import { BOSS_SIZE, VIRUS_SIZE, type BossArt, type Piece } from '../render/paper/api';
+import { BOSS_SIZE, VIRUS_SIZE, type BossArt, type BossPieces, type Piece } from '../render/paper/api';
 import { virusPieces } from '../render/paper/virus';
 import { SKIN_DEFAULT, type SkinId } from '../config/skins';
 import { PAL, PLAYER_COLORS, css } from '../config/palette';
@@ -19,9 +19,14 @@ const PAD = 2.5;
 const SHADOW_TINT = 'rgba(10, 8, 34, 0.55)';
 
 // The boss art may not exist yet: pick it up as soon as the file appears (Vite re-runs the glob).
-const bossModules = import.meta.glob<{ BOSS_ART?: BossArt }>('../render/paper/bosses.ts', { eager: true });
+const bossModules = import.meta.glob<{ BOSS_ART?: BossArt; GEMINI_ALT?: BossPieces }>('../render/paper/bosses.ts', { eager: true });
 function bossArt(): BossArt | null {
   for (const m of Object.values(bossModules)) if (m && m.BOSS_ART) return m.BOSS_ART;
+  return null;
+}
+/** The second twin of Gemini. */
+function altArt(): BossPieces | null {
+  for (const m of Object.values(bossModules)) if (m && m.GEMINI_ALT) return m.GEMINI_ALT;
   return null;
 }
 
@@ -147,8 +152,38 @@ function tile(col: number): Piece {
   };
 }
 
-/** The boss icon sticker (body + glyph at rest), with its offset shadow. */
-export function bossAvatar(id: BossId, size: number, cls = ''): HTMLElement {
+/** A boss avatar element covers this many game units: the sticker and the room for its shadow. At `--px` per unit it has the size of the boss in the arena. */
+export const BOSS_AV_UNITS = BOSS_SIZE + PAD * 2;
+
+/** The whole icon at rest (body + glyph). `alt`: the second twin. */
+function bossWhole(id: BossId, alt: boolean): { key: string; pieces: Piece[] } {
+  const art = alt ? altArt() ?? bossArt()?.[id] : bossArt()?.[id];
+  return { key: `b${id}${alt ? '2' : ''}${art ? 'a' : 'f'}`, pieces: art ? [art.body, ...(art.glyph ? [art.glyph] : [])] : [tile(FALLBACK[id] ?? PAL.lilac)] };
+}
+
+/** A raster with `d` px taken off its rim all around (cached). */
+function trimmed(key: string, src: HTMLCanvasElement, d: number): HTMLCanvasElement {
+  const k = `${key}|${src.width}|trim${d.toFixed(1)}`;
+  let c = cache.get(k);
+  if (!c) {
+    c = document.createElement('canvas');
+    c.width = c.height = src.width;
+    const g = c.getContext('2d')!;
+    g.drawImage(src, 0, 0);
+    // Kept only where the shape shifted in every direction still covers: the shape shrinks by d.
+    g.globalCompositeOperation = 'destination-in';
+    for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2; g.drawImage(src, Math.cos(a) * d, Math.sin(a) * d); }
+    cache.set(k, c);
+  }
+  return c;
+}
+
+/**
+ * The boss icon sticker (body + glyph at rest), with its offset shadow.
+ * `trim` (game units) cuts the rim off: without its dark outline the sticker's white border melts into white paper under it,
+ * and the icon reads as a part of that sheet, not as a sticker on top of it (the intro strip).
+ */
+export function bossAvatar(id: BossId, size: number, cls = '', alt = false, trim = 0): HTMLElement {
   const el = document.createElement('span');
   el.className = 'av av--boss' + (cls ? ' ' + cls : '');
   el.setAttribute('aria-hidden', 'true');
@@ -156,10 +191,62 @@ export function bossAvatar(id: BossId, size: number, cls = ''): HTMLElement {
   const body = layer('av-body');
   el.append(shadow, body);
   const res = bucket(size);
-  const art = bossArt()?.[id];
-  const pieces = art ? [art.body, ...(art.glyph ? [art.glyph] : [])] : [tile(FALLBACK[id] ?? PAL.lilac)];
-  const key = `b${id}${art ? 'a' : 'f'}`;
+  const { key, pieces } = bossWhole(id, alt);
   paint(shadow, raster(key, pieces, BOSS_SIZE, res, true));
-  paint(body, raster(key, pieces, BOSS_SIZE, res));
+  const whole = raster(key, pieces, BOSS_SIZE, res);
+  paint(body, trim > 0 ? trimmed(key, whole, (trim * res) / BOSS_AV_UNITS) : whole);
+  return el;
+}
+
+const masks = new Map<string, string>();
+/**
+ * The silhouette of the boss sticker as an image URL, for cutting its shape out of a slip with a CSS mask.
+ * It covers BOSS_AV_UNITS, like the avatar. `rot` (degrees) turns it, to undo the tilt of the slip it is cut from.
+ */
+export function bossMask(id: BossId, size: number, alt = false, rot = 0): string {
+  const res = bucket(size), k = `${id}|${alt}|${res}|${rot.toFixed(2)}`;
+  let url = masks.get(k);
+  if (!url) {
+    // The sticker itself, not the tinted shadow raster: a mask reads the alpha, and the sticker is fully opaque.
+    const { key, pieces } = bossWhole(id, alt), src = raster(key, pieces, BOSS_SIZE, res);
+    const c = document.createElement('canvas');
+    c.width = c.height = res;
+    const g = c.getContext('2d')!;
+    g.translate(res / 2, res / 2); g.rotate((rot * Math.PI) / 180);
+    g.drawImage(src, -res / 2, -res / 2);
+    masks.set(k, (url = c.toDataURL()));
+  }
+  return url;
+}
+
+/** Room the torn halves need, in units of the whole sticker: they lie a little apart. */
+const TORN_BOX = BOSS_SIZE * 1.3;
+/**
+ * A deleted boss: its icon torn in two, the halves a little apart and turned away from each other.
+ * Same layers as bossAvatar; the element covers TORN_BOX + 2*PAD units.
+ */
+export function bossTornAvatar(id: BossId, size: number, cls = ''): HTMLElement {
+  const el = document.createElement('span');
+  el.className = 'av av--boss av--torn' + (cls ? ' ' + cls : '');
+  el.setAttribute('aria-hidden', 'true');
+  const shadow = layer('av-shadow');
+  const body = layer('av-body');
+  el.append(shadow, body);
+  const res = bucket(size);
+  const art = bossArt()?.[id];
+  // Without the art: the placeholder tile cut straight down the middle.
+  const halves: [Piece, Piece] = art?.torn ?? (() => {
+    const t = tile(FALLBACK[id] ?? PAL.lilac);
+    const cut = (side: -1 | 1): Piece => ({ w: t.w, h: t.h, draw(g) { g.beginPath(); g.rect(side < 0 ? -t.w : 0, -t.h, t.w, t.h * 2); g.clip(); t.draw(g); } });
+    return [cut(-1), cut(1)];
+  })();
+  const apart = (p: Piece, side: -1 | 1): Piece => ({
+    w: p.w, h: p.h,
+    draw(g) { g.translate(side * BOSS_SIZE * 0.09, side * BOSS_SIZE * 0.03); g.rotate(side * 0.14); p.draw(g); },
+  });
+  const pieces = [apart(halves[0], -1), apart(halves[1], 1)];
+  const key = `t${id}${art ? 'a' : 'f'}`;
+  paint(shadow, raster(key, pieces, TORN_BOX, res, true));
+  paint(body, raster(key, pieces, TORN_BOX, res));
   return el;
 }

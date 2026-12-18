@@ -33,9 +33,15 @@ A simple round paper cut with blunt receptors, flat, 2 tones, white sticker bord
 Cute through simplicity: no eyebrows, teeth, gloss, 3D shading. Seen from above: the whole virus turns to its heading, body and eyes together (no rolling: direction must be obvious). Readable at 35 CSS px.
 Skins change only the silhouette and the second tone; the colour stays the player's, so a new skin must work in all six.
 A finished lap around the boss: one small ring of the player's colour, once. Nothing while circling, no shake, no scraps: several players may circle all the time.
+Low HP: the same damage as the bosses, a corner at the back cut away and folded over. The eyes stay whole.
 
 ## Bosses
 The real app icon as a sticker, no faces. Life comes from motion: float, tilt, the inner sign turns. Damage: first a folded corner, then torn in two halves.
+Arrival: a white strip across the arena, the backing sheet of the sticker, with the icon where the boss will stand. The strip is pulled away with a hole of the icon's shape and the boss stays. Defeat: the two halves fly into the Recycle Bin on the desktop, and the bin fills up over the run.
+The title bar of the window shows the process name (`chat.exe`), the human name is on the strip. The floor carries the boss's silhouette, barely visible.
+
+## Award tags (summary, 2+ players)
+A small sticker that barely hangs on one pin: a drawn pictogram in 2 tones, no text, its own paper colour, never red. Absolute is gold: one flat yellow and one darker tone. Name and description only on hover.
 
 ## Colours
 Night-blue and violet paper for the world, an off-white window frame, saturated player colours, red only for danger. `src/config/palette.ts` is the source.

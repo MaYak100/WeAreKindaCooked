@@ -26,6 +26,8 @@ export type BossArt = Record<BossId, BossPieces>;
 export const VIRUS_SIZE = 19;
 export interface VirusPieces {
   /** Round and nearly symmetric. Body and eyes are turned together to the heading; as drawn, the front is up. */ body: Piece;
+  /** Low HP, the bosses' "first a folded corner": the body with its back-right corner cut away, and that corner folded over it. */
+  worn: Piece; fold: Piece;
   /** Both eyes. The renderer puts them near the front edge. */
   eyes: Piece; blink: Piece; hurt: Piece;
   /** The virus cut into 10-14 scraps; x, y = where each scrap sits in the whole virus. */

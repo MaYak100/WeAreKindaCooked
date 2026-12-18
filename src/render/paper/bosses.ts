@@ -1,6 +1,6 @@
 import type { BossId } from '../../core/types';
 import { BOSS_SIZE, type BossArt, type BossPieces, type Piece } from './api';
-import { INK, TAU, cutCorner, flap, piece, rng, sticker, tornHalves } from './util';
+import { INK, TAU, cutCorner, extentAlong, flap, piece, rng, sticker, tornHalves } from './util';
 
 /**
  * Boss stickers: the real app icons, ported from styles/b-cutout-glow.html.
@@ -30,7 +30,8 @@ function knot(c: CanvasRenderingContext2D, size: number, col: string) {
   const k = size / 24; c.save(); c.scale(k, k); c.translate(-12, -12); c.fillStyle = col; c.fill(knotPath); c.restore();
 }
 
-interface Def { body: Draw; glyph?: Draw; spin: number; accent: number; w?: number; h?: number; seed: number }
+/** `w`, `h`: the box of the sticker when it is larger than BOSS_SIZE (the texture is cut at the box). `hub`: see build(). */
+interface Def { body: Draw; glyph?: Draw; spin: number; accent: number; w?: number; h?: number; seed: number; hub?: boolean }
 
 const DEFS: Record<BossId | 'geminiAlt', Def> = {
   chatgpt: {
@@ -59,7 +60,7 @@ const DEFS: Record<BossId | 'geminiAlt', Def> = {
   },
 
   claude: {
-    accent: 0xd97757, spin: 0, seed: 11,
+    accent: 0xd97757, spin: 0, seed: 11, hub: true, w: 52, h: 52,
     body(c) {
       const r = rng(31), N = 12, rays: { a: number; L: number; w: number }[] = [];
       for (let i = 0; i < N; i++) { const a = (i / N) * TAU + (r() - 0.5) * 0.22, L = S * (0.34 + r() * 0.16), w = S * (0.07 + r() * 0.03); r(); rays.push({ a, L, w }); }
@@ -183,7 +184,7 @@ const DEFS: Record<BossId | 'geminiAlt', Def> = {
   },
 
   defrag: {
-    accent: 0x2b6fd6, spin: 0, seed: 41,
+    accent: 0x2b6fd6, spin: 0, seed: 41, h: 52,
     body(c) {
       const bs = S * 0.2, gp = S * 0.03, x0 = -S * 0.45, yb = S * 0.08;
       // block staircase: [col,row,colour]; row 0 sits on the drive
@@ -267,8 +268,15 @@ const scaled = (w: number, h: number, d: Draw): Piece => piece(w, h, (c) => { c.
 
 function build(d: Def): BossPieces {
   const w = d.w ?? BOSS_SIZE, h = d.h ?? BOSS_SIZE;
-  const body = scaled(w, h, d.body);
-  const glyph = d.glyph ? scaled(w, h, d.glyph) : undefined;
+  const raw = scaled(w, h, d.body);
+  // The mockup draws every icon around its own origin, and for a shield, a bin or a wall that is not the middle of the sticker.
+  // Laps, rings and the push are all measured from the boss position, so the art is shifted to have its middle exactly there.
+  // Measured on the first draw, from the opaque pixels of the body. `hub`: the origin is the visible centre already (rays from a point).
+  let off: { x: number; y: number } | null = null;
+  const mid = () => (off ??= d.hub ? { x: 0, y: 0 } : { x: (extentAlong(raw, 1, 0) - extentAlong(raw, -1, 0)) / 2, y: (extentAlong(raw, 0, 1) - extentAlong(raw, 0, -1)) / 2 });
+  const centred = (p: Piece) => piece(w, h, (c) => { const o = mid(); c.save(); c.translate(-o.x, -o.y); p.draw(c); c.restore(); });
+  const body = centred(raw);
+  const glyph = d.glyph ? centred(scaled(w, h, d.glyph)) : undefined;
   const whole = (c: CanvasRenderingContext2D) => { body.draw(c); glyph?.draw(c); };
   return {
     body, glyph, spin: d.spin,

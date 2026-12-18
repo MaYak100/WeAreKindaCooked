@@ -2,6 +2,7 @@ import '@fontsource/rubik/500.css';
 import '@fontsource/rubik/700.css';
 import '@fontsource/rubik/900-italic.css';
 import './ui.css';
+import './cursor.css';
 
 import { savedVolume } from '../config/audio';
 import type { LayoutInfo, Ui, UiCallbacks } from './api';

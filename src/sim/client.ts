@@ -78,6 +78,8 @@ export class Client {
   private orbit: { at: number; lo: number; hi: number; last: number | null }[] = [];
   private shovedAt = 0;
   taken: string[] = [];
+  /** Everybody's upgrades as the host last sent them (the own list is `taken`, which is ahead during a pick). */
+  takenBy: Record<string, string[]> = {};
   /** While true the car drives itself in a circle (upgrade screen). */
   autopilot = false;
   /** Tests only: no damage. */
@@ -168,6 +170,7 @@ export class Client {
     this.phase = m.phase;
     this.tier = m.tier;
     this.boss = m.boss ?? null;
+    this.takenBy = m.taken ?? {};
     if (m.tier === 0) { this.resetRun(); return; }
     if (m.phase === 'intro' && prev !== 'intro') { this.paths = []; this.orbit = []; this.phaseIdx = 0; this.hp = this.stats.maxHp; this.invuln = 1; }
     if (m.phase === 'intro' && m.boss) this.bossHp = m.boss.hpMax;

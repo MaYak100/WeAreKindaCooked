@@ -30,5 +30,19 @@
   time is short and low, only rare events are bright. Levels, tempo and keys are data in `src/config/audio.ts`. One volume slider (menu and
   lobby, `localStorage` key `wakc-volume`, the middle is the default) scales the game and the intro alike.
   Listen to the groove, every effect and the intro at `/music-preview.html`.
+- **A boss arrives** as a sticker on its backing sheet. `bossIntro` in `src/ui/moments.ts` lays a DOM strip over the arena with the icon
+  exactly where the boss stands (`bossSpawn` in `src/config/game.ts`, the same rule the host starts the path with), and `drawBoss` in
+  `src/render/scene.ts` draws the real boss flat under it from `BOSS.introCover` on. At `BOSS.introPeel` the icon on the strip becomes a
+  hole of the same shape (a CSS mask made by `bossMask` in `src/ui/avatar.ts`) and the strip is pulled away; the scene brings the boss to
+  life at the same moment. Nothing is handed over between DOM and canvas, so there is nothing to line up but the place.
+  Boss art is centred by its opaque pixels in `build()` (`src/render/paper/bosses.ts`): laps, rings and the push are measured from the boss position.
+- **A boss leaves** into the Recycle Bin: the bin, its scraps and the flying halves are sprites on the `fly` camera of the scene (the whole
+  screen, desktop units), the wallpaper keeps only the label. The floor carries the silhouette of the current boss (`drawFloor`, repainted
+  when the boss changes). On `over` the window is closed and drops off the desktop (`OVER` in `src/config/game.ts`), then `main.ts` shows the summary.
+- **Summary:** the host counts per player the boss HP really taken (`damage`), the HP lost (`hurt`) and the upgrades taken (`taken`, also
+  sent with every `run` message so the HUD cards can show the builds). `src/core/awards.ts` turns the summary into award tags, a pure
+  function; names, texts and colours are data in `src/config/tags.ts`, the stickers are in `src/ui/tags.ts`.
+- **Menu:** `src/ui/guide.ts` is the guide with looped paper scenes; the first click on Solo, Host or Join opens it once
+  (`localStorage` key `wakc-guide`). `src/app/best.ts` keeps the best run (`wakc-best`), `src/app/tab.ts` the tab title and the favicon.
 - **Look:** the rules are in `styles/STYLE.md` (cut paper, danger is always a red sheet with area). Previews while `npm run dev` runs:
-  `/paper-preview.html?s=virus|bosses|states|world|props|scene` and `/ui-preview.html?s=menu|lobby|hud|upgrade|summary`.
+  `/paper-preview.html?s=virus|bosses|states|world|props|scene` and `/ui-preview.html?s=menu|guide|lobby|hud|intro|upgrade|summary`.

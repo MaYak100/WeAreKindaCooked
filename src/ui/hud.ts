@@ -4,6 +4,7 @@ import { bossAvatar, virusAvatar, type Avatar } from './avatar';
 import { clamp01, h, setPlayerVars, txt } from './dom';
 import { animAdd, reduced } from './motion';
 import { Slip, slip } from './slip';
+import { fillBuild } from './build';
 
 interface Card {
   slip: Slip;
@@ -15,6 +16,8 @@ interface Card {
   status: HTMLElement;
   statusText: HTMLElement;
   statusBar: HTMLElement;
+  ups: HTMLElement;
+  upsKey: string;
   last: string;
   hp: number;
   trailV: number;
@@ -24,6 +27,8 @@ interface Card {
 
 /** HP chips: one per 25 HP, 3..8 of them. */
 const chipCount = (max: number) => Math.max(3, Math.min(8, Math.round(max / 25)));
+/** Upgrade stickers on a card: more would squeeze the name out with 4 players; the rest becomes "+N". */
+const UPS_CAP = 3;
 
 /**
  * Fight HUD.
@@ -93,9 +98,11 @@ export function createHud(layer: HTMLElement) {
     const statusText = h('span', 'pw-status-text');
     const statusBar = h('span', 'pw-status-bar');
     const status = h('span', 'pw-status', null, statusText, h('span', 'pw-status-track', null, statusBar));
-    s.face.append(h('span', 'pw-tab', null, av.el), h('span', 'pw-main', null, name, chips, status));
+    const ups = h('span', 'build pw-ups');
+    ups.hidden = true;
+    s.face.append(h('span', 'pw-tab', null, av.el), h('span', 'pw-main', null, h('span', 'pw-top', null, name, ups), chips, status));
     return {
-      slip: s, av, name, chips, fills: [], trails: [], status, statusText, statusBar,
+      slip: s, av, name, chips, fills: [], trails: [], status, statusText, statusBar, ups, upsKey: '',
       last: '', hp: -1, trailV: 1, trailTimer: 0, hurtTimer: 0,
     };
   }
@@ -121,6 +128,8 @@ export function createHud(layer: HTMLElement) {
     const hpF = clamp01(p.hp / max);
     const fadeF = clamp01(p.fade);
     const revF = clamp01(p.revive);
+    const upsKey = (p.taken ?? []).join(',');
+    if (upsKey !== c.upsKey) { c.upsKey = upsKey; fillBuild(c.ups, p.taken ?? [], UPS_CAP); }
     const key = [p.name, p.color, p.skin, p.state, hpF.toFixed(3), max, Math.round(fadeF * 100), revF.toFixed(2), p.self].join('|');
     if (key === c.last) return;
     c.last = key;
@@ -192,8 +201,9 @@ export function createHud(layer: HTMLElement) {
       px = l.px;
     },
     setBoss(b: { id: BossId; name: string; title: string } | null) {
-      txt(bossName, b?.name ?? '');
-      bossName.title = b?.title ?? '';
+      // The window belongs to a process: the bar shows its name, like a terminal would. The human name is on the intro strip.
+      txt(bossName, b?.title ?? '');
+      bossName.title = b?.name ?? '';
       el.classList.toggle('has-boss', !!b);
       if (b && b.id !== iconId) {
         iconId = b.id;

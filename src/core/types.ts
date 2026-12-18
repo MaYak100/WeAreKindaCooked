@@ -19,10 +19,24 @@ export interface PlayerInfo {
 export type RunPhase = 'lobby' | 'intro' | 'fight' | 'outro' | 'upgrade' | 'over';
 
 export interface RunSummary {
-  bosses: string[];
+  /** Deleted bosses, in order. */
+  bosses: { id: BossId; name: string }[];
   tier: number;
   /** Seconds. */
   time: number;
   killer: string;
-  players: { id: string; name: string; color: number; skin: SkinId; distance: number; laps: number; hits: number; deaths: number; revives: number }[];
+  /** The boss that ended the run; absent when the desktop did (or from an older host). */
+  killerId?: BossId;
+  players: SummaryPlayer[];
+}
+
+export interface SummaryPlayer {
+  id: string; name: string; color: number; skin: SkinId;
+  distance: number; laps: number; hits: number; deaths: number; revives: number;
+  /** Boss HP this player took away: distance plus lap bonuses. Absent from an older host. */
+  damage?: number;
+  /** HP this player lost. Absent from an older host. */
+  hurt?: number;
+  /** Upgrade ids in the order they were picked. */
+  taken?: string[];
 }

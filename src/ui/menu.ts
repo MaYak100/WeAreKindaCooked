@@ -3,14 +3,23 @@ import { PLAYER_COLORS } from '../config/palette';
 import { SKINS, SKIN_DEFAULT, type SkinId } from '../config/skins';
 import type { UiCallbacks } from './api';
 import { virusAvatar, type Avatar } from './avatar';
-import { h } from './dom';
+import { fmtTime, h } from './dom';
+import { openGuide, type Guide } from './guide';
 import { EASE_OUT, rand, reduced } from './motion';
 import type { Screen } from './screen';
 import { Slip, slip, slipButton } from './slip';
 
-export interface MenuOpts { name: string; color: number; skin: SkinId; joinCode?: string; notice?: string; grand?: boolean }
+export interface MenuOpts {
+  name: string; color: number; skin: SkinId; joinCode?: string; notice?: string; grand?: boolean;
+  /** The best run of this browser (src/app/best.ts). */
+  best?: { tier: number; bosses: number; time: number } | null;
+}
 
 const NAME_MAX = 16;
+/** Set once the guide was seen. Until then the first Solo / Host / Join opens it first. */
+const GUIDE_SEEN = 'wakc-guide';
+const guideSeen = () => { try { return !!localStorage.getItem(GUIDE_SEEN); } catch { return true; } };
+const markGuide = () => { try { localStorage.setItem(GUIDE_SEEN, '1'); } catch { /* private mode */ } };
 /** After the intro: how long the logo is alone on the scene, as the line of the virus, before the menu opens around it. */
 export const GRAND_MS = (INTRO.menu - INTRO.logo) * 1000;
 
@@ -98,7 +107,7 @@ export function createMenu(cb: UiCallbacks): Screen<MenuOpts> {
     const c = cleanCode(code);
     if (c.length !== 4) { joinBox.shake(); codeInput.focus(); return; }
     flush();
-    cb.onJoin(c);
+    firstGuide(() => cb.onJoin(c));
   };
 
   nameInput.addEventListener('input', () => {
@@ -116,15 +125,27 @@ export function createMenu(cb: UiCallbacks): Screen<MenuOpts> {
   });
   codeInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') doJoin(codeInput.value); });
   joinBtn.root.addEventListener('click', () => doJoin(codeInput.value));
-  soloBtn.root.addEventListener('click', () => { flush(); cb.onSolo(); });
-  hostBtn.root.addEventListener('click', () => { flush(); cb.onHost(); });
+  soloBtn.root.addEventListener('click', () => { flush(); firstGuide(() => cb.onSolo()); });
+  hostBtn.root.addEventListener('click', () => { flush(); firstGuide(() => cb.onHost()); });
 
-  // --- one quiet line of controls ---
-  const key = (k: string) => h('kbd', 'key', null, k);
-  const keys = h('p', 'menu-keys', null,
-    h('span', null, null, key('A'), key('D'), ' steer'),
-    h('span', null, null, key('Space'), ' drift'),
-    h('span', null, null, key('E'), ' ability'));
+  // --- the guide (the controls live there too) ---
+  let guide: Guide | null = null;
+  const showGuide = (after?: () => void) => {
+    if (guide) return;
+    const root = (el.closest('.ui-root') as HTMLElement | null) ?? el;
+    guide = openGuide(root, { color, skin, onClose: () => { guide = null; el.inert = false; after?.(); } });
+    el.inert = true; // after openGuide: it remembers the focused button to give the focus back
+  };
+  /** Nobody opens a guide on their own: the very first game starts with it. Never in browser tests. */
+  const firstGuide = (go: () => void) => {
+    if (guideSeen() || navigator.webdriver) { go(); return; }
+    showGuide(() => { markGuide(); go(); });
+  };
+
+  // --- the best run: the top tier, as the yellow tier badge of a fight ---
+  const bestSlip = slip({ paper: 'yellow', tilt: -2.5, cls: 'menu-best', cut: 6, sticker: true });
+  const bestTier = h('b'), bestTime = h('span', 'menu-best-time');
+  bestSlip.face.append(h('span', 'menu-best-k', null, h('span', null, null, 'top tier'), bestTime), bestTier);
 
   // --- skins, under the player's virus (the virus itself is a part of the background, see src/intro/backdrop.ts) ---
   const skinSlip = slip({ paper: 'lilac', tilt: -1.2, cls: 'menu-skins', cut: 7 });
@@ -152,10 +173,12 @@ export function createMenu(cb: UiCallbacks): Screen<MenuOpts> {
   const noticeSpot = h('div', 'menu-notice-spot');
   const profileRow = h('div', 'menu-row', null, nameSlip.root, colorSlip.root);
   const board = h('div', 'menu-board', null); // a dark sheet under the left side, so everything on it is easy to read
-  const col = h('div', 'menu-col', null, board, logo.el, noticeSpot, profileRow, actions, keys);
+  const col = h('div', 'menu-col', null, board, logo.el, noticeSpot, profileRow, actions, bestSlip.root);
   const replay = slipButton('Intro', { paper: 'white', size: 'small', tilt: -2, cls: 'menu-replay', attrs: { title: 'Watch the intro again' } });
   replay.root.addEventListener('click', () => { flush(); cb.onIntro(); });
-  el.append(col, heroWrap, replay.root);
+  const guideBtn = slipButton('Guide', { paper: 'white', size: 'small', tilt: 1.5, cls: 'menu-guide', attrs: { title: 'How to play' } });
+  guideBtn.root.addEventListener('click', () => { flush(); markGuide(); showGuide(); });
+  el.append(col, heroWrap, h('div', 'menu-corner', null, guideBtn.root, replay.root));
 
   function setJoinCode(jc: string | undefined) {
     joinCode = jc;
@@ -211,6 +234,9 @@ export function createMenu(cb: UiCallbacks): Screen<MenuOpts> {
       if (first || jc !== joinCode) setJoinCode(jc);
       setNotice(o.notice || undefined, !first);
       grand = !!o.grand;
+      const b = o.best;
+      bestSlip.root.hidden = !b;
+      if (b) { bestTier.textContent = String(b.tier); bestTime.textContent = `in ${fmtTime(b.time)}`; }
       first = false;
     },
     enter() {
@@ -226,9 +252,10 @@ export function createMenu(cb: UiCallbacks): Screen<MenuOpts> {
       colorSlip.slap(late + 370, { sound: false });
       skinSlip.slap(late + 520, { sound: false });
       replay.slap(late + 560, { sound: false, from: 1.3 });
+      guideBtn.slap(late + 520, { sound: false, from: 1.3 });
       [soloBtn, hostBtn, joinBox].forEach((s, i) => s.slap(late + 460 + i * 80, { sound: i === 0 && !grand }));
-      keys.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, delay: late + 700, fill: 'backwards' });
+      if (!bestSlip.root.hidden) bestSlip.slap(late + 700, { sound: false, from: 1.3 });
     },
-    destroy() { clearTimeout(profileTimer); },
+    destroy() { clearTimeout(profileTimer); guide?.close(false); },
   };
 }

@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
-import { ARENA } from '../config/game';
-import { PAL, PLAYER_COLORS } from '../config/palette';
+import { ARENA, BOSS, OVER, PLAYER } from '../config/game';
+import { PAL, PLAYER_COLORS, css } from '../config/palette';
 import { SKIN_DEFAULT, type SkinId } from '../config/skins';
 import { TAU, clamp, clamp01, hypot, lerp } from '../core/math';
 import type { BossId } from '../core/types';
@@ -8,7 +8,7 @@ import type { Client, GameEvent } from '../sim/client';
 import { FLAG } from '../net/messages';
 import { Fx } from './fx';
 import { HazardPainter } from './hazards';
-import { BOSS_ART, BOSS_SIZE, GEMINI_ALT, drawFloor, drawWallpaper, drawWindow, virusPieces, type BossPieces, type VirusPieces } from './paper';
+import { BOSS_ART, BOSS_SIZE, GEMINI_ALT, binPieces, binScrap, deskIcons, drawFloor, drawWallpaper, drawWindow, virusPieces, windowClose, type BossPieces, type VirusPieces } from './paper';
 import { SHADOW, SpritePool, pieceTex, res } from './raster';
 
 /** All layout values are game units; `px` = CSS pixels per unit. */
@@ -31,7 +31,8 @@ export function computeLayout(): Layout {
 }
 
 interface Ghost { x: number; y: number; born: number; color: number; skin: SkinId; bits: { x: number; y: number; ox: number; oy: number; a: number; k: number }[] }
-interface Torn { x: number; y: number; key: [string, string]; t: number; tilt: number }
+/** A defeated boss body. `bin`: the halves fly to the Recycle Bin (x, y in desktop units then), otherwise they fall off the arena. */
+interface Torn { x: number; y: number; key: [string, string]; t: number; tilt: number; bin: boolean; delay: number; color: string }
 interface Look { blink: number; pop: number; hurt: number; trail: { x: number; y: number }[] }
 
 export class GameScene extends Phaser.Scene {
@@ -72,6 +73,30 @@ export class GameScene extends Phaser.Scene {
   private shoved = { body: 0, t: 0 };
   private rings: { body: number; color: number; t: number }[] = [];
   private viruses = new Map<string, VirusPieces>();
+  /** Desktop units over everything, last camera: the Recycle Bin and the boss halves flying to it (no window clips them). */
+  private fly!: Phaser.Cameras.Scene2D.Camera;
+  private deskTop!: Phaser.GameObjects.Layer;
+  private binSprites!: SpritePool;
+  /** Where the bin stands (desktop units), or null when the margin is too narrow for desktop icons. */
+  private bin: { x: number; y: number } | null = null;
+  private bin$ = binPieces();
+  /** One css colour per deleted boss of this run. */
+  private binScraps: string[] = [];
+  private binHop = 0;
+  private binLid = 0;
+  /** The client the bin and the closing window belong to, and the last run phase it saw. */
+  private runOf: Client | null = null;
+  private lastPhase = '';
+  /** The floor is one texture, repainted with the motif of each new boss. */
+  private floorTex!: Phaser.Textures.CanvasTexture;
+  private floorFor = '';
+  /** Game over: when the X was pressed (scene seconds), the window image and its press tint, what was applied last. */
+  private closing: number | null = null;
+  private winImage: Phaser.GameObjects.Image | null = null;
+  private winPress: Phaser.GameObjects.Graphics | null = null;
+  private winAt = { x: 0, y: 0 };
+  private vp = { world: [0, 0, 0, 0], over: [0, 0, 0, 0] };
+  private winApplied = '';
 
   constructor() { super('game'); }
 
@@ -85,11 +110,15 @@ export class GameScene extends Phaser.Scene {
     this.over = this.cameras.add(0, 0, 10, 10, false, 'over').setOrigin(0);
     this.world.ignore([this.desk, this.outer]);
     this.over.ignore([this.desk, this.arena]);
-    this.cameras.main.setOrigin(0).ignore([this.arena, this.outer]);
+    this.deskTop = this.add.layer();
+    this.fly = this.cameras.add(0, 0, 10, 10, false, 'fly').setOrigin(0);
+    this.fly.ignore([this.desk, this.arena, this.outer]);
+    this.world.ignore(this.deskTop); this.over.ignore(this.deskTop);
+    this.cameras.main.setOrigin(0).ignore([this.arena, this.outer, this.deskTop]);
+    this.binSprites = new SpritePool(this, this.deskTop);
 
-    const floor = this.textures.createCanvas('floor', ARENA.w * res, ARENA.h * res)!;
-    floor.getContext().scale(res, res);
-    drawFloor(floor.getContext(), ARENA.w, ARENA.h); floor.refresh();
+    this.floorTex = this.textures.createCanvas('floor', ARENA.w * res, ARENA.h * res)!;
+    this.paintFloor('');
     this.arena.add(this.make.image({ key: 'floor', add: false }).setOrigin(0).setScale(1 / res));
 
     this.ground = mk(this.arena);
@@ -128,10 +157,13 @@ export class GameScene extends Phaser.Scene {
     this.scale.setZoom(1 / dpr);
     this.scale.resize(cw, ch);
     this.cameras.main.setViewport(0, 0, cw, ch);
-    this.world.setViewport(Math.round(l.ax * z), Math.round(l.ay * z), Math.round(ARENA.w * z), Math.round(ARENA.h * z)).setZoom(z);
+    this.vp.world = [Math.round(l.ax * z), Math.round(l.ay * z), Math.round(ARENA.w * z), Math.round(ARENA.h * z)];
+    this.world.setViewport(...(this.vp.world as [number, number, number, number])).setZoom(z);
     const o = ARENA.out + 14, x0 = Math.max(0, l.ax - o), y0 = Math.max(0, l.ay - o);
     this.overAt = { x: x0 - l.ax, y: y0 - l.ay };
-    this.over.setViewport(x0 * z, y0 * z, (Math.min(l.w, l.ax + ARENA.w + o) - x0) * z, (Math.min(l.h, l.ay + ARENA.h + o) - y0) * z).setZoom(z);
+    this.vp.over = [x0 * z, y0 * z, (Math.min(l.w, l.ax + ARENA.w + o) - x0) * z, (Math.min(l.h, l.ay + ARENA.h + o) - y0) * z];
+    this.over.setViewport(...(this.vp.over as [number, number, number, number])).setZoom(z);
+    this.fly.setViewport(0, 0, cw, ch).setZoom(z);
     this.mode = '';
     this.setMode(this.playing ? 'game' : 'menu');
     this.onLayout(l);
@@ -145,10 +177,16 @@ export class GameScene extends Phaser.Scene {
     this.mode = m;
     const l = this.layout, dpr = window.devicePixelRatio || 1, z = l.px * dpr, cw = this.scale.width, ch = this.scale.height;
     this.desk.removeAll(true);
+    this.winImage = this.winPress = null;
+    this.winApplied = '';
     for (const k of ['wall', 'win']) if (this.textures.exists(k)) this.textures.remove(k);
     const wall = this.textures.createCanvas('wall', cw, ch)!, c = wall.getContext();
     c.scale(z, z);
-    drawWallpaper(c, l.w, l.h, m, { x: l.ax - 6, y: l.ay - l.title - 6, w: ARENA.w + 12, h: ARENA.h + l.title + 12 });
+    const avoid = { x: l.ax - 6, y: l.ay - l.title - 6, w: ARENA.w + 12, h: ARENA.h + l.title + 12 };
+    // The Recycle Bin fills up during a run, so in the game it is a sprite of its own; the wallpaper keeps only its label.
+    const bin = m === 'game' ? deskIcons(l.w, l.h, avoid).find((q) => q.kind === 'bin') : undefined;
+    this.bin = bin ? { x: bin.x, y: bin.y } : null;
+    drawWallpaper(c, l.w, l.h, m, avoid, ['bin']);
     wall.refresh();
     this.desk.add(this.make.image({ key: 'wall', add: false }).setOrigin(0));
     this.world.setVisible(m === 'game');
@@ -157,7 +195,40 @@ export class GameScene extends Phaser.Scene {
     const win = this.textures.createCanvas('win', Math.ceil((ARENA.w + 8) * z), Math.ceil((ARENA.h + l.title + 8) * z))!, w = win.getContext();
     w.scale(z, z);
     drawWindow(w, ARENA.w, ARENA.h, l.title); win.refresh();
-    this.desk.add(this.make.image({ key: 'win', add: false }).setOrigin(0).setPosition(Math.round((l.ax - 4) * z), Math.round((l.ay - l.title - 2) * z)));
+    this.winAt = { x: Math.round((l.ax - 4) * z), y: Math.round((l.ay - l.title - 2) * z) };
+    this.winImage = this.make.image({ key: 'win', add: false }).setOrigin(0).setPosition(this.winAt.x, this.winAt.y);
+    this.desk.add(this.winImage);
+    // The pressed X: a dark ink tint over the close button, in the window texture's own units.
+    const x = windowClose(ARENA.w, l.title);
+    this.winPress = this.make.graphics({}, false).fillStyle(PAL.text, 0.32).fillRect(x.x * z, x.y * z, x.w * z, x.h * z).setPosition(this.winAt.x, this.winAt.y).setVisible(false);
+    this.desk.add(this.winPress);
+  }
+
+  /**
+   * Game over: the X is pressed, then the window with the arena drops off the desktop with acceleration. Cameras cannot move
+   * their content off the canvas, so their viewports slide down and are cut at the bottom edge. Applied every frame from the
+   * state, so a relayout in the middle (which rebuilds the window) picks it up at the same point.
+   */
+  private applyWindow() {
+    if (this.mode !== 'game' || !this.winImage) return;
+    const l = this.layout, z = l.px * (window.devicePixelRatio || 1), ch = this.scale.height;
+    let off = 0, press = false, gone = false;
+    if (this.closing !== null) {
+      const u = this.time.now / 1000 - this.closing, k = clamp01((u - OVER.press) / OVER.drop);
+      press = u < OVER.press;
+      gone = k >= 1;
+      off = Math.round(k * k * (l.h - (l.ay - l.title - 2) + 4) * z);
+    }
+    const key = `${off}|${press}|${gone}`;
+    if (key === this.winApplied) return;
+    this.winApplied = key;
+    this.winImage.setY(this.winAt.y + off).setVisible(!gone);
+    this.winPress!.setY(this.winAt.y + off).setVisible(press);
+    for (const [cam, [x, y, w, h]] of [[this.world, this.vp.world], [this.over, this.vp.over]] as const) {
+      const vh = Math.min(h, ch - (y + off));
+      cam.setVisible(!gone && vh > 1);
+      if (vh > 1) cam.setViewport(x, y + off, w, vh);
+    }
   }
 
   override update(_t: number, delta: number) {
@@ -196,7 +267,8 @@ export class GameScene extends Phaser.Scene {
       }
       case 'phase': fx.shake(0.7); this.jolt = 1; for (let i = 0; i < this.client!.bodies; i++) { const b = this.client!.bossAt(i, now); fx.tear(b.x + 12, b.y + 12, 6, 80, [this.art(i).accent, PAL.white], 5); } break;
       case 'run':
-        if (e.phase === 'intro') { this.bossSeen = now; this.bossDead = false; this.torn = []; this.ghosts.clear(); }
+        this.runPhase(e.phase, e.tier);
+        if (e.phase === 'intro') { this.bossSeen = now; this.bossDead = false; this.torn = this.torn.filter((q) => q.bin); this.ghosts.clear(); }
         if (e.phase === 'outro') this.tearBoss();
         if (e.phase === 'over') this.bossDead = false;
         if (e.phase === 'lobby') this.ghosts.clear();
@@ -206,6 +278,24 @@ export class GameScene extends Phaser.Scene {
       case 'out': this.ghosts.delete(e.id); break;
     }
   }
+
+  /** The Recycle Bin and the closing window follow the run: the bin empties when a run starts, the window closes at its end. */
+  private runPhase(phase: string, tier: number) {
+    if (this.runOf !== this.client) { this.runOf = this.client; this.lastPhase = ''; this.binScraps = []; this.closing = null; }
+    const first = this.lastPhase === '', prev = this.lastPhase;
+    this.lastPhase = phase;
+    if (phase === 'lobby' || (phase === 'intro' && (first || prev === 'over' || prev === 'lobby'))) { this.binScraps = []; this.torn = this.torn.filter((q) => !q.bin); }
+    else if (first) {
+      // Joined in the middle of a run: the bosses deleted before we came, in plain paper (their colours never reached us).
+      // From the tier, which counts up by one per deleted boss; an outro adds its own boss when it is torn.
+      const n = phase === 'upgrade' ? tier : tier - 1;
+      this.binScraps = Array.from({ length: Math.max(0, n) }, () => css(PAL.frameLo));
+    }
+    // A repeated 'over' (a late joiner's copy of the run state) must not bring the window back to close it again.
+    if (phase === 'over') { if (prev !== 'over' || this.closing === null) this.closing = this.reducedMotion ? -1e9 : this.time.now / 1000; }
+    else this.closing = null;
+  }
+  private reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   private crumble(id: string, x: number, y: number, now: number) {
     const color = this.colorOf(id), skin = this.client?.roster.find((p) => p.id === id)?.skin ?? SKIN_DEFAULT, bits = this.virus(color, skin).scraps.map((s) => {
@@ -222,40 +312,97 @@ export class GameScene extends Phaser.Scene {
     const a = this.art(i), id = this.client!.boss!.id + (this.client!.boss!.id === 'gemini' && i === 1 ? '2' : '');
     return pieceTex(this, `boss-${id}-${part}`, () => (part === 'torn0' ? a.torn[0] : part === 'torn1' ? a.torn[1] : a[part]!));
   }
-  /** Defeat: the sticker is torn and the halves fall off the screen. */
+  /** Defeat: the sticker is torn and the halves fly into the Recycle Bin on the desktop (or fall off the screen when there is none). */
   private tearBoss() {
-    const c = this.client!;
+    const c = this.client!, l = this.layout, bin = !!this.bin && this.mode === 'game';
     this.bossDead = true;
     this.fx.shake(1);
     for (let i = 0; i < c.bodies; i++) {
       const b = c.bossAt(i, c.now);
-      this.torn.push({ x: b.x, y: b.y, key: [this.bossTex(i, 'torn0'), this.bossTex(i, 'torn1')], t: 0, tilt: 0 });
+      // Flying halves live on the desktop camera, so their start is in desktop units.
+      this.torn.push({ x: b.x + (bin ? l.ax : 0), y: b.y + (bin ? l.ay : 0), key: [this.bossTex(i, 'torn0'), this.bossTex(i, 'torn1')], t: 0, tilt: 0, bin, delay: i * 0.12, color: css(this.art(i).accent) });
       this.fx.tear(b.x, b.y, 12, 130, [this.art(i).accent, PAL.white, this.art(i).accent], 7);
     }
   }
+  /**
+   * The Recycle Bin on the desktop: the halves of a deleted boss pop apart, fly over in an arc shrinking to scrap size, drop in
+   * behind the front of the can, and the bin hops once. Every deleted boss leaves a scrap of its colour sticking out (up to 6 shown).
+   */
+  private drawBin(dt: number) {
+    const b = this.bin, s = this.binSprites, P = this.bin$;
+    const SPLIT = 0.22, ARC = 0.85, DROP = 0.16, END = SPLIT + ARC + DROP, SMALL = 0.22;
+    const flying = this.torn.filter((q) => q.bin);
+    if (!b) { for (const q of flying) this.binScraps.push(q.color); this.torn = this.torn.filter((q) => !q.bin); return; }
+    this.binHop = Math.max(0, this.binHop - dt);
+    const hop = this.binHop > 0 ? -Math.sin((1 - this.binHop / 0.3) * Math.PI) * 2.4 : 0, pile = Math.min(6, this.binScraps.length);
+    this.binLid += ((flying.length || pile ? 1 : 0) - this.binLid) * Math.min(1, dt * 8);
+    const front: [string, number, number, number, number, number][] = [], behind: typeof front = [];
+    for (const q of flying) {
+      q.t += dt;
+      const u = q.t - q.delay;
+      for (const side of [0, 1]) {
+        const d = side ? 1 : -1, key = q.key[side];
+        const ax = q.x + d * (3 + SPLIT * 40), ay = q.y - SPLIT * 20; // where the pop apart ends
+        const ex = b.x + d * 1.4, ey = b.y + P.rim - 10; // just above the open can
+        if (u < SPLIT) { const k = Math.max(0, u); front.push([key, q.x + d * (3 + k * 40), q.y - k * 20, d * k * 1.5, 1, 1.4]); continue; }
+        if (u < SPLIT + ARC) {
+          const v = (u - SPLIT) / ARC, k = v * v * (3 - 2 * v), m = 1 - k;
+          // A swoop that stays on the screen: up from the boss, then across to the bin. The bin sits near the top edge.
+          const cx = ex + 40 + d * 12, cy = Math.max(ey + 10, ay - 60);
+          front.push([key, m * m * ax + 2 * m * k * cx + k * k * ex, m * m * ay + 2 * m * k * cy + k * k * ey, d * (SPLIT * 1.5 + k * 2.4), lerp(1, SMALL, k), 1.4 + Math.sin(k * Math.PI) * 2]);
+          continue;
+        }
+        const k = clamp01((u - SPLIT - ARC) / DROP);
+        behind.push([key, ex, ey + k * k * 17 + hop, d * (SPLIT * 1.5 + 2.4), SMALL, 0.4]);
+      }
+      if (u >= END) { this.binScraps.push(q.color); this.binHop = 0.3; }
+    }
+    this.torn = this.torn.filter((q) => !q.bin || q.t - q.delay < END);
+    const at = (x: number, y: number) => [b.x + x, b.y + y + hop] as const;
+    // Scraps of the deleted bosses stick out of the can, the newest on top; drawn first, so the can hides their lower part.
+    const SLOT = [[-2.6, 2.4, -0.35], [2.2, 2.8, 0.3], [-0.2, 3.5, -0.08], [3.8, 2.2, 0.55], [-4.2, 2.6, -0.6], [1.0, 4.1, 0.15]];
+    this.binScraps.slice(-6).forEach((col, i) => {
+      const [x, up, r] = SLOT[i];
+      s.put(pieceTex(this, `bin-scrap-${col}-${i}`, () => binScrap(col, i)), ...at(x, P.rim + 1.6 - up), r, 1, 1, 0.6);
+    });
+    for (const h of behind) s.put(h[0], h[1], h[2], h[3], h[4], 1, h[5]);
+    s.put(pieceTex(this, 'bin-can', () => P.can), ...at(0, 0), 0, 1, 1, 1);
+    // The lid lifts when something is on its way and then rests ajar on the pile.
+    const o = this.binLid;
+    s.put(pieceTex(this, 'bin-lid', () => P.lid), ...at(P.lidAt.x + o * 3.2, P.lidAt.y - o * (1.6 + pile * 0.45)), o * 0.42, 1, 1, 1);
+    for (const h of front) s.put(h[0], h[1], h[2], h[3], h[4], 1, h[5]);
+  }
+
   private drawBoss(c: Client, t: number, dt: number) {
     const s = this.bossSprites, now = c.now;
     this.jolt = Math.max(0, this.jolt - dt * 2.5);
     this.windup = Math.max(0, this.windup - dt);
     this.shoved.t = Math.max(0, this.shoved.t - dt);
     for (const q of this.torn) {
+      if (q.bin) continue; // drawBin
       q.t += dt;
       for (const side of [0, 1]) { const d = side ? 1 : -1, k = q.t; s.put(q.key[side], q.x + d * (3 + k * 46), q.y - 34 * k + 150 * k * k, d * k * 1.5, 1, 1, 1.4); }
     }
-    this.torn = this.torn.filter((q) => q.t < 1.6);
+    this.torn = this.torn.filter((q) => q.bin || q.t < 1.6);
     if (!c.boss || this.bossDead || c.phase === 'over' || c.phase === 'upgrade' || c.phase === 'outro') return;
     for (let i = 0; i < c.bodies; i++) {
       const p = c.bossAt(i, now), a = this.art(i), rage = 1 - c.bossHp / c.boss.hpMax;
       const wind = this.windup > 0 ? Math.sin((1 - this.windup / 0.3) * Math.PI) : 0;
       let scale = 1 + wind * 0.13, tilt = Math.sin(t * 1.3 + i * 2) * 0.06 + wind * 0.1 + Math.sin(t * 40) * 0.12 * this.jolt, lift = 1.5 + Math.sin(t * 1.9 + i) * 0.5 + wind * 1.5, alpha = 1;
-      const y = p.y + Math.sin(t * 1.9 + i) * 0.8;
+      // 0 = a flat sticker on its backing strip, 1 = alive: floats, tilts, casts a shadow.
+      let live = 1;
       if (c.phase === 'intro') {
-        // Slapped onto the window like a sticker.
-        const u = clamp01((now - this.bossSeen - 0.45 - i * 0.15) / 0.28);
-        if (u <= 0) continue;
-        const k = 1 - (1 - u) ** 3, settle = clamp01((now - this.bossSeen - 0.73 - i * 0.15) / 0.5);
-        scale = lerp(2.1, 1, k) - Math.sin(settle * Math.PI) * 0.07; tilt += (1 - k) * -0.6; lift = lerp(9, 1.5, k); alpha = Math.min(1, u * 4);
+        // The intro strip (DOM, above the canvas) covers this spot and shows the same icon. When it is peeled off, the hole in it
+        // is exactly here: the boss was under it all along, and only now lifts off the window.
+        const u = now - this.bossSeen;
+        if (u < BOSS.introCover) continue;
+        const k = clamp01((u - BOSS.introPeel) / 0.35);
+        live = k * k * (3 - 2 * k);
+        scale = 1 + Math.sin(k * Math.PI) * 0.07; tilt *= live; lift *= live;
       }
+      const y = p.y + Math.sin(t * 1.9 + i) * 0.8 * live;
+      // The inner sign starts to turn when the boss comes alive, from the angle it has on the strip.
+      const spinT = Math.max(0, now - this.bossSeen - BOSS.introPeel);
       if (this.shoved.t > 0 && this.shoved.body === i) scale += Math.sin((1 - this.shoved.t / 0.4) * Math.PI) * 0.08;
       if (c.phaseIdx >= 2) {
         const gap = 1.6 + Math.sin(t * 6) * 0.5 + rage * 1.2;
@@ -264,20 +411,37 @@ export class GameScene extends Phaser.Scene {
       }
       const worn = c.phaseIdx === 1;
       s.put(this.bossTex(i, worn ? 'worn' : 'body'), p.x, y, tilt, scale, alpha, lift);
-      if (a.glyph) s.put(this.bossTex(i, 'glyph'), p.x, y, tilt + t * a.spin * (1 + rage), scale * (1 + Math.sin(t * 2.4) * 0.015), alpha, 0);
+      if (a.glyph) s.put(this.bossTex(i, 'glyph'), p.x, y, tilt + spinT * a.spin * (1 + rage), scale * (1 + Math.sin(t * 2.4) * 0.015 * live), alpha, 0);
       if (worn) s.put(this.bossTex(i, 'fold'), p.x, y, tilt, scale, alpha, 0.5);
     }
+  }
+
+  /**
+   * The arena floor carries the current boss as a barely visible motif. One texture, repainted when a new boss arrives (intro,
+   * a jump in the attack lab, a client that joins mid-fight): a full-size texture per boss would cost megabytes each.
+   */
+  private paintFloor(id: string) {
+    this.floorFor = id;
+    const g = this.floorTex.getContext(), a = id ? BOSS_ART[id as BossId] : null;
+    g.setTransform(res, 0, 0, res, 0, 0);
+    g.clearRect(0, 0, ARENA.w, ARENA.h);
+    drawFloor(g, ARENA.w, ARENA.h, a ? { body: a.body, glyph: a.glyph } : undefined);
+    this.floorTex.refresh();
   }
 
   // ---------------------------------------------------------------- frame
   private draw(dt: number) {
     const c = this.client, fx = this.fx, t = this.time.now / 1000, p = this.painter;
     for (const g of [this.ground, p.tele, p.shadow, p.edge, p.fill, p.detail, this.under, this.carFx, this.top]) g.clear();
-    const pools = [this.hazSprites, this.bossSprites, this.virusSprites];
+    const pools = [this.hazSprites, this.bossSprites, this.virusSprites, this.binSprites];
     for (const q of pools) q.begin();
     fx.update(dt);
     this.setMode(this.playing ? 'game' : 'menu');
     if (this.playing) {
+      if (c!.boss && c!.boss.id !== this.floorFor) this.paintFloor(c!.boss.id);
+      if (this.runOf !== c) this.closing = null; // a new session before its first run event: the window stands
+      this.applyWindow();
+      this.drawBin(dt);
       this.world.setScroll(fx.shakeX, fx.shakeY);
       this.over.setScroll(this.overAt.x + fx.shakeX, this.overAt.y + fx.shakeY);
       const night = c!.frame.dark > 0;
@@ -367,7 +531,11 @@ export class GameScene extends Phaser.Scene {
       this.ribbon(k.trail, boost ? 12 : 8, col.dark);
 
       const scale = 1 + Math.sin(k.pop * Math.PI) * 0.22 - (drifting ? 0.05 : 0), alpha = ghost ? 0.4 : 1, hurt = inv && !ghost && c.phase === 'fight' && Math.floor(t * 12) % 2 === 0;
-      this.virusSprites.put(pieceTex(this, tex, () => art.body), x, y, face, scale, hurt ? 0.45 : alpha, ghost ? 0 : 1);
+      const hp = self ? c.hp : r!.hp, max = self ? c.stats.maxHp : r!.maxHp;
+      // One more hit kills: the sticker itself is damaged, like a boss in its second phase. A plain state swap.
+      const low = hp <= PLAYER.lowHp;
+      this.virusSprites.put(pieceTex(this, low ? `${tex}-worn` : tex, () => (low ? art.worn : art.body)), x, y, face, scale, hurt ? 0.45 : alpha, ghost ? 0 : 1);
+      if (low) this.virusSprites.put(pieceTex(this, `${tex}-fold`, () => art.fold), x, y, face, scale, hurt ? 0.45 : alpha, ghost ? 0 : 0.5);
       const eyes = k.hurt > 0 && inv ? 'hurt' : k.blink < 0 ? 'blink' : 'eyes';
       this.virusSprites.put(pieceTex(this, `${tex}-${eyes}`, () => art[eyes]), x + ex * scale, y + ey * scale, face, scale, alpha, 0);
 
@@ -375,8 +543,7 @@ export class GameScene extends Phaser.Scene {
       if (shield) { f.lineStyle(2, PAL.white, 1); for (let i = 0; i < 6; i++) { const a = t * 2 + (i / 6) * TAU; f.beginPath(); f.arc(x, y, 13.5, a, a + 0.75); f.strokePath(); } }
       if (drifting && charge > 0.12) { f.lineStyle(2.4, PAL.ink0, 0.8); f.beginPath(); f.arc(x, y, 13, Math.PI * 0.2, Math.PI * 0.8); f.strokePath(); f.lineStyle(2.4, charge > 0.97 ? PAL.white : col.main, 1); f.beginPath(); f.arc(x, y, 13, Math.PI * 0.8 - Math.PI * 0.6 * charge, Math.PI * 0.8); f.strokePath(); }
       // HP appears over a virus only when it is hurt.
-      const hp = self ? c.hp : r!.hp, max = self ? c.stats.maxHp : r!.maxHp;
-      if (hp < max) { const w = 20; f.fillStyle(PAL.ink0, 1); f.fillRect(x - w / 2 - 1, y - 18, w + 2, 4.4); f.fillStyle(hp <= 34 && Math.floor(t * 5) % 2 ? PAL.white : col.main, 1); f.fillRect(x - w / 2, y - 17, (w * Math.max(0, hp)) / max, 2.4); }
+      if (hp < max) { const w = 20; f.fillStyle(PAL.ink0, 1); f.fillRect(x - w / 2 - 1, y - 18, w + 2, 4.4); f.fillStyle(low && Math.floor(t * 5) % 2 ? PAL.white : col.main, 1); f.fillRect(x - w / 2, y - 17, (w * Math.max(0, hp)) / max, 2.4); }
       if (self && (c.phase === 'intro' || c.roster.length > 1)) { const o = y - 23 + Math.sin(t * 5); f.fillStyle(PAL.white, 1); f.fillTriangle(x - 3.4, o - 3, x + 3.4, o - 3, x, o + 1.4); }
     }
   }

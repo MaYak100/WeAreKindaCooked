@@ -1,7 +1,7 @@
 import { PLAYER_COLORS, css } from '../../config/palette';
 import { SKIN_DEFAULT, type SkinId } from '../../config/skins';
 import { VIRUS_SIZE, type Piece, type VirusPieces } from './api';
-import { INK, TAU, piece, poly, rng, type Pt } from './util';
+import { INK, TAU, cutCorner, flap, piece, poly, rng, type Pt } from './util';
 
 /**
  * Viruses: flat paper discs with a ring of blunt receptors, one second tone, an even white sticker border
@@ -11,6 +11,9 @@ import { INK, TAU, piece, poly, rng, type Pt } from './util';
 const B = 1.45; // white border
 const HAIR = 0.3; // ink hairline outside the border (only shows on light paper)
 const OUT = VIRUS_SIZE / 2 - B - HAIR; // outer radius of the coloured shape (7.75)
+/** Low HP: how deep the back-right corner is cut and folded over, part of the sticker size. The bosses use 0.24 of a square;
+ * a round virus has no corner, and deeper than this the fold covers half of it. The eyes sit at the front (up), far from it. */
+const WORN_DEPTH = 0.17;
 
 type Shape = Path2D[];
 interface Design {
@@ -187,9 +190,11 @@ export function virusPieces(colorIndex: number, skin: SkinId = SKIN_DEFAULT): Vi
   const d = DESIGNS[skin];
   const col = PLAYER_COLORS[((colorIndex % PLAYER_COLORS.length) + PLAYER_COLORS.length) % PLAYER_COLORS.length];
   const body = bodyDraw(d, col), eyes = eyesDraw(d.eyes);
-  const S = VIRUS_SIZE;
+  const S = VIRUS_SIZE, whole = piece(S, S, body);
   return {
-    body: piece(S, S, body),
+    body: whole,
+    worn: cutCorner(whole, S * WORN_DEPTH),
+    fold: flap(whole, S * WORN_DEPTH),
     eyes: piece(8.2, 4.6, eyes),
     blink: piece(8.2, 4.6, blinkDraw),
     hurt: piece(8.2, 4.6, hurtDraw),

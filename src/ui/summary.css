@@ -1,0 +1,61 @@
+/* --- summary: killer sticker, torn bosses, award tags (src/ui/summary.ts, src/ui/tags.ts) --- */
+.sum-killer-row { display: flex; align-items: center; gap: 0.7em; min-width: 0; }
+.sum-killer-row .sum-killer { flex: 0 1 auto; min-width: 0; }
+.sum-killer-icon { flex: none; display: block; margin: -0.3em 0 -0.35em -0.2em; }
+.sum-killer-icon[hidden] { display: none; }
+.sum-killer-av.av { width: 3.4em; height: 3.4em; --av-sx: calc(2px * var(--k)); --av-sy: calc(3px * var(--k)); rotate: -6deg; }
+
+.sum-bosses { gap: 0.1em 0.2em; }
+.sum-boss-torn { display: block; pointer-events: auto; }
+/* the screen ignores the pointer: what has a name on hover takes it back */
+.sum-nm, .sum-killer, .sum-table th[title] { pointer-events: auto; }
+.sum-boss-torn .av { width: 3em; height: 3em; --av-sx: calc(1.5px * var(--k)); --av-sy: calc(2.2px * var(--k)); }
+.sum-boss-torn:nth-child(3n + 1) .av { rotate: -4deg; }
+.sum-boss-torn:nth-child(3n + 2) .av { rotate: 3deg; }
+
+.sum-table td.sum-name { padding-top: 0.45em; padding-bottom: 0.45em; }
+.sum-who { display: flex; align-items: center; gap: 0.55em; min-width: 0; }
+.sum-nm { flex: 0 1 auto; min-width: 2.5em; overflow-wrap: anywhere; }
+.sum-tags { flex: none; display: inline-flex; align-items: flex-start; gap: 0.45em; padding: 0 0.1em 0.2em; }
+.sum-tags[hidden] { display: none; }
+
+/* a tag: a sticker hanging by one pin, turned round it, swaying a little */
+.tag {
+  --pin: 0.32em;
+  position: relative; flex: none; display: block;
+  width: 1.75em; height: 1.75em;
+  transform-origin: var(--pin) var(--pin);
+  rotate: var(--tilt, 15deg);
+  animation: tag-sway var(--sway-ms, 2800ms) ease-in-out var(--sway-delay, 0ms) infinite alternate;
+  filter: drop-shadow(0.1em 0.15em 0 rgb(10 8 34 / 0.45));
+  outline: none; cursor: help; pointer-events: auto;
+}
+.tag--right { transform-origin: calc(100% - var(--pin)) var(--pin); }
+.tag--gold { width: 2em; height: 2em; }
+.tag-face {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  background: var(--tp); border: 0.13em solid var(--c-white); border-radius: 0.14em;
+}
+.tag-face svg { width: 82%; height: 82%; display: block; }
+.tag-pin {
+  position: absolute; left: calc(var(--pin) - 0.12em); top: calc(var(--pin) - 0.12em);
+  width: 0.24em; height: 0.24em; border-radius: 50%; background: var(--c-text);
+}
+.tag--right .tag-pin { left: auto; right: calc(var(--pin) - 0.12em); }
+.tag:hover, .tag:focus-visible { animation-play-state: paused; }
+.tag:focus-visible .tag-face { border-color: var(--c-accent); }
+@keyframes tag-sway {
+  from { rotate: calc(var(--tilt, 15deg) - 3deg); }
+  to { rotate: calc(var(--tilt, 15deg) + 3deg); }
+}
+
+.tag-tip-wrap { position: absolute; z-index: 50; pointer-events: none; }
+.tag-tip-wrap[hidden] { display: none; }
+.tag-tip { --shx: calc(2px * var(--k)); --shy: calc(3px * var(--k)); }
+.tag-tip .slip-face { display: flex; flex-direction: column; gap: 0.25em; max-width: 15em; padding: 0.45em 0.75em 0.5em; }
+.tag-tip-name { font: 700 0.82em/1.1 'Rubik', sans-serif; }
+.tag-tip-desc { font: 500 0.72em/1.25 'Rubik', sans-serif; color: var(--soft); }
+
+@media (prefers-reduced-motion: reduce) {
+  .tag { animation: none; }
+}

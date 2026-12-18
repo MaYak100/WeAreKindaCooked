@@ -1,6 +1,6 @@
 /**
- * Dev-only preview of every UI state: ui-preview.html?s=menu|connecting|lobby|hud|intro|deleted|upgrade|summary
- * Extras: &n=1..4 players, &static, &dead, &toast, &join, &notice, &guest, &solo, &full, &pick, &phase, &boss=<id>
+ * Dev-only preview of every UI state: ui-preview.html?s=menu|guide|connecting|lobby|hud|intro|deleted|upgrade|summary
+ * Extras: &n=1..4 players, &static, &dead, &toast, &join, &notice, &guest, &solo, &full, &pick, &phase, &boss=<id>, &best
  */
 import { BOSS_TEXT } from '../config/bossText';
 import type { BossId, PlayerInfo } from '../core/types';
@@ -23,7 +23,7 @@ const cb: UiCallbacks = {
 const ui = createUi(document.getElementById('ui')!, cb);
 (window as unknown as { ui: typeof ui }).ui = ui;
 
-const screens = ['menu', 'connecting', 'lobby', 'summary'];
+const screens = ['menu', 'guide', 'connecting', 'lobby', 'summary'];
 
 /** Same maths as computeLayout() in src/render/scene.ts (dpr 1), so the preview matches the game. */
 function layout(): LayoutInfo {
@@ -60,8 +60,8 @@ function layout(): LayoutInfo {
     for (let i = 0; i < 3; i++) {
       add('wbtn', { left: ux + uw - (14 + i * 14) * px + 'px', top: uy - tb + 4 * px + 'px', width: 10 * px + 'px', height: 10 * px + 'px' });
     }
-  } else if (state === 'menu') {
-    add('lab', {}).textContent = 'Разбор атак';
+  } else if (state === 'menu' || state === 'guide') {
+    add('lab', {}).textContent = 'Attack lab';
   }
   return { px, arena: { x: ax * px, y: ay * px, w: AW * px, h: AH * px }, titleBar: TITLE * px, view: { w, h } };
 }
@@ -80,12 +80,15 @@ const nPlayers = Math.max(1, Math.min(4, Number(q.get('n') ?? 4)));
 const bossId = (q.get('boss') ?? 'defender') as BossId;
 const boss = BOSS_TEXT[bossId];
 
+/** Sample builds: many kinds (capped on the HUD), a repeat, a short one, none. */
+const BUILDS = [['ram', 'shield', 'overclock', 'overclock', 'zip', 'cron'], ['wipe', 'boost', 'boost', 'grip'], ['phase', 'medic'], []];
+
 function hudPlayers(t: number): HudPlayer[] {
   const all: HudPlayer[] = [
-    { ...P[0], hp: 100 - ((t * 7) % 70), maxHp: 125, state: 'alive', fade: 1, revive: 0, self: true },
-    { ...P[1], hp: 22, maxHp: 100, state: 'alive', fade: 1, revive: 0, self: false },
-    { ...P[2], hp: 0, maxHp: 100, state: 'dead', fade: 1 - ((t * 0.08) % 1), revive: (t * 0.2) % 1 > 0.5 ? (t * 0.2) % 0.5 * 2 : 0, self: false },
-    { ...P[3], hp: 0, maxHp: 100, state: 'out', fade: 0, revive: 0, self: false },
+    { ...P[0], hp: 100 - ((t * 7) % 70), maxHp: 125, state: 'alive', fade: 1, revive: 0, self: true, taken: BUILDS[0] },
+    { ...P[1], hp: 22, maxHp: 100, state: 'alive', fade: 1, revive: 0, self: false, taken: BUILDS[1] },
+    { ...P[2], hp: 0, maxHp: 100, state: 'dead', fade: 1 - ((t * 0.08) % 1), revive: (t * 0.2) % 1 > 0.5 ? (t * 0.2) % 0.5 * 2 : 0, self: false, taken: BUILDS[2] },
+    { ...P[3], hp: 0, maxHp: 100, state: 'out', fade: 0, revive: 0, self: false, taken: BUILDS[3] },
   ];
   return all.slice(0, nPlayers);
 }
@@ -118,12 +121,15 @@ function runHud(opts: { hp?: boolean } = {}) {
 
 switch (state) {
   case 'menu':
+  case 'guide': // the menu with the guide open (&best: with a best run)
     new Backdrop(2, 'scallop').show();
     ui.showMenu({
       name: q.get('name') ?? 'Mayak', color: 2, skin: 'scallop',
       joinCode: q.has('join') ? 'K7QX' : undefined,
       notice: q.has('notice') ? 'The host closed the laptop. Everyone was deleted.' : undefined,
+      best: q.has('best') ? { tier: 4, bosses: 7, time: 754 } : null,
     });
+    if (state === 'guide') setTimeout(() => document.querySelector<HTMLElement>('.menu-guide')?.click(), 700);
     break;
   case 'connecting':
     ui.showConnecting('Knocking on the room door...');
@@ -172,13 +178,15 @@ switch (state) {
   case 'summary':
     ui.showSummary({
       isHost: !q.has('guest'), selfId: 'a',
-      bosses: ['Windows Defender', 'Kaspersky', 'Task Manager', 'Claude', 'Disk Defragmenter'],
-      tier: 5, time: 754, killer: 'Windows Update',
+      bosses: (['defender', 'kaspersky', 'taskmgr', 'claude', 'defrag'] as BossId[]).map((id) => ({ id, name: BOSS_TEXT[id].name })),
+      tier: 5, time: 754, killer: BOSS_TEXT.update.name, killerId: 'update',
+      // n=2: Absolute + two leader tags; n=3: a runner-up; n=4: Idle Process. The second name is 16 characters, the longest a host lets through.
       players: [
-        { ...P[0], distance: 48211, laps: 17, hits: 12, deaths: 2, revives: 4 },
-        { ...P[1], distance: 39012, laps: 17, hits: 21, deaths: 4, revives: 0 },
-        { ...P[2], distance: 51870, laps: 17, hits: 7, deaths: 1, revives: 6 },
-      ],
+        { ...P[0], distance: 48211, laps: 17, hits: 12, deaths: 2, revives: 6, damage: 61200, hurt: 240, taken: BUILDS[0] },
+        { ...P[1], name: 'xX_DriftLord_Xx!', distance: 39012, laps: 21, hits: 21, deaths: 4, revives: 0, damage: 50100, hurt: 410, taken: BUILDS[1] },
+        { ...P[2], distance: 31870, laps: 9, hits: 7, deaths: 1, revives: 2, damage: 38000, hurt: 150, taken: BUILDS[2] },
+        { ...P[3], distance: 0, laps: 0, hits: 0, deaths: 1, revives: 0, damage: 0, hurt: 0, taken: BUILDS[3] },
+      ].slice(0, nPlayers),
     });
     break;
 }

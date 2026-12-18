@@ -229,7 +229,7 @@
 .logo-cooked .slip-face { font-size: 7.2em; padding: 0.14em 0.3em 0.08em 0.22em; letter-spacing: -0.01em; }
 
 /* to the left of the volume slider and the mute button */
-.menu-replay { position: absolute; top: 1.35em; right: 16.2em; }
+.menu-corner { position: absolute; top: 1.35em; right: 16.2em; display: flex; align-items: center; gap: 0.7em; }
 
 /* --- buttons over the intro --- */
 .screen-intro { justify-content: flex-end; padding-bottom: 4.5vh; gap: 1em; }
@@ -265,9 +265,13 @@
 .join-btn { --shx: calc(2px * var(--k)); --shy: calc(3px * var(--k)); }
 .join-box:not(.is-ready) .join-btn:not(.is-hot) .slip-face::before { background: color-mix(in srgb, var(--c-ink1) 80%, var(--c-sky)); }
 
-.menu-keys { display: flex; gap: 1.6em; margin: 0.2em 0 0; color: rgb(255 255 255 / 0.72); font: 500 0.92em/1 'Rubik', sans-serif; }
-.menu-keys > span { display: inline-flex; align-items: center; gap: 0.3em; }
-.menu-keys .key { background: rgb(255 255 255 / 0.9); }
+/* the best run: a small quiet slip under the buttons */
+/* the record: the same yellow badge the tier has in a fight, with the time it took */
+.menu-best { align-self: flex-start; margin-top: 0.2em; --shx: calc(3px * var(--k)); --shy: calc(4.5px * var(--k)); }
+.menu-best .slip-face { display: flex; align-items: center; gap: 0.75em; padding: 0.5em 1em 0.45em 0.9em; }
+.menu-best-k { display: flex; flex-direction: column; gap: 0.4em; font: 700 0.72em/1 'Rubik', sans-serif; letter-spacing: 0.14em; text-transform: uppercase; }
+.menu-best-time { font-weight: 500; letter-spacing: 0.04em; text-transform: none; color: var(--soft); }
+.menu-best b { font: var(--display); font-size: 2.5em; padding-right: 0.08em; }
 
 /* --- connecting --- */
 .connect-card .slip-face { display: flex; align-items: center; gap: 1em; padding: 1.2em 1.7em; font: 700 1.3em/1.2 'Rubik', sans-serif; max-width: 26em; }
@@ -312,10 +316,11 @@
 
 /* --- summary --- */
 .screen-summary { gap: 1.2em; }
-.sum-head { --shx: calc(5px * var(--k)); --shy: calc(7px * var(--k)); max-width: min(34em, 90vw); }
+.sum-head { --shx: calc(5px * var(--k)); --shy: calc(7px * var(--k)); max-width: min(46em, 92vw); }
 .sum-head .slip-face { display: flex; flex-direction: column; gap: 0.3em; padding: 0.8em 1.5em 0.9em; min-width: 0; }
 .sum-kicker { font: 700 0.72em/1 'Rubik', sans-serif; letter-spacing: 0.18em; text-transform: uppercase; color: var(--c-lilac); }
-.sum-killer { font: var(--display); font-size: 2.8em; text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 0.1em; }
+/* Names are never cut short: a long one goes onto a second line. */
+.sum-killer { font: var(--display); font-size: 2.8em; line-height: 0.92; text-transform: uppercase; text-wrap: balance; padding-right: 0.1em; }
 .summary-card { --shx: calc(5px * var(--k)); --shy: calc(7px * var(--k)); }
 .summary-card .slip-face { display: flex; flex-direction: column; gap: 1.1em; width: min(34em, 88vw); padding: 1.4em 1.8em 1.3em; }
 .sum-stats { display: flex; gap: 2.4em; }
@@ -338,7 +343,7 @@
 .sum-table td.sum-av { width: 1%; padding: 0.2em 0.2em 0.2em 0.3em; }
 .sum-av .av { width: 2.2em; height: 2.2em; }
 .sum-table td.sum-name { text-align: left; width: 100%; max-width: 0; padding-left: 0.5em; }
-.sum-name span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sum-name { min-width: 0; }
 .sum-table tr.is-self td { background: color-mix(in srgb, var(--c-yellow) 45%, transparent); }
 
 /* ----------------------------- upgrades ----------------------------- */
@@ -394,15 +399,17 @@
 /* title bar: text on the off-white paper drawn by the canvas */
 .tb {
   position: absolute;
-  left: var(--ax); top: calc(var(--ay) - var(--tb));
-  width: var(--aw); height: var(--tb);
+  /* The paper bar drawn by the canvas (drawWindow) starts 1.6 units above this line and ends 2 units above the arena. */
+  left: var(--ax); top: calc(var(--ay) - var(--tb) - var(--px) * 1.6);
+  width: var(--aw); height: calc(var(--tb) - var(--px) * 0.4);
   display: flex; align-items: center;
   gap: calc(var(--px) * 3.5);
   padding: 0 calc(var(--px) * 48) 0 calc(var(--px) * 1);
   color: var(--c-text);
   white-space: nowrap;
 }
-.tb-icon { flex: none; display: block; width: calc(var(--px) * 15); height: calc(var(--px) * 15); }
+/* The avatar is 3.7 times smaller here than the boss, and so is its shadow. */
+.tb-icon { flex: none; display: block; width: calc(var(--px) * 15); height: calc(var(--px) * 15); --av-sx: calc(var(--px) * 0.35); --av-sy: calc(var(--px) * 0.5); }
 .tb-av { width: 100%; height: 100%; }
 .tb-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font: 700 calc(var(--px) * 7.4)/1 'Rubik', sans-serif; margin-right: auto; padding-right: calc(var(--px) * 4); }
 
@@ -524,14 +531,19 @@
 .mo-upper > * { grid-area: 1 / 1; }
 .mo-corner { position: absolute; top: calc(var(--px) * 7); left: calc(var(--px) * 7); }
 
-.mo-intro { --shx: calc(var(--px) * 1.4); --shy: calc(var(--px) * 2); --bw: calc(var(--px) * 1.2); }
-.mo-intro .slip-face { display: flex; align-items: center; gap: 0.9em; max-width: calc(var(--px) * 230); padding: 0.8em 1.1em 0.8em 0.9em; }
-.mo-intro-icon { width: calc(var(--px) * 24); height: calc(var(--px) * 24); }
-.mo-intro-text { display: flex; flex-direction: column; gap: 0.35em; min-width: 0; }
-.mo-intro-name { font: var(--display); font-size: 2.1em; text-transform: uppercase; padding-right: 0.08em; }
-.mo-intro-quip { font: 500 0.95em/1.25 'Rubik', sans-serif; color: var(--soft); }
-.mo-intro-tier { align-self: flex-start; display: flex; flex-direction: column; align-items: center; font: 700 0.62em/1 'Rubik', sans-serif; letter-spacing: 0.14em; text-transform: uppercase; color: var(--soft); }
-.mo-intro-tier b { font: var(--display); font-size: 2.8em; letter-spacing: 0; color: var(--c-text); }
+/* the intro strip: the backing sheet of the boss sticker, laid over the boss itself (see bossIntro in moments.ts). Sizes are game units. */
+.mo-strip { position: absolute; --shx: calc(var(--px) * 1.4); --shy: calc(var(--px) * 2); }
+.mo-strip .slip-face { padding: 0; }
+.mo-strip .slip-shadow { transition: transform 140ms ease-out; }
+/* lifted off the window: only the shadow grows. The sheet itself must not move, its hole is around the boss. */
+.mo-strip.is-lifted { --shx: calc(var(--px) * 3.2); --shy: calc(var(--px) * 4.6); }
+.mo-strip-icon { position: absolute; width: calc(var(--px) * 55); height: calc(var(--px) * 55); }
+.mo-strip-icon .av-shadow { display: none; } /* still on its sheet, the sticker lies flat */
+.mo-strip-name, .mo-strip-side { position: absolute; top: 0; bottom: 0; display: flex; flex-direction: column; justify-content: center; }
+.mo-strip-name { align-items: flex-end; text-align: right; font: var(--display); font-size: calc(var(--px) * 15); line-height: 0.92; text-transform: uppercase; text-wrap: balance; padding-right: 0.1em; }
+.mo-strip-side { gap: calc(var(--px) * 2.4); }
+.mo-strip-quip { font: 500 calc(var(--px) * 6.2)/1.25 'Rubik', sans-serif; color: var(--soft); text-wrap: balance; }
+.mo-strip-tier { font: 700 calc(var(--px) * 4.4)/1 'Rubik', sans-serif; letter-spacing: 0.14em; text-transform: uppercase; color: var(--soft); }
 
 .mo-phase { --shx: calc(var(--px) * 1); --shy: calc(var(--px) * 1.5); --bw: calc(var(--px) * 1); }
 .mo-phase .slip-face { display: flex; align-items: baseline; gap: 0.7em; padding: 0.5em 0.9em 0.45em 0.8em; white-space: nowrap; }

@@ -1,4 +1,4 @@
-import { ARENA, BOSS, CLOUD, DIFFICULTY, LAP, NET, PLAYER, type Size, type Window } from '../config/game';
+import { ARENA, BOSS, CLOUD, DIFFICULTY, LAP, NET, PLAYER, bossSpawn, type Size, type Window } from '../config/game';
 import { BOSSES, BOSS_IDS, type Unique } from '../config/bosses';
 import { BOSS_TEXT } from '../config/bossText';
 import { skinOf, type SkinId } from '../config/skins';
@@ -19,10 +19,14 @@ interface HPlayer {
   car: CarWire | null;
   /** Distance already counted. */ counted: number;
   /** Laps already counted. */ laps: number;
-  stats: { distance: number; laps: number; hits: number; deaths: number; revives: number; killer: string };
+  stats: Stats;
+  /** Last HP this player reported, to add up what they lose. */ hpSeen: number;
   picked: boolean;
   taken: string[];
 }
+/** `damage`: boss HP this player took away. `hurt`: HP they lost. */
+interface Stats { distance: number; laps: number; hits: number; deaths: number; revives: number; killer: string; damage: number; hurt: number }
+const newStats = (): Stats => ({ distance: 0, laps: 0, hits: 0, deaths: 0, revives: 0, killer: '', damage: 0, hurt: 0 });
 interface Cloud { x: number; y: number; fade: number; acc: Map<string, number>; last: Map<string, number>; prog: number }
 
 /** Shared state authority. Runs next to the host's own client and talks to everybody (itself included) through messages. */
@@ -52,11 +56,12 @@ export class Host {
   private paths: BossPath[] = [];
   private holdUntil = [0, 0];
   private director: Director | null = null;
-  private defeated: string[] = [];
+  private defeated: { id: BossId; name: string }[] = [];
   private wipeAt = 0;
   private summary: RunSummary | undefined;
   private offers: Record<string, string[]> | undefined;
   private lastKiller = '';
+  private lastKillerId: BossId | undefined;
 
   constructor(private emit: (m: Msg, to?: string) => void, seed = (Math.random() * 2 ** 32) >>> 0) { this.rng = new Rng(seed); }
 
@@ -66,7 +71,7 @@ export class Host {
     if (this.players.size >= PLAYER.maxPlayers) { this.emit({ m: 'deny', why: 'full' }, id); return; }
     const running = this.phase !== 'lobby' && this.phase !== 'over';
     const info = { id, name: name.slice(0, 14) || 'virus', color: this.freeColor(color), skin: skinOf(skin), host };
-    this.players.set(id, { info, state: running ? 'out' : 'alive', car: null, counted: 0, laps: 0, stats: { distance: 0, laps: 0, hits: 0, deaths: 0, revives: 0, killer: '' }, picked: false, taken: [] });
+    this.players.set(id, { info, state: running ? 'out' : 'alive', car: null, counted: 0, laps: 0, stats: newStats(), hpSeen: 0, picked: false, taken: [] });
     this.sendRoster();
     // Somebody joined in the middle of a run: show them the fight; they get a car after this boss.
     this.emit(this.runMsg(), id);
@@ -104,7 +109,13 @@ export class Host {
   }
   private sendRoster() { this.emit({ m: 'roster', players: [...this.players.values()].map((p) => p.info) }); }
   private runMsg(): Msg {
-    return { m: 'run', phase: this.phase, t: this.now, tier: this.tier, boss: this.boss ?? undefined, sum: this.summary, offers: this.offers, time: this.phaseEnd };
+    return { m: 'run', phase: this.phase, t: this.now, tier: this.tier, boss: this.boss ?? undefined, sum: this.summary, offers: this.offers, time: this.phaseEnd, taken: this.takenAll() };
+  }
+  /** Everybody's upgrades, so every HUD can show every build. Only those who took something. */
+  private takenAll(): Record<string, string[]> | undefined {
+    const o: Record<string, string[]> = {};
+    for (const p of this.players.values()) if (p.taken.length) o[p.info.id] = p.taken;
+    return Object.keys(o).length ? o : undefined;
   }
 
   // ------------------------------------------------------------ run flow
@@ -116,7 +127,8 @@ export class Host {
     this.defeated = [];
     this.summary = undefined;
     this.runStart = now;
-    for (const p of this.players.values()) { p.stats = { distance: 0, laps: 0, hits: 0, deaths: 0, revives: 0, killer: '' }; p.taken = []; p.state = 'alive'; }
+    this.lastKiller = ''; this.lastKillerId = undefined;
+    for (const p of this.players.values()) { p.stats = newStats(); p.hpSeen = 0; p.taken = []; p.state = 'alive'; }
     this.emit({ m: 'run', phase: 'lobby', t: now, tier: 0 }); // resets every client's upgrades
     this.intro();
   }
@@ -189,7 +201,7 @@ export class Host {
     this.reviveAll();
     this.emit(this.runMsg());
     for (let i = 0; i < bodies; i++) {
-      const x = ARENA.w / 2 + (bodies > 1 ? (i ? 70 : -70) : 0), y = ARENA.h / 2;
+      const { x, y } = bossSpawn(i, bodies);
       this.pushSegs(i, 0, [[this.now - 1, 0, x, y, x, y, 0]]);
     }
     this.director = new Director(id, this.tier, bodies);
@@ -266,7 +278,7 @@ export class Host {
 
     const idx = this.hp <= 0 ? 3 : this.hp <= boss.hpMax / 3 ? 2 : this.hp <= (boss.hpMax * 2) / 3 ? 1 : 0;
     if (idx === 3) {
-      this.defeated.push(BOSS_TEXT[boss.id].name);
+      this.defeated.push({ id: boss.id, name: BOSS_TEXT[boss.id].name });
       this.phase = 'outro';
       this.phaseEnd = now + BOSS.outroTime;
       this.hp = 0;
@@ -295,8 +307,12 @@ export class Host {
 
   private gameOver() {
     this.summary = {
-      bosses: this.defeated, tier: this.tier, time: this.now - this.runStart, killer: this.lastKiller || BOSS_TEXT[this.boss!.id].name,
-      players: [...this.players.values()].map((p) => ({ id: p.info.id, name: p.info.name, color: p.info.color, skin: p.info.skin, distance: Math.round(p.stats.distance), laps: p.stats.laps, hits: p.stats.hits, deaths: p.stats.deaths, revives: p.stats.revives })),
+      bosses: this.defeated, tier: this.tier, time: this.now - this.runStart,
+      killer: this.lastKiller || BOSS_TEXT[this.boss!.id].name, killerId: this.lastKiller ? this.lastKillerId : this.boss!.id,
+      players: [...this.players.values()].map((p) => ({
+        id: p.info.id, name: p.info.name, color: p.info.color, skin: p.info.skin, distance: Math.round(p.stats.distance), laps: p.stats.laps, hits: p.stats.hits,
+        deaths: p.stats.deaths, revives: p.stats.revives, damage: Math.round(p.stats.damage), hurt: Math.round(p.stats.hurt), taken: [...p.taken],
+      })),
     };
     this.phase = 'over';
     this.wipeAt = 0;
@@ -477,15 +493,26 @@ export class Host {
         p.laps = msg.c[14];
         p.car = msg.c;
         p.stats.hits = msg.c[12];
-        if (this.phase === 'fight' && p.state === 'alive') { this.hp -= d + laps * LAP.damage; p.stats.distance += d; p.stats.laps += laps; }
+        // HP only ever goes up by a revive, a new boss or an upgrade: every drop is a loss.
+        if (this.phase === 'fight' && p.state === 'alive' && msg.c[8] < p.hpSeen) p.stats.hurt += p.hpSeen - msg.c[8];
+        p.hpSeen = msg.c[8];
+        if (this.phase === 'fight' && p.state === 'alive') {
+          const dmg = d + laps * LAP.damage;
+          // Only what the boss really lost: the overkill of the last blow is nobody's.
+          p.stats.damage += clamp(dmg, 0, Math.max(0, this.hp));
+          this.hp -= dmg; p.stats.distance += d; p.stats.laps += laps;
+        }
         break;
       }
       case 'died': {
         if (!p || p.state !== 'alive' || this.phase !== 'fight') break;
         p.state = 'dead';
         p.stats.deaths++;
+        // The last car message is a little behind: what was left of the HP went in the blow that killed.
+        p.stats.hurt += p.hpSeen; p.hpSeen = 0;
         p.stats.killer = msg.by === OUTSIDE ? 'the desktop' : this.names.get(msg.by) ?? '';
         this.lastKiller = msg.by === OUTSIDE ? 'The desktop' : BOSS_TEXT[this.boss!.id].name + (p.stats.killer ? ` (${p.stats.killer})` : '');
+        this.lastKillerId = msg.by === OUTSIDE ? undefined : this.boss!.id;
         const x = clamp(msg.x, 20, ARENA.w - 20), y = clamp(msg.y, 20, ARENA.h - 20);
         this.clouds.set(from, { x, y, fade: 1, acc: new Map(), last: new Map(), prog: 0 });
         this.emit({ m: 'state', id: from, s: 'dead', x, y });

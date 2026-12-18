@@ -25,6 +25,11 @@ throws you out after a lap or two.
 
 A dead friend is a pile of paper scraps: drive a full circle around it to bring them back.
 
+All of this is shown in the menu under **Guide**; it opens by itself before the first run.
+
+**After a run** with two or more players everybody gets an award tag: most damage, most restores, most laps, most damage taken,
+and *Absolute* for the most damage and the most restores at once (`src/config/tags.ts`).
+
 ## Run it locally
 
 Node 22 or newer. On the author's machine it comes from fnm and is not on PATH by default:

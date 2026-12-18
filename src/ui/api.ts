@@ -44,6 +44,8 @@ export interface HudPlayer extends PlayerInfo {
   /** 0..1: revive circle progress. */
   revive: number;
   self: boolean;
+  /** Upgrade ids in the order they were picked (missing = none). */
+  taken?: string[];
 }
 
 export interface UpgradeCard {
@@ -61,7 +63,11 @@ export interface Ui {
 
   // --- screens (only one visible at a time; hideScreens() for gameplay) ---
   /** `grand`: the end of the intro. First only the logo, as the line of the virus; the rest follows when the scene has stopped. */
-  showMenu(o: { name: string; color: number; skin: SkinId; joinCode?: string; notice?: string; grand?: boolean }): void;
+  showMenu(o: {
+    name: string; color: number; skin: SkinId; joinCode?: string; notice?: string; grand?: boolean;
+    /** The best run of this browser; hidden when null. */
+    best?: { tier: number; bosses: number; time: number } | null;
+  }): void;
   /** Buttons over the intro. `gate`: it waits for the player, because browsers allow sound only after a click. */
   showIntro(o: { gate: boolean }): void;
   showConnecting(text: string): void;
@@ -82,7 +88,11 @@ export interface Ui {
   setAbility(a: { name: string; glyph: string; ready: number; key: string } | null): void;
 
   // --- moments ---
-  bossIntro(o: { id: BossId; name: string; title: string; quip: string; tier: number }): void;
+  /**
+   * The strip that lies over the arriving boss. `spots`: where its bodies stand, game units inside an arena of `arena`;
+   * `peel`: seconds until the strip is pulled away (the scene brings the boss to life at the same moment). Defaults: one body in the middle, 2 s.
+   */
+  bossIntro(o: { id: BossId; name: string; title: string; quip: string; tier: number; spots?: { x: number; y: number }[]; arena?: { w: number; h: number }; peel?: number }): void;
   phaseCall(o: { attack: string; phase: number }): void;
   bossDeleted(o: { name: string; time: number }): void;
   showUpgrades(cards: UpgradeCard[], seconds: number): void;
