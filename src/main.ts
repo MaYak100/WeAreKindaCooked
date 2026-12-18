@@ -59,6 +59,7 @@ const ui = createUi(document.getElementById('ui')!, {
   onPick: (i) => pick(i),
   onBackToLobby: () => { if (solo) leave(); else session?.toLobby(); },
   onMute: (m) => audio.setMuted(m),
+  onVolume: (v) => audio.setVolume(v),
   onSound: (s) => audio.play(s),
   onIntro: () => playIntro(false),
   onIntroStart: () => intro?.start(),
@@ -92,7 +93,7 @@ function playIntro(gate: boolean) {
   const me: Intro = (intro = new Intro({
     color: profile.color,
     skin: profile.skin,
-    muted: audio.muted,
+    gain: audio.gain,
     onStart: () => ui.showIntro({ gate: false }),
     onLogo: () => { backdrop.show(); ui.showMenu({ ...profile, grand: true }); },
     onDone: () => {

@@ -16,7 +16,7 @@ const log = (...a: unknown[]) => console.log('[ui]', ...a);
 const cb: UiCallbacks = {
   onSolo: () => log('solo'), onHost: () => log('host'), onJoin: (c) => log('join', c),
   onProfile: (p) => log('profile', p), onSkin: (s) => log('skin', s), onStart: () => log('start'), onLeave: () => log('leave'),
-  onPick: (i) => log('pick', i), onBackToLobby: () => log('back'), onMute: (m) => log('mute', m),
+  onPick: (i) => log('pick', i), onBackToLobby: () => log('back'), onMute: (m) => log('mute', m), onVolume: (v) => log('volume', v),
   onSound: () => {}, onIntro: () => log('intro'), onIntroStart: () => log('intro start'), onIntroSkip: () => log('intro skip'),
 };
 

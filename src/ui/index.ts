@@ -3,6 +3,7 @@ import '@fontsource/rubik/700.css';
 import '@fontsource/rubik/900-italic.css';
 import './ui.css';
 
+import { savedVolume } from '../config/audio';
 import type { LayoutInfo, Ui, UiCallbacks } from './api';
 import { createConnecting } from './connecting';
 import { h, paletteVars } from './dom';
@@ -13,7 +14,7 @@ import { GRAND_MS, createMenu, type MenuOpts } from './menu';
 import { createMoments } from './moments';
 import { SPRING_SNAPPY } from './motion';
 import type { Screen } from './screen';
-import { clearAway, setSoundHook, slipButton } from './slip';
+import { clearAway, setSoundHook, slip, slipButton } from './slip';
 import { createSummary, type SummaryOpts } from './summary';
 import { createUpgrades } from './upgrades';
 
@@ -39,9 +40,9 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
   const moments = createMoments(momentLayer, toastLayer);
   const upgrades = createUpgrades(upgradeLayer, cb);
 
-  // global mute toggle (visible on menu + lobby); the game stores the choice in localStorage
-  let muted = false;
-  try { muted = localStorage.getItem('wakc-mute') === '1'; } catch { /* private mode */ }
+  // global volume slider and mute toggle (visible on menu + lobby); the game stores both in localStorage
+  let muted = false, volume = savedVolume(null);
+  try { muted = localStorage.getItem('wakc-mute') === '1'; volume = savedVolume(localStorage.getItem('wakc-volume')); } catch { /* private mode */ }
   const mute = slipButton('', { paper: 'white', size: 'small', tilt: 2.5, cls: 'mute-btn', attrs: { 'aria-label': 'Mute sound' } });
   mute.face.querySelector('.btn-label')!.remove();
   mute.face.prepend(h('span', 'mute-icon', { 'aria-hidden': 'true' }));
@@ -57,14 +58,31 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
     mute.bump(0.4);
     cb.onMute(muted);
   });
-  const muteWrap = h('div', 'mute-wrap', null, mute.root);
+  const vol = slip({ paper: 'white', sticker: true, tilt: -1.5, cls: 'vol-slip' });
+  const range = h('input', 'vol-range', { type: 'range', min: 0, max: 1, step: 0.01, 'aria-label': 'Volume' });
+  range.value = String(volume);
+  const syncVolume = () => range.style.setProperty('--fill', `${volume * 100}%`);
+  syncVolume();
+  let ticked = 0;
+  range.addEventListener('input', () => {
+    volume = Number(range.value);
+    syncVolume();
+    // moving the slider is asking for sound
+    if (muted) { muted = false; syncMute(); cb.onMute(false); }
+    cb.onVolume(volume);
+    // a tick now and then, to hear how loud it is: there is no music in the menu
+    const now = performance.now();
+    if (now - ticked > 110) { ticked = now; cb.onSound('press'); }
+  });
+  vol.face.append(range);
+  const muteWrap = h('div', 'mute-wrap', null, vol.root, mute.root);
   ui.append(muteWrap);
   let muteShown = false;
   const showMute = (v: boolean, delay = 500) => {
     if (v === muteShown) return;
     muteShown = v;
     muteWrap.classList.toggle('is-on', v);
-    if (v) mute.slap(delay, { sound: false, from: 1.3 });
+    if (v) { vol.slap(delay, { sound: false, from: 1.3 }); mute.slap(delay + 90, { sound: false, from: 1.3 }); }
   };
 
   // --- screens ---

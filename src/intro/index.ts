@@ -7,7 +7,8 @@ export interface IntroHooks {
   /** How the player's virus looks. */
   color: number;
   skin: SkinId;
-  muted: boolean;
+  /** The volume of the game, 0 when muted: Audio.gain. */
+  gain: number;
   onStart(): void;
   /** Time for the logo: the menu slaps it on top of the scene. */
   onLogo(): void;
@@ -32,7 +33,7 @@ export class Intro {
     addEventListener('resize', this.size);
     this.size();
     // Labels are painted with the display font; everything slow is painted once in advance.
-    void document.fonts.load('900 italic 20px Rubik').catch(() => {}).then(() => setTimeout(() => { if (this.state === 'wait') { this.film.warm(); if (!o.muted) prepareSound(); } }, 60));
+    void document.fonts.load('900 italic 20px Rubik').catch(() => {}).then(() => setTimeout(() => { if (this.state === 'wait') { this.film.warm(); if (o.gain) prepareSound(); } }, 60));
   }
   private time() { return this.state === 'wait' ? 0 : Math.min(INTRO.end, (performance.now() - this.t0) / 1000); }
 
@@ -41,7 +42,7 @@ export class Intro {
     if (this.state !== 'wait') return;
     this.state = 'play';
     this.o.onStart();
-    if (!this.o.muted) { try { this.sound = IntroSound.play(); } catch { /* no sound then */ } }
+    if (this.o.gain) { try { this.sound = IntroSound.play(this.o.gain); } catch { /* no sound then */ } }
     this.t0 = performance.now();
     this.raf = requestAnimationFrame(this.loop);
   }

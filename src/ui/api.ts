@@ -14,6 +14,8 @@ export interface UiCallbacks {
   onPick(index: number): void;
   onBackToLobby(): void;
   onMute(muted: boolean): void;
+  /** The volume slider, 0..1. The game stores it. */
+  onVolume(volume: number): void;
   /** UI sounds: the game plays them. */
   onSound(s: 'hover' | 'press' | 'slap' | 'tear'): void;
   /** Menu: watch the intro again. */
