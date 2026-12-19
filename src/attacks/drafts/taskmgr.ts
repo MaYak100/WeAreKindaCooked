@@ -54,7 +54,7 @@ define('taskmgr_row', {
   },
 });
 draftModule('taskmgr_row', {
-  pace: 'every', excl: ['grid'],
+  sizes: ['normal', 'heavy'], pace: 'every', excl: ['grid'],
   knobs: { track: [1.35, 1.05], hop: 0.3, lock: [0.65, 0.5], live: 0.3, rows: 5, span: 1, count: { size: [1, 2, 3] }, every: [1.3, 0.95], axis: 0 },
 });
 draft({
@@ -92,7 +92,7 @@ define('taskmgr_cave', {
   },
 });
 draftModule('taskmgr_cave', {
-  excl: ['lane', 'safe', 'grid'], noMirror: true, cd: 8,
+  sizes: ['normal', 'heavy'], excl: ['lane', 'safe', 'grid'], noMirror: true, cd: 8,
   knobs: { tele: [1.6, 1.2], v: [30, 46], live: 6, cell: 14, open: { size: [118, 108, 96] }, roof: { size: [0, 1, 1] } },
 });
 draft({
@@ -136,7 +136,7 @@ define('taskmgr_hang', {
   },
 });
 draftModule('taskmgr_hang', {
-  excl: ['chase'], noMirror: true, cd: 6,
+  sizes: ['back', 'normal'], excl: ['chase'], noMirror: true, cd: 6,
   knobs: { tele: [1.1, 0.8], every: 0.15, w: 10, rec: { size: [3, 4, 5] }, live: { size: [0.9, 1.3, 1.7] } },
 });
 draft({
@@ -165,7 +165,7 @@ define('taskmgr_slice', {
   },
 });
 draftModule('taskmgr_slice', {
-  pace: 'every', excl: ['grid', 'safe'], cd: 4,
+  sizes: ['normal', 'heavy'], pace: 'every', excl: ['grid', 'safe'], cd: 4,
   knobs: { tele: [0.9, 0.65], live: 0.7, every: [1.75, 1.35], cols: 8, rows: 4, count: { size: [2, 3, 4] }, share: { size: [0.7, 0.85, 1] } },
 });
 draft({
@@ -223,7 +223,7 @@ define('taskmgr_pipe', {
   },
 });
 draftModule('taskmgr_pipe', {
-  excl: ['lane'], cd: 4,
+  sizes: ['back', 'normal'], excl: ['lane'], cd: 4,
   knobs: { tele: [1.4, 1.0], v: [36, 54], live: 5.5, pipes: 1, r: { size: [7, 7.5, 8] }, gap: { size: [84, 66, 54] } },
 });
 draft({

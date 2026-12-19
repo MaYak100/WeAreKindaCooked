@@ -114,7 +114,7 @@ define('defrag_pack', {
   },
 });
 draftModule('defrag_pack', {
-  excl: ['lane'], noMirror: true, cd: 5,
+  sizes: ['normal', 'heavy'], excl: ['lane'], noMirror: true, cd: 5,
   knobs: { tele: [1.4, 1.0], v: [40, 56], n: { size: [5, 8, 11] }, iw: 56, hold: 1.0 },
 });
 draft({
@@ -142,7 +142,7 @@ define('defrag_checker', {
   },
 });
 draftModule('defrag_checker', {
-  pace: 'every', excl: ['grid'], cd: 3,
+  sizes: ['normal', 'heavy'], pace: 'every', excl: ['grid'], cd: 3,
   knobs: { tele: [1.3, 0.95], live: 0.3, count: { size: [2, 3, 4] }, every: [1.5, 1.05] },
 });
 draft({
@@ -255,7 +255,7 @@ define('defrag_gather', {
   },
 });
 draftModule('defrag_gather', {
-  excl: ['lane'], cd: 4,
+  sizes: ['back', 'normal'], excl: ['lane'], cd: 4,
   knobs: { tele: [1.3, 1.0], v: [38, 54], n: { size: [8, 12, 16] }, gap: 64, th: 20, hold: 1.0 },
 });
 draft({

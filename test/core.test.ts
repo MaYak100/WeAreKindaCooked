@@ -217,6 +217,18 @@ describe('attacks', () => {
     expect(hazDist(z, 190, 108)).toBeLessThan(0);
     expect(hazDist(z, 100, 111)).toBeCloseTo(-1, 5);
   });
+  it('walls from any of the four sides have wider openings: a third of a size step on normal, half a step on heavy', () => {
+    const open = (opp: number, size: Size) => {
+      const e = atk('walls', 0.5, { opp, gaps: 1, count: 1, axis: 0 }, size), f = new Frame();
+      instantiate(e, ctx).sample(e.p.tele + 2, f);
+      return ARENA.h - f.haz.reduce((a, z) => a + z.y2 * 2, 0);
+    };
+    const [b, n, h] = (MODULES.walls.knobs.gap as { size: number[] }).size;
+    expect(open(0, 'heavy')).toBeCloseTo(h, 3);
+    expect(open(2, 'heavy')).toBeCloseTo(h + (n - h) / 2, 0);
+    expect(open(2, 'normal')).toBeCloseTo(n + (b - n) / 3, 0);
+    expect(open(2, 'back')).toBeCloseTo(b, 3);
+  });
   it('a zero-length beam is a dot, not the whole arena', () => {
     const f = new Frame();
     expect(hazDist(f.beam(50, 50, 50, 50, 4, Live, 1), 300, 200)).toBeGreaterThan(200);

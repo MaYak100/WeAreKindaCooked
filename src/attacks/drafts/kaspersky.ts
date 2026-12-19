@@ -46,8 +46,8 @@ define('kaspersky_forecast', {
   },
 });
 draftModule('kaspersky_forecast', {
-  excl: ['safe'], noMirror: true, cd: 4,
-  knobs: { tele: [1.3, 1.0], live: 0.2, span: { size: [2.2, 2.6, 2.6] }, off: 30, count: { size: [1, 1, 2] }, every: [2.1, 1.6] },
+  sizes: ['normal', 'heavy'], excl: ['safe'], noMirror: true, cd: 4,
+  knobs: { tele: [1.3, 1.0], live: 0.2, span: { size: [1.3, 1.3, 1.82] }, off: 30, count: { size: [1, 1, 2] }, every: [2.1, 1.6] },
 });
 draft({
   boss, id: 'forecast', name: 'Behavior Forecast', kind: 'new', cls: 'screen', move: { mod: 'kaspersky_forecast' },
@@ -91,7 +91,7 @@ define('kaspersky_trace', {
   },
 });
 draftModule('kaspersky_trace', {
-  excl: ['grid'], noMirror: true, cd: 4,
+  sizes: ['back', 'normal'], excl: ['grid'], noMirror: true, cd: 4,
   knobs: { rec: 2.4, tele: [1.0, 0.7], live: 1.3, n: { size: [6, 10, 14] } },
 });
 draft({
@@ -146,7 +146,7 @@ define('kaspersky_sandbox', {
   },
 });
 draftModule('kaspersky_sandbox', {
-  excl: ['lane'], cd: 3,
+  sizes: ['normal', 'heavy'], excl: ['lane'], cd: 3,
   knobs: { tele: [1.3, 1.0], close: [2.6, 2.0], hx: 104, hy: 68, th: 6, door: { size: [76, 64, 64] }, exit: 2, count: { size: [1, 1, 2] }, every: [3.2, 2.6] },
 });
 draft({
@@ -184,7 +184,7 @@ define('kaspersky_honeypot', {
   },
 });
 draftModule('kaspersky_honeypot', {
-  pace: 'every', excl: ['force'], noMirror: true, cd: 4,
+  sizes: ['back', 'normal'], pace: 'every', excl: ['force'], noMirror: true, cd: 4,
   knobs: { tele: [1.1, 0.8], hold: 2.2, g: [80, 110], reach: 110, core: { size: [20, 24, 28] }, lead: 1.0, count: { size: [1, 2, 3] }, every: [1.5, 1.1] },
 });
 draft({
@@ -228,7 +228,7 @@ define('kaspersky_route', {
   },
 });
 draftModule('kaspersky_route', {
-  pace: 'every',
+  sizes: ['back', 'normal'], pace: 'every',
   knobs: { tele: [0.9, 0.65], live: 3.4, n: 5, d0: 60, gap: 38, r: 8, seq: 0.08, count: { size: [1, 2, 3] }, every: [1.2, 0.85] },
 });
 draft({

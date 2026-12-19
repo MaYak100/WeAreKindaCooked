@@ -67,7 +67,7 @@ define('mcafee_sticky', {
   },
 });
 draftModule('mcafee_sticky', {
-  excl: ['lane'], noMirror: true, cd: 6,
+  sizes: ['normal', 'heavy'], excl: ['lane'], noMirror: true, cd: 6,
   knobs: { tele: [1.4, 1.1], count: { size: [1, 2, 3] }, v: [30, 44], th: 11, gap: 66, drift: 18, live: 6.5 },
 });
 draft({
@@ -97,7 +97,7 @@ define('mcafee_wheel', {
   },
 });
 draftModule('mcafee_wheel', {
-  pace: 'every', excl: ['beam', 'safe'], noMirror: true, cd: 4,
+  sizes: ['normal', 'heavy'], pace: 'every', excl: ['beam', 'safe'], noMirror: true, cd: 4,
   knobs: { spin: [1.5, 1.15], arm: [0.6, 0.45], live: 0.25, slices: 8, turns: 1.3, count: { size: [1, 2, 3] }, every: [2.6, 1.95] },
 });
 draft({
@@ -146,7 +146,7 @@ define('mcafee_drag', {
   },
 });
 draftModule('mcafee_drag', {
-  pace: 'every', excl: ['bounds', 'force'], noMirror: true, cd: 6,
+  sizes: ['back', 'normal'], pace: 'every', excl: ['bounds', 'force'], noMirror: true, cd: 6,
   knobs: { tele: [1.2, 0.9], count: { size: [1, 2, 3] }, every: [1.5, 1.1], v: [36, 50], w: 104, h: 62, bin: 46, live: 0.3 },
 });
 draft({
@@ -205,7 +205,7 @@ define('mcafee_gift', {
   },
 });
 draftModule('mcafee_gift', {
-  pace: 'every',
+  sizes: ['back', 'normal'], pace: 'every',
   knobs: { tele: [1.1, 0.85], fly: 0.6, count: { size: [1, 2, 3] }, every: [1.2, 0.8], n: 7, v: [40, 50], g: [55, 66], fall: 44, life: 4.2, r: { size: [5, 5.5, 6] } },
 });
 draft({
@@ -263,7 +263,7 @@ define('mcafee_hydra', {
   },
 });
 draftModule('mcafee_hydra', {
-  excl: ['bounds'], noMirror: true, cd: 6,
+  sizes: ['back', 'normal'], excl: ['bounds'], noMirror: true, cd: 6,
   knobs: { tele: [1.0, 0.75], roots: { size: [1, 2, 2] }, gens: { size: [2, 2, 3] }, live: 1.9, w: 52, h: 36 },
 });
 draft({

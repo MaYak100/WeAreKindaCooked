@@ -39,7 +39,7 @@ define('firewall_blacklist', {
   },
 });
 draftModule('firewall_blacklist', {
-  excl: ['chase'], noMirror: true, cd: 5,
+  sizes: ['back', 'normal'], excl: ['chase'], noMirror: true, cd: 5,
   knobs: { tele: [0.8, 0.6], every: 0.3, s: 11, live: { size: [3, 4.5, 6] }, hold: { size: [2.4, 3, 3.6] } },
 });
 draft({
@@ -92,7 +92,7 @@ define('firewall_ddos', {
   },
 });
 draftModule('firewall_ddos', {
-  pace: 'every', noMirror: true,
+  sizes: ['back', 'normal'], pace: 'every', noMirror: true,
   knobs: { tele: [1.1, 0.8], count: { size: [1, 2, 3] }, every: [2.2, 1.6], n: 14, R: 180, v: [50, 66], r: 5, pop: 22, lead: 0.5 },
 });
 draft({
@@ -221,7 +221,7 @@ define('firewall_ids', {
   },
 });
 draftModule('firewall_ids', {
-  noMirror: true, cd: 5,
+  sizes: ['normal', 'heavy'], noMirror: true, cd: 5,
   knobs: { tele: [1.1, 0.8], m: { size: [3, 5, 7] }, live: 6, det: 34, br: { size: [40, 44, 48] }, arm: [0.8, 0.6] },
 });
 draft({

@@ -108,7 +108,7 @@ define('claude_recall', {
   },
 });
 draftModule('claude_recall', {
-  pace: 'every', noMirror: true,
+  sizes: ['back', 'normal'], pace: 'every', noMirror: true,
   knobs: { rec: 2.4, tele: [1.0, 0.75], live: 0.3, w: 14, count: { size: [1, 2, 3] }, every: [1.9, 1.4], stagger: 0.33 },
 });
 draft({
@@ -152,7 +152,7 @@ define('claude_answer', {
   },
 });
 draftModule('claude_answer', {
-  excl: ['lane', 'grid'], noMirror: true,
+  sizes: ['normal', 'heavy'], excl: ['lane', 'grid'], noMirror: true,
   knobs: { tele: [0.7, 0.5], v: [260, 340], keep: { size: [2, 3, 4] }, gap: 40 },
 });
 draft({
@@ -211,7 +211,7 @@ define('claude_hose', {
   },
 });
 draftModule('claude_hose', {
-  excl: ['chase'], noMirror: true, cd: 3,
+  sizes: ['back', 'normal'], excl: ['chase'], noMirror: true, cd: 3,
   knobs: { tele: [1.1, 0.8], v: [40, 56], turn: [0.45, 0.7], n: { size: [3, 5, 7] }, pitch: 11, space: 46, r: { size: [5.5, 6, 6.5] } },
 });
 draft({
@@ -241,7 +241,7 @@ define('claude_think', {
   },
 });
 draftModule('claude_think', {
-  excl: ['safe', 'lane', 'bounds'], noMirror: true, cd: 6,
+  sizes: ['normal', 'heavy'], excl: ['safe', 'lane', 'bounds'], noMirror: true, cd: 6,
   knobs: { tele: [1.7, 1.3], v: [36, 48], cover: { size: [0.5, 0.62, 0.74] }, hold: 1 },
 });
 draft({

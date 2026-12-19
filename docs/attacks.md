@@ -44,10 +44,17 @@ player for the whole cast (`chase`: select, cone). What grows out of the boss st
 - back / normal / heavy = 1 / 2 / 3 waves, strikes or shots (2 / 4 / 6 for walls). Heavy is roughly what normal used to feel like.
   Not for everything: where the spam is the point it stays (Select & Delete: 3 / 5 / 7).
 - A size is how much and how dense, never how fast it strikes and not how thick (Comb: the pitch of the strips; Bullet Rain: how many, one radius).
+- The default pair of sizes (the author, 18.12.2026). An attack of a few small things (bullets, mines, a trail, one chaser) is back and
+  normal only. A massive one that takes most of the screen or blocks the way (walls, zones, grids) is normal and heavy only. Exceptions
+  are fine, the ones already set by the author stay.
+- Sizes must differ in what one frame shows (how dense, how wide), not only in how many times the attack repeats: repeats alone read as
+  "three sizes, no difference".
 - An attack that is in the way more than it threatens has no heavy size (Pop-ups).
 - Lines and waves have one thickness for all sizes; the count makes the difference. Zones grow a little.
 - Pauses: x1.3 back, x1.15 normal, x1 heavy (`pace`).
 - Gaps in lying walls are wider than in upright ones by the arena's proportions.
+- Walls that come from any of the four sides (`opp: 2`) cut the arena into cells, so their openings are wider: by a third of a size step
+  on normal and half a step on heavy (`anyGap` of `walls`). The same goes for any wall-like attack with random sides.
 - A sheet that struck is gone in 0.15 s. Full-screen attacks differ by coverage, not by radius.
 - Numbers do not depend on the size of the team; per-player attacks say so above. An attack must be able to hit in solo: a zone under the car,
   which the car simply leaves, is not an attack. Aimed zones land where the car is going to be (`lead` as a share of the warning time).

@@ -48,8 +48,8 @@ define('defender_fullscan', {
   },
 });
 draftModule('defender_fullscan', {
-  excl: ['lane', 'grid'], noMirror: true,
-  knobs: { tele: [1.6, 1.2], every: [0.62, 0.46], hold: { size: [1.5, 2.1, 2.7] }, dens: { size: [0.3, 0.4, 0.5] }, axis: -1, dir: 0 },
+  sizes: ['normal', 'heavy'], excl: ['lane', 'grid'], noMirror: true,
+  knobs: { tele: [1.6, 1.2], every: [0.62, 0.46], hold: { size: [1.2, 1.7, 2.15] }, dens: { size: [0.3, 0.4, 0.5] }, axis: -1, dir: 0 },
 });
 draft({
   boss, id: 'fullscan', name: 'Full Scan', kind: 'new', cls: 'screen', move: { mod: 'defender_fullscan' },
@@ -91,7 +91,7 @@ define('defender_lockdown', {
 });
 draftModule('defender_lockdown', {
   sizes: ['normal', 'heavy'], noMirror: true,
-  knobs: { tele: [1.4, 1.05], live: 3, count: { size: [1, 1, 2] }, every: [1.9, 1.5], bw: 68, bh: 48, th: 6, shrink: 0.7 },
+  knobs: { tele: [2.1, 1.58], live: 3, count: { size: [1, 1, 2] }, every: [1.9, 1.5], bw: 102, bh: 72, th: 6, shrink: 0.7 },
 });
 draft({
   boss, id: 'lockdown', name: 'Lockdown', kind: 'new', cls: 'flash', move: { mod: 'defender_lockdown' },
@@ -131,7 +131,7 @@ define('defender_monitor', {
   },
 });
 draftModule('defender_monitor', {
-  excl: ['chase'], noMirror: true, cd: 4,
+  sizes: ['back', 'normal'], excl: ['chase'], noMirror: true, cd: 4,
   knobs: { tele: [0.9, 0.7], step: 0.2, lay: { size: [3, 4.5, 6] }, live: 2.4, r: 9 },
 });
 draft({
@@ -140,7 +140,8 @@ draft({
 });
 
 /**
- * Shield Pulse. Concentric bands around the boss, `band` px wide, strike by turns: the even ones, then the odd ones, and so on.
+ * Shield Pulse. Concentric lanes around the boss, `band` px each, strike by turns: the even ones, then the odd ones, and so on.
+ * The ring in a lane is `w` px wide, so a strip of band - w px between two lanes is never hit.
  * The answer is to change lanes: inwards or outwards by one band between the strikes. The bands stand where the boss was at the strike.
  */
 define('defender_pulse', {
@@ -154,15 +155,15 @@ define('defender_pulse', {
       dur: (count - 1) * p.every + p.tele + p.live + 0.15,
       sample(t, f) {
         hits.forEach((q, i) => strike(t - i * p.every, p.tele, p.live, 0.15, (s, k) => {
-          for (let j = (first + i) % 2; j < q.n; j += 2) f.arc(q.x, q.y, p.r0 + (j + 0.5) * p.band, p.band / 2 - 1, 0, TAU, s, k, 'ring');
+          for (let j = (first + i) % 2; j < q.n; j += 2) f.arc(q.x, q.y, p.r0 + (j + 0.5) * p.band, p.w / 2, 0, TAU, s, k, 'ring');
         }));
       },
     };
   },
 });
 draftModule('defender_pulse', {
-  pace: 'every', excl: ['safe'], noMirror: true,
-  knobs: { tele: [1.3, 0.95], live: 0.3, count: { size: [2, 3, 4] }, every: [1.55, 1.15], band: 40, r0: 30 },
+  sizes: ['normal', 'heavy'], pace: 'every', excl: ['safe'], noMirror: true,
+  knobs: { tele: [1.3, 0.95], live: 0.3, count: { size: [3, 3, 4] }, every: [1.55, 1.15], band: { size: [52, 52, 40] }, w: { size: [29, 29, 32] }, r0: 30 },
 });
 draft({
   boss, id: 'pulse', name: 'Shield Pulse', kind: 'new', cls: 'screen', move: { mod: 'defender_pulse' },
@@ -189,7 +190,7 @@ define('defender_samples', {
   },
 });
 draftModule('defender_samples', {
-  excl: ['dash'], noMirror: true,
+  sizes: ['back', 'normal'], excl: ['dash'], noMirror: true,
   knobs: { tele: [0.9, 0.7], lay: 5, gap: { size: [0.5, 0.36, 0.27] }, hold: 3.2, r: { size: [8, 9, 10] }, near: 36, far: 72 },
 });
 draft({

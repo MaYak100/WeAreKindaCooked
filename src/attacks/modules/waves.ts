@@ -59,6 +59,8 @@ define('walls', {
     const count = Math.round(p.count), gaps = Math.max(1, Math.round(p.gaps));
     const ax0 = p.axis < 0 ? rng.int(0, 1) : p.axis;
     const side0 = rng.int(0, 1);
+    // Walls from any of the four sides cut the arena into cells, so their openings are wider.
+    const gap = p.gap * (p.opp > 1 ? p.anyGap || 1 : 1);
     const list = [] as { t: number; ax: number; side: number; c: number[]; ph: number; end: number }[];
     let c = 0;
     for (let i = 0; i < count; i++) {
@@ -66,7 +68,7 @@ define('walls', {
       const ax = any ? rng.int(0, 1) : p.cross ? (ax0 + i) % 2 : ax0;
       const side = any ? rng.int(0, 1) : p.opp ? (side0 + i) % 2 : side0;
       const len = ax === 0 ? H : W;
-      const m = wide(p.gap, ax) / 2 + p.sway + 8;
+      const m = wide(gap, ax) / 2 + p.sway + 8;
       const same = i > 0 && list[i - 1].ax === ax;
       // New place every time, but reachable from the previous gap.
       if (!same) c = rng.range(m, len - m);
@@ -85,7 +87,7 @@ define('walls', {
           const L = q.ax === 0 ? W : H, len = q.ax === 0 ? H : W;
           const at = (d: number) => (q.side ? L - d : d);
           const sway = (tt: number) => (p.sway ? Math.sin(q.ph + tt * p.swayF) * p.sway : 0);
-          const gs = q.c.map((v) => ({ c: v + sway(Math.max(0, s)), h: wide(p.gap, q.ax) / 2 }));
+          const gs = q.c.map((v) => ({ c: v + sway(Math.max(0, s)), h: wide(gap, q.ax) / 2 }));
           if (s < 0) {
             const k = 1 + s / lead;
             solidParts(len, gs, (c, h) => axRect(f, q.ax, at(p.th / 2), c, p.th / 2, h, Tele, k, p.st));

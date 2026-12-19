@@ -55,7 +55,7 @@ define('update_bars', {
   },
 });
 draftModule('update_bars', {
-  excl: ['lane', 'safe'], noMirror: true, cd: 6,
+  sizes: ['normal', 'heavy'], excl: ['lane', 'safe'], noMirror: true, cd: 6,
   knobs: { tele: [1.6, 1.2], fill: [8, 6.5], rows: 5, full: { size: [2, 3, 4] }, lo: 0.3, hi: 0.55, hold: 0.6, dir: 0 },
 });
 draft({
@@ -87,7 +87,7 @@ define('update_stages', {
   },
 });
 draftModule('update_stages', {
-  excl: ['safe', 'grid'], noMirror: true, cd: 4,
+  sizes: ['normal', 'heavy'], excl: ['safe', 'grid'], noMirror: true, cd: 4,
   knobs: { tele: [1.3, 1.0], live: 0.3, every: [1.25, 0.95], n: { size: [2, 3, 4] }, step: { size: [90, 70, 58] }, order: 1 },
 });
 draft({
@@ -136,7 +136,7 @@ define('update_download', {
   },
 });
 draftModule('update_download', {
-  pace: 'every', noMirror: true, cd: 4,
+  sizes: ['back', 'normal'], pace: 'every', noMirror: true, cd: 4,
   knobs: { tele: [1, 0.7], v: [36, 58], every: [0.34, 0.24], live: { size: [3, 4.5, 6] }, r: { size: [4.4, 5, 5.6] }, c0: 12, core: { size: [28, 36, 44] }, hold: 0.5 },
 });
 draft({
@@ -185,7 +185,7 @@ define('update_lag', {
   },
 });
 draftModule('update_lag', {
-  excl: ['chase'], noMirror: true, cd: 5,
+  sizes: ['back', 'normal'], excl: ['chase'], noMirror: true, cd: 5,
   knobs: { tele: 0.6, n: { size: [1, 2, 3] }, lag: 1.2, r: { size: [15, 16, 17] }, live: 6 },
 });
 draft({
@@ -228,7 +228,7 @@ define('update_tilt', {
   },
 });
 draftModule('update_tilt', {
-  excl: ['force', 'bounds'], noMirror: true, cd: 6,
+  sizes: ['back', 'normal'], excl: ['force', 'bounds'], noMirror: true, cd: 6,
   knobs: { tele: [1.4, 1.1], g: [40, 58], period: [3.4, 2.8], count: { size: [1, 2, 3] }, band: 30, turn: 1 },
 });
 draft({

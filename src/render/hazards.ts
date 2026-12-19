@@ -111,7 +111,15 @@ export class HazardPainter {
   private dashArc(g: G, x: number, y: number, r: number, a0: number, span: number, on = 5, off = 3.4) {
     if (r < 1) return;
     const n = Math.max(3, Math.round((span * r) / (on + off))), st = span / n, w = st * (on / (on + off));
-    for (let i = 0; i < n; i++) { g.beginPath(); g.arc(x, y, r, a0 + i * st, a0 + i * st + w); g.strokePath(); }
+    // A dash is a straight piece, never `g.arc`: Phaser draws every arc as a quad the size of the whole circle,
+    // so the dashes of one big ring were hundreds of full-screen fills a frame. Dashes off the arena are skipped.
+    const m = Math.max(1, Math.ceil((w * r) / 6));
+    for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
+      const a = a0 + i * st + (w * j) / m, b = a + w / m;
+      const x1 = x + Math.cos(a) * r, y1 = y + Math.sin(a) * r, x2 = x + Math.cos(b) * r, y2 = y + Math.sin(b) * r;
+      if ((x1 < -2 && x2 < -2) || (y1 < -2 && y2 < -2) || (x1 > W + 2 && x2 > W + 2) || (y1 > H + 2 && y2 > H + 2)) continue;
+      g.lineBetween(x1, y1, x2, y2);
+    }
   }
   /** The dashed "cut here" line around the exact area. */
   private cutLine(g: G, h: Haz) {

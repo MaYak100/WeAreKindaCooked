@@ -41,7 +41,7 @@ define('gc_wells', {
   },
 });
 draftModule('gc_wells', {
-  steady: true, excl: ['force'], noMirror: true, cd: 4,
+  sizes: ['back', 'normal'], steady: true, excl: ['force'], noMirror: true, cd: 4,
   knobs: { tele: [1.3, 1.0], n: { size: [2, 3, 4] }, g: [55, 80], r: 105, core: 17, live: 4.6 },
 });
 draft({
@@ -101,7 +101,7 @@ define('gc_debris', {
   },
 });
 draftModule('gc_debris', {
-  pace: 'every', excl: ['force'], noMirror: true, cd: 3,
+  sizes: ['back', 'normal'], pace: 'every', excl: ['force'], noMirror: true, cd: 3,
   knobs: { tele: [1.1, 0.8], n: { size: [10, 13, 16] }, count: { size: [1, 2, 3] }, every: [1.9, 1.4], v: [52, 68], acc: [24, 34], r: 6, eat: 20, g: [24, 34] },
 });
 draft({
@@ -148,7 +148,7 @@ define('gc_sweep', {
   },
 });
 draftModule('gc_sweep', {
-  excl: ['grid'],
+  sizes: ['normal', 'heavy'], excl: ['grid'],
   knobs: { tele: [1.4, 1.05], every: [0.72, 0.52], live: 0.3, share: { size: [0.3, 0.42, 0.55] }, count: { size: [1, 1, 2] } },
 });
 draft({
@@ -178,7 +178,7 @@ define('gc_horizon', {
   },
 });
 draftModule('gc_horizon', {
-  steady: true, excl: ['safe', 'dash', 'force'], noMirror: true, cd: 6,
+  sizes: ['normal', 'heavy'], steady: true, excl: ['safe', 'dash', 'force'], noMirror: true, cd: 6,
   knobs: { tele: [1.8, 1.4], g: [42, 60], R: { size: [84, 102, 120] }, time: 1.3, live: 4.6 },
 });
 draft({

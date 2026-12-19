@@ -17,6 +17,9 @@
   the host sends one record per fight through `src/net/stats.ts` to `worker/turn.js` (`/stats`, D1). See docs/attacks.md, "Statistics".
 - `src/render/` Phaser scene and the hazard painter. `src/render/paper/` all art as vector cut-outs in game units, rasterised once
   at the screen's resolution (`raster.ts`). `src/ui/` DOM interface made of paper slips.
+  Phaser 4 draws every `Graphics.arc` and circle as one quad the size of the whole circle, cut by a shader: a big arc costs its full
+  box in pixels whatever its length. Many short arcs on one big circle (a dashed ring) are hundreds of full-screen fills, so the dashes
+  in `hazards.ts` are straight pieces (`lineBetween`). Do not loop `arc` over a big radius.
 - `src/intro/` The intro: a canvas between the game and the UI, also a pure function of time (`Film.draw(t)`), so any moment can be
   opened on its own. Timing is data in `src/config/intro.ts`. `room.ts` is paper in real 3D perspective with its things in `decor.ts` and
   the owner in `person.ts`, `desktop.ts` the Windows screen, `terminal.ts` a realistic terminal that depends on nothing (meant to be reused in

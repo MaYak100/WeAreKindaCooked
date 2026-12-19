@@ -38,7 +38,7 @@ define('chatgpt_stream', {
     };
   },
 });
-draftModule('chatgpt_stream', { pace: 'every', excl: ['lane'], cd: 4, knobs: { tele: [0.8, 0.6], every: [0.24, 0.17], rows: { size: [2, 3, 4] }, hold: 3.2, gap: 34, h: 22 } });
+draftModule('chatgpt_stream', { sizes: ['normal', 'heavy'], pace: 'every', excl: ['lane'], cd: 4, knobs: { tele: [0.8, 0.6], every: [0.24, 0.17], rows: { size: [2, 3, 4] }, hold: 3.2, gap: 34, h: 22 } });
 draft({
   boss, id: 'stream', name: 'Streaming Reply', kind: 'new', cls: 'flash', move: { mod: 'chatgpt_stream' },
   idea: 'Ответ пишется по словам в порядке чтения: каждое слово сначала серой подсказкой, потом становится опасным и держится 3 с. ' +
@@ -88,7 +88,7 @@ define('chatgpt_beam', {
     };
   },
 });
-draftModule('chatgpt_beam', { excl: ['grid'], cd: 4, knobs: { tele: [0.9, 0.65], v: [40, 58], seg: 50, fork: 0.5, depth: 5, roots: 2, beam: { size: [2, 3, 4] }, w: 8, hold: 1.2 } });
+draftModule('chatgpt_beam', { sizes: ['normal', 'heavy'], excl: ['grid'], cd: 4, knobs: { tele: [0.9, 0.65], v: [40, 58], seg: 50, fork: 0.5, depth: 5, roots: 2, beam: { size: [2, 3, 4] }, w: 8, hold: 1.2 } });
 draft({
   boss, id: 'beam', name: 'Beam Search', kind: 'new', cls: 'bands', move: { mod: 'chatgpt_beam' },
   idea: 'Из босса растут толстые ветки, на каждом шаге раздваиваются, дальше растут только несколько лучших. Кончик заранее показывает, куда вытянется. ' +
@@ -142,7 +142,7 @@ define('chatgpt_image', {
     };
   },
 });
-draftModule('chatgpt_image', { excl: ['safe', 'grid'], noMirror: true, cd: 5, knobs: { tele: [0.95, 0.7], live: 0.3, count: { size: [1, 1, 2] }, every: [2.6, 2], c0: { size: [0.5, 0.67, 0.75] }, keep: 3 } });
+draftModule('chatgpt_image', { sizes: ['normal', 'heavy'], excl: ['safe', 'grid'], noMirror: true, cd: 5, knobs: { tele: [0.95, 0.7], live: 0.3, count: { size: [1, 1, 2] }, every: [2.6, 2], c0: { size: [0.5, 0.67, 0.75] }, keep: 3 } });
 draft({
   boss, id: 'image', name: 'Image Generation', kind: 'new', cls: 'screen', move: { mod: 'chatgpt_image' },
   idea: 'Экран закрывает грубая картинка из крупных блоков, потом она дважды уточняется (каждый блок теряет четверть) и бьёт мелкими клетками. ' +
@@ -175,7 +175,7 @@ define('chatgpt_memory', {
     };
   },
 });
-draftModule('chatgpt_memory', { excl: ['chase'], noMirror: true, cd: 5, knobs: { tele: [0.8, 0.6], drop: 0.22, r: 11, hold: { size: [1.3, 1.8, 2.4] }, live: { size: [4, 5, 6] }, who: { size: [1, 1, 2] } } });
+draftModule('chatgpt_memory', { sizes: ['back', 'normal'], excl: ['chase'], noMirror: true, cd: 5, knobs: { tele: [0.8, 0.6], drop: 0.22, r: 11, hold: { size: [1.3, 1.8, 2.4] }, live: { size: [4, 5, 6] }, who: { size: [1, 1, 2] } } });
 draft({
   boss, id: 'memory', name: 'Memory', kind: 'new', cls: 'chase', move: { mod: 'chatgpt_memory' },
   idea: 'Машина (одна, в тяжёлой две) несколько секунд оставляет за собой след из кругов, которые через 0,7 с становятся опасными и держатся 1,3–2,4 с. ' +
@@ -206,7 +206,7 @@ define('chatgpt_think', {
     };
   },
 });
-draftModule('chatgpt_think', { excl: ['beam', 'dash', 'force'], noMirror: true, cd: 4, knobs: { tele: [1.2, 0.9], n: { size: [2, 3, 4] }, len: 125, w: 9, om: [0.3, 0.45], spin: [55, 80], field: 150, live: { size: [3.5, 4.5, 5.5] } } });
+draftModule('chatgpt_think', { sizes: ['back', 'normal'], excl: ['beam', 'dash', 'force'], noMirror: true, cd: 4, knobs: { tele: [1.2, 0.9], n: { size: [2, 3, 4] }, len: 125, w: 9, om: [0.3, 0.45], spin: [55, 80], field: 150, live: { size: [3.5, 4.5, 5.5] } } });
 draft({
   boss, id: 'think', name: 'Thinking', kind: 'new', cls: 'force', move: { mod: 'chatgpt_think' },
   idea: 'Вокруг босса крутится поле, которое несёт машину по кругу быстрее, чем вращаются короткие толстые спицы: поле само загоняет тебя в спицу впереди. ' +

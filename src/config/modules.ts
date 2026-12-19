@@ -51,10 +51,10 @@ export const MODULES: Record<string, ModuleDef> = {
     reversible: true,
     knobs: { tele: [1.3, 0.9], v: [34, 58], acc: [0, 6], w: 8, n: 3, gap: { size: [92, 77, 70] }, rot: 0, count: { size: [1, 2, 3] }, every: [3, 2.1], dir: 1, from: 250 },
   },
-  /** Walls that cross the arena. axis 0 = moves along x, 1 = along y, -1 = random. opp: 0 = all from one side, 1 = from opposite sides in turn, 2 = each from a random side of the four. `gap` is for upright walls; lying ones get it wider, as the arena is wider than high. */
+  /** Walls that cross the arena. axis 0 = moves along x, 1 = along y, -1 = random. opp: 0 = all from one side, 1 = from opposite sides in turn, 2 = each from a random side of the four, and then the openings are `anyGap` times wider: a third of a size step on normal, half a step on heavy. `gap` is for upright walls; lying ones get it wider, as the arena is wider than high. */
   walls: {
     excl: ['lane'], reversible: true,
-    knobs: { tele: [1.5, 1.15], v: [36, 60], th: 8, gap: { size: [91, 78, 65] }, gaps: 2, count: { size: [2, 4, 6] }, every: [2.4, 1.7], axis: -1, opp: { pick: [0, 1, 2] }, cross: 0, sway: 0, swayF: 2, st: 'wall' },
+    knobs: { tele: [1.5, 1.15], v: [36, 60], th: 8, gap: { size: [91, 78, 65] }, gaps: 2, count: { size: [2, 4, 6] }, every: [2.4, 1.7], axis: -1, opp: { pick: [0, 1, 2] }, anyGap: { size: [1, 1.055, 1.1] }, cross: 0, sway: 0, swayF: 2, st: 'wall' },
   },
   /** One slow thick wall; `ports` slots, `open` of them are open at a time and change every `period`. */
   portwall: {

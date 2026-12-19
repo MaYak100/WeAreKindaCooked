@@ -53,7 +53,7 @@ define('ccleaner_wiper', {
   },
 });
 draftModule('ccleaner_wiper', {
-  excl: ['beam', 'lane'], noMirror: true, cd: 4,
+  sizes: ['normal', 'heavy'], excl: ['beam', 'lane'], noMirror: true, cd: 4,
   knobs: { tele: [1.6, 1.2], om: [0.3, 0.42], w: 9, gap: 76, count: { size: [1, 2, 3] }, rest: 0.7 },
 });
 draft({
@@ -91,7 +91,7 @@ define('ccleaner_tilt', {
   },
 });
 draftModule('ccleaner_tilt', {
-  excl: ['force', 'bounds'], noMirror: true, cd: 5,
+  sizes: ['back', 'normal'], excl: ['force', 'bounds'], noMirror: true, cd: 5,
   knobs: { tele: [1.3, 1.0], g: [62, 84], live: 2.6, bin: 40, count: { size: [1, 2, 3] } },
 });
 draft({
@@ -136,7 +136,7 @@ define('ccleaner_scan', {
   },
 });
 draftModule('ccleaner_scan', {
-  pace: 'every', excl: ['grid'],
+  sizes: ['normal', 'heavy'], pace: 'every', excl: ['grid'],
   knobs: { tele: [1.4, 1.0], every: [0.62, 0.42], live: 0.3, marked: { size: [2, 3, 3] }, passes: { size: [1, 1, 2] } },
 });
 draft({
@@ -169,7 +169,7 @@ define('ccleaner_crosscut', {
   },
 });
 draftModule('ccleaner_crosscut', {
-  pace: 'every', excl: ['grid', 'safe'],
+  sizes: ['normal', 'heavy'], pace: 'every', excl: ['grid', 'safe'],
   knobs: { tele: [1.1, 0.8], live: 0.3, every: [1.5, 1.15], cols: 6, rows: 3, count: { size: [1, 2, 3] } },
 });
 draft({
@@ -219,7 +219,7 @@ define('ccleaner_history', {
   },
 });
 draftModule('ccleaner_history', {
-  excl: ['chase'], noMirror: true, cd: 5,
+  sizes: ['back', 'normal'], excl: ['chase'], noMirror: true, cd: 5,
   knobs: { tele: 1, dt: 0.2, arm: 0.75, live: 1.6, w: 8, rec: { size: [2.4, 3.6, 4.8] } },
 });
 draft({

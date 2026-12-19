@@ -34,7 +34,7 @@ define('gemini_pingpong', {
   },
 });
 draftModule('gemini_pingpong', {
-  pace: 'every', excl: ['dash'],
+  sizes: ['normal', 'heavy'], pace: 'every', excl: ['dash'],
   knobs: { tele: [1.1, 0.8], live: 0.22, count: { size: [2, 4, 6] }, every: [0.95, 0.65], r: { size: [66, 72, 78] } },
 });
 draft({
@@ -99,7 +99,7 @@ define('gemini_scissors', {
   },
 });
 draftModule('gemini_scissors', {
-  excl: ['beam', 'dash'], cd: 4,
+  sizes: ['normal', 'heavy'], excl: ['beam', 'dash'], cd: 4,
   knobs: { tele: [1.3, 1.0], om: [0.3, 0.45], sweep: 2.4, span: 0.42, n: { size: [1, 2, 3] }, every: [1.6, 1.2] },
 });
 draft({
@@ -147,7 +147,7 @@ define('gemini_crossfire', {
   },
 });
 draftModule('gemini_crossfire', {
-  pace: 'every', excl: ['sniper'], noMirror: true,
+  sizes: ['back', 'normal'], pace: 'every', excl: ['sniper'], noMirror: true,
   knobs: { track: [1.0, 0.75], lock: [0.7, 0.55], live: 0.22, w: 11, count: { size: [1, 2, 3] }, every: [1.5, 1.1] },
 });
 draft({
@@ -357,7 +357,7 @@ draft({
 draft({
   boss: 'gemini', id: 'tidal_any', name: 'Tidal Wave: Crosswind', kind: 'variant', cls: 'bands',
   idea: 'Три волны, каждая со случайной из четырёх сторон: следующая может прийти сбоку, пока ты смотришь на предыдущую.',
-  move: { mod: 'gemini_tidal', sizes: ['normal'], knobs: { opp: 2, count: 3 } },
+  move: { mod: 'gemini_tidal', sizes: ['normal'], knobs: { opp: 2, count: 3, gap: 68 } }, // any side: the opening is a third of a size step wider
 });
 draft({
   boss: 'gemini', id: 'tidal_upright', name: 'Tidal Wave: Upright', kind: 'variant', cls: 'bands',
