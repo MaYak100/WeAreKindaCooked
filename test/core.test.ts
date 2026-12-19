@@ -274,6 +274,14 @@ describe('attacks', () => {
       expect(gone - last, mod).toBeLessThan(STRIKE.fade + 0.02);
     }
   });
+  it('Loading Spinner: the star turns slowly from the first moment of the warning, a plain Beam Star stands still', () => {
+    const angle = (over: object, s: number) => { const e = atk('star', 0.5, { count: 1, ...over }), f = new Frame(); instantiate(e, ctx).sample(s, f); const z = f.haz[0]; return Math.atan2(z.y2 - z.y, z.x2 - z.x); };
+    expect(angle({}, 0.5)).toBeCloseTo(angle({}, 0.1), 5);
+    const spinner = BOSSES.update.uniques[0] as unknown as { knobs: { om: number[] } };
+    expect(spinner.knobs.om[1]).toBeLessThan(0.6); // not too fast: under 35 degrees a second
+    const d = Math.abs(angle({ om: 0.4 }, 0.5) - angle({ om: 0.4 }, 0.1));
+    expect(Math.min(d, Math.PI * 2 - d)).toBeCloseTo(0.16, 3);
+  });
   it('Tether: the back one is a line between the twins, the normal one goes on through them to the arena edges', () => {
     const two: SampleCtx = { ...ctx, boss: (i) => ({ x: 150 + i * 100, y: 120 }), bodies: () => 2 };
     const len = (size: Size) => { const e = atk('tether', 0.5, {}, size), f = new Frame(); instantiate(e, two).sample(e.p.tele + 0.5, f); const z = f.haz[0]; return Math.hypot(z.x2 - z.x, z.y2 - z.y); };

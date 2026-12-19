@@ -234,7 +234,7 @@ export const BOSSES: Record<BossId, BossDef> = {
     id: 'update',
     move: { speed: 12, center: 0.9, rest: [1, 2.4] },
     uniques: [
-      { mod: 'star', name: 'Loading Spinner', knobs: { count: { size: [2, 4, 6] }, every: [1.1, 0.75] } },
+      { mod: 'star', name: 'Loading Spinner', knobs: { every: [1.1, 0.75], om: [0.3, 0.42] } }, // 1 / 2 / 3 bursts like any Beam Star, but it turns like a spinner
       { mod: 'stream', name: 'Do Not Turn Off', knobs: { n: { size: [7, 9, 11] }, count: { size: [2, 3, 4] }, every: [1.4, 1.05], freeze: [1.8, 1.4], freezeFor: [1.2, 1], v: [44, 66], step: 0.21 } },
       { mod: 'dark', name: 'Restarting' },
     ],

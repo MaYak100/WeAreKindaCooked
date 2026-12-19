@@ -82,10 +82,10 @@ export const MODULES: Record<string, ModuleDef> = {
     sizes: ['normal', 'heavy'], steady: true, excl: ['beam', 'dash'], cd: 3,
     knobs: { tele: [1.2, 0.9], n: { size: [1, 2, 3] }, w: 9, om: [0.3, 0.56], live: { size: [3.5, 4.7, 5.8] } },
   },
-  /** Static star of beams that re-angles after each burst. The beams flare: `w` is the half width at the boss, `w2` 250 px away. */
+  /** Star of beams that re-angles after each burst. The beams flare: `w` is the half width at the boss, `w2` 250 px away. `om` > 0: the star turns that fast (rad/s), in the warning too. */
   star: {
     pace: 'every', excl: ['beam', 'star'],
-    knobs: { tele: [1.05, 0.62], live: STRIKE.live, n: { size: [3, 4, 5] }, w: 5, w2: 16, count: { size: [1, 2, 3] }, every: [1.15, 0.72] },
+    knobs: { tele: [1.05, 0.62], live: STRIKE.live, n: { size: [3, 4, 5] }, w: 5, w2: 16, count: { size: [1, 2, 3] }, every: [1.15, 0.72], om: 0 },
   },
   /** Preview lines rotate, slow down, stop and strike. */
   cut: {

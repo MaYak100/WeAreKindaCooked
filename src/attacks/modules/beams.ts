@@ -32,12 +32,15 @@ define('star', {
       bursts.push(a);
       a += (Math.PI / n) * rng.range(0.75, 1.25) * rng.sign();
     }
+    // om: the whole star turns slowly, from the first moment of the warning on; it strikes where it has got to.
+    const turn = p.om ? p.om * rng.sign() : 0;
     return {
       dur: (count - 1) * p.every + p.tele + p.live + 0.25,
       sample(t, f) {
         const b = ctx.boss(e.bi, e.t + t); // attached to the boss
         bursts.forEach((a0, i) => strike(t - i * p.every, p.tele, p.live, 0.25, (s, k) => {
-          for (let j = 0; j < n; j++) f.ray(b.x, b.y, a0 + (j * TAU) / n, 0, 540, p.w, s, k, st, far);
+          const a1 = a0 + turn * (t - i * p.every);
+          for (let j = 0; j < n; j++) f.ray(b.x, b.y, a1 + (j * TAU) / n, 0, 540, p.w, s, k, st, far);
         }));
       },
     };
