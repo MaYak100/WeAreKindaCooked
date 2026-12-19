@@ -139,7 +139,7 @@ export class Director {
     }
     const all = sizesOf(u), h = DIFFICULTY.heavyChance, w = { back: 1, normal: 1 - h, heavy: h };
     // A boss's own attack is never just a background, unless it is made to be one.
-    return all.filter((s) => !(unique && s === 'back' && all.length > 1) && this.fits(u.mod, s, now, budget, ignoreCd)).map((s) => ({ size: s, w: w[s] }));
+    return all.filter((s) => !(unique && s === 'back' && all.length > 1 && !u.back) && this.fits(u.mod, s, now, budget, ignoreCd)).map((s) => ({ size: s, w: w[s] }));
   }
 
   private choose(rng: Rng, now: number): Pick | null {

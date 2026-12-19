@@ -10,6 +10,7 @@ export interface Move {
   /** Display name (phase call, "killed by"). */ name?: string;
   /** Sizes of this move, if not the module's own. */ sizes?: Size[];
   /** When it gives the budget back, if not the module's own (see ModuleDef). */ free?: number;
+  /** A boss's own attack is never cast in the back size, unless it is made to be a background: then this is set. */ back?: boolean;
 }
 
 /** Meta attacks have no module of their own: the director handles them. */
@@ -38,12 +39,13 @@ export const BOSSES: Record<BossId, BossDef> = {
     id: 'defender',
     move: { speed: 22, center: 0.6, rest: [0.6, 1.6] },
     uniques: [
-      { mod: 'walls', knobs: { st: 'scan', gaps: 1, th: 6, v: [40, 66], gap: { size: [98, 84, 70] }, every: [2.3, 1.7], opp: { pick: [0, 1, 2] } } },
-      { mod: 'quarantine' },
+      { mod: 'fullscan' },
+      { mod: 'monitor', back: true },
       { mod: 'leash' },
     ],
     shared: [
-      { mod: 'ring', knobs: { n: 4, w: 9, v: [32, 54] } }, // heavy, steady "shield" pulses
+      { mod: 'walls', knobs: { st: 'scan', gaps: 1, th: 6, v: [40, 66], gap: { size: [98, 84, 70] }, every: [2.3, 1.7], opp: { pick: [0, 1, 2] } } }, // what used to be Quick Scan
+      { mod: 'ring', knobs: { n: 4, w: 8.1, v: [32, 54] } }, // heavy, steady "shield" pulses
       { mod: 'sniper', w: 0.8 },
       { mod: 'select', knobs: { w: { size: [75, 102, 135] }, h: { size: [42, 54, 71] } } },
       { mod: 'cone', w: 0.7 },
@@ -66,7 +68,8 @@ export const BOSSES: Record<BossId, BossDef> = {
       { mod: 'cut', w: 0.8 },
       { mod: 'charge', knobs: { rest: [0.35, 0.15], trail: 0 } },
       { mod: 'stalker', w: 0.7 },
-      { mod: 'ring', knobs: { n: 3, w: 6, gap: { size: [105, 87, 79] }, v: [46, 76] } }, // thinner and faster than the others
+      { mod: 'radar', w: 0.6 },
+      { mod: 'ring', knobs: { n: 3, w: 5.4, gap: { size: [110, 91, 83] }, v: [46, 76] } }, // thinner and faster than the others
     ],
   },
   firewall: {
@@ -74,13 +77,13 @@ export const BOSSES: Record<BossId, BossDef> = {
     move: { speed: 14, center: 0.85, rest: [1, 2.4] },
     uniques: [
       { mod: 'portwall' },
-      { mod: 'comb', knobs: { scroll: { pick: [0, 22] }, live: 0.46, every: [1.9, 1.35] } },
+      { mod: 'comb', knobs: { scroll: { pick: [0, 22] }, every: [1.9, 1.35] } },
       { mod: 'rain' },
     ],
     shared: [
       { mod: 'walls', knobs: { th: 9, v: [34, 52], every: [3.2, 2.4] } },
       { mod: 'turret', w: 0.8 },
-      { mod: 'ring', knobs: { n: 4, w: 11, v: [28, 44] } },
+      { mod: 'ring', knobs: { n: 4, w: 9.9, v: [28, 44] } },
       { mod: 'grid', w: 0.7 },
       { mod: 'shrink', w: 0.5 },
     ],
@@ -107,9 +110,9 @@ export const BOSSES: Record<BossId, BossDef> = {
     id: 'taskmgr',
     move: { speed: 20, center: 0.6, rest: [0.8, 1.6] },
     uniques: [
-      { mod: 'queue', sizes: ['normal', 'heavy'], knobs: { n: { size: [8, 11, 14] }, snakes: { size: [1, 1, 2] } } },
+      { mod: 'queue', back: true, knobs: { n: { size: [11, 14, 14] }, r: { size: [23, 26, 26] }, snakes: { size: [1, 2, 2] } } }, // what used to be normal and heavy, one size down
       { mod: 'tidal', knobs: { graph: 1 } },
-      { mod: 'edge', name: 'End Task', knobs: { fling: [85, 130], depth: { size: [74, 86, 98] } } },
+      { mod: 'history' },
     ],
     shared: [
       { mod: 'select', knobs: { every: [0.85, 0.55] } },
@@ -131,7 +134,7 @@ export const BOSSES: Record<BossId, BossDef> = {
     ],
     shared: [
       { mod: 'walls', knobs: { th: 11, v: [34, 54] } },
-      { mod: 'comb', w: 0.8, knobs: { strip: 26.6 } },
+      { mod: 'comb', w: 0.8, knobs: { strip: { size: [26.6, 25.8, 25.3] } } },
       { mod: 'bounce', knobs: { st: 'block', fire: 2.2 } },
       { mod: 'stream', knobs: { n: { size: [3, 4, 5] }, arc: 6.2832, every: [1.2, 0.85], step: 0.7854, v: [40, 62], r: { size: [4.5, 5.2, 6] } } },
       { mod: 'shrink', w: 0.5 },
@@ -147,11 +150,11 @@ export const BOSSES: Record<BossId, BossDef> = {
       { mod: 'context' },
     ],
     shared: [
-      { mod: 'star', knobs: { n: { size: [4, 6, 7] }, tele: [1.47, 0.87] } }, // more beams, so 1.4 times more warning
+      { mod: 'star', knobs: { n: { size: [4, 5, 6] }, tele: [1.47, 0.87] } }, // more beams, so 1.4 times more warning
       { mod: 'stream', knobs: { n: { size: [6, 8, 10] }, curve: { pick: [0.14, -0.14] }, v: [36, 54], every: [1.7, 1.2] } },
       { mod: 'radar', w: 0.7 },
       { mod: 'mark', w: 0.8 },
-      { mod: 'ring', knobs: { n: 4, gap: { size: [86, 72, 66] }, v: [30, 48], rot: { pick: [0.1, -0.1] } } },
+      { mod: 'ring', knobs: { n: 4, gap: { size: [90, 76, 69] }, v: [30, 48], rot: { pick: [0.1, -0.1] } } },
       { mod: 'islands', w: 0.6 },
     ],
   },
@@ -159,7 +162,7 @@ export const BOSSES: Record<BossId, BossDef> = {
     id: 'chatgpt',
     move: { speed: 24, center: 0.5, rest: [0.5, 1.4] },
     uniques: [
-      { mod: 'worm' },
+      { mod: 'worm', back: true },
       { meta: 'regenerate' },
       { meta: 'plugins' },
     ],
@@ -178,15 +181,15 @@ export const BOSSES: Record<BossId, BossDef> = {
     bodies: 2,
     move: { speed: 30, center: 0.3, rest: [0.2, 0.8] },
     uniques: [
-      { mod: 'tether', knobs: { on: 3.28 } },
+      { mod: 'tether', back: true, knobs: { on: 3.28 } },
       { meta: 'mirror' },
-      { mod: 'split', knobs: { hw: { size: [25, 29, 33] }, push: [38, 58] } },
+      { mod: 'split', back: true, knobs: { hw: { size: [29, 33, 33] }, push: [38, 58] } },
     ],
     shared: [
-      { mod: 'ring', knobs: { n: 4, gap: { size: [97, 81, 75] }, v: [34, 54] } },
+      { mod: 'ring', knobs: { n: 4, gap: { size: [102, 85, 79] }, v: [34, 54] } },
       { mod: 'stream', w: 0.8, knobs: { n: { size: [4, 6, 7] }, every: [1.7, 1.2], v: [36, 56] } },
       { mod: 'tidal' },
-      { mod: 'star', w: 0.8, knobs: { n: { size: [3, 4, 5] }, tele: [1.16, 0.68] } },
+      { mod: 'star', w: 0.8, knobs: { tele: [1.16, 0.68] } },
       { mod: 'charge' },
       { mod: 'select', w: 0.8 },
       { mod: 'mark', w: 0.8, knobs: { lead: 0.75 } },
@@ -199,7 +202,7 @@ export const BOSSES: Record<BossId, BossDef> = {
     uniques: [
       { mod: 'popups', knobs: { cascade: 1, count: { size: [6, 8, 10] }, every: [0.32, 0.2], live: 4.4 } },
       { mod: 'belts', name: 'Banner Carousel', knobs: { push: 0, iw: { size: [58, 64, 74] }, gap: { size: [107, 101, 92] }, axis: 0, st: 'banner' } },
-      { mod: 'bounce', name: 'Toolbars', knobs: { tail: { size: [4, 6, 7] }, fire: 0, n: { size: [1, 2, 3] }, st: 'logo', live: 7.8 } },
+      { mod: 'bounce', name: 'Toolbars', back: true, knobs: { tele: [1.2, 0.95], tail: { size: [4, 6, 7] }, fire: 0, n: { size: [2, 3, 3] }, st: 'logo', live: 7.8 } }, // back and normal, 2 and 3 of them
     ],
     shared: [
       { mod: 'stalker' }, // "are you still there?"
@@ -207,6 +210,7 @@ export const BOSSES: Record<BossId, BossDef> = {
       { mod: 'stream', knobs: { aim: 'player', n: { size: [4, 5, 6] }, arc: 1.92, seq: 0.12, step: 0, every: [2.1, 1.6], v: [46, 70], r: { size: [4.5, 5.2, 6] } } }, // sequential fan
       { mod: 'ring', knobs: { n: 3, v: [38, 60] } },
       { mod: 'charge', w: 0.7, knobs: { trail: 1 } },
+      { mod: 'walls', w: 0.8 }, // something massive: without it only Ring Wave and Banner Carousel could be heavy
     ],
   },
   ccleaner: {
@@ -214,14 +218,14 @@ export const BOSSES: Record<BossId, BossDef> = {
     move: { speed: 28, center: 0.45, rest: [0.3, 1.2] },
     uniques: [
       { mod: 'walls', name: 'Cleanup', knobs: { sway: 25.6, swayF: [1, 1.5], gaps: 2, gap: { size: [87, 74, 62] }, th: 8, every: [2.5, 1.8], v: [36, 58], st: 'brush' } },
-      { mod: 'grid', name: 'Registry', knobs: { nx: { size: [3, 4, 5] }, ny: { size: [2, 2, 3] } } },
+      { mod: 'grid', name: 'Registry', knobs: { nx: { size: [3, 4, 4] }, ny: { size: [2, 2, 3] } } }, // one more line each way than the shared one
       { mod: 'cut', name: 'Shredder', knobs: { n: { size: [2, 3, 3] } } },
     ],
     shared: [
       { mod: 'blade', knobs: { n: { size: [2, 3, 4] }, om: [0.9, 1.5] } },
       { mod: 'beams' },
       { mod: 'boomer', knobs: { n: { size: [3, 4, 5] } } },
-      { mod: 'rain', w: 0.7, knobs: { both: 0, every: [0.38, 0.22] } },
+      { mod: 'rain', w: 0.7, knobs: { ways: 1, every: [0.475, 0.275] } }, // one side: 1.25 times the bullets of the two-sided rain with the same pause
       { mod: 'charge', w: 0.8, knobs: { trail: 1 } },
       { mod: 'cone', w: 0.6 },
     ],
@@ -230,7 +234,7 @@ export const BOSSES: Record<BossId, BossDef> = {
     id: 'update',
     move: { speed: 12, center: 0.9, rest: [1, 2.4] },
     uniques: [
-      { mod: 'star', name: 'Loading Spinner', knobs: { n: { size: [3, 5, 6] }, count: { size: [2, 4, 6] }, every: [1.1, 0.75] } },
+      { mod: 'star', name: 'Loading Spinner', knobs: { count: { size: [2, 4, 6] }, every: [1.1, 0.75] } },
       { mod: 'stream', name: 'Do Not Turn Off', knobs: { n: { size: [7, 9, 11] }, count: { size: [2, 3, 4] }, every: [1.4, 1.05], freeze: [1.8, 1.4], freezeFor: [1.2, 1], v: [44, 66], step: 0.21 } },
       { mod: 'dark', name: 'Restarting' },
     ],
@@ -249,7 +253,7 @@ export const BOSSES: Record<BossId, BossDef> = {
 /** Any boss may also throw one of these in (rarely), so no moveset is fully predictable. */
 export const WILDCARDS: Move[] = [
   { mod: 'ring' }, { mod: 'walls' }, { mod: 'stream' }, { mod: 'queue' }, { mod: 'mark' }, { mod: 'select' }, { mod: 'charge' },
-  { mod: 'cut' }, { mod: 'homing' }, { mod: 'zip' }, { mod: 'turret' }, { mod: 'leash' }, { mod: 'islands' }, { mod: 'vise' }, { mod: 'belts' }, { mod: 'tidal' },
+  { mod: 'cut' }, { mod: 'homing' }, { mod: 'zip' }, { mod: 'turret' }, { mod: 'islands' }, { mod: 'belts' }, { mod: 'tidal' }, // never a boss's own attack: Real-time Protection and Sandbox stay with their bosses
 ];
 export const WILDCARD_CHANCE = 0.12;
 export const BOSS_IDS = Object.keys(BOSSES) as BossId[];

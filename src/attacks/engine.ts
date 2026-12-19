@@ -54,7 +54,8 @@ export interface HostApi {
 }
 
 export type EntType = 'homing' | 'stalker' | 'worm' | 'collector';
-export interface EntDef { r: number; v: number; turn: number; life: number; tele: number; trail: number; target: string }
+/** lean: it aims this share of the way from its target to the middle of the left (< 0) or the right (> 0) half of the arena. */
+export interface EntDef { r: number; v: number; turn: number; life: number; tele: number; trail: number; target: string; lean: number }
 
 export interface Inst {
   /** Seconds until nothing is left. Infinity = until the boss dies. */

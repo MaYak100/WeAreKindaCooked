@@ -63,44 +63,6 @@ draft({
   move: { mod: 'taskmgr_row' },
 });
 
-// ---- CPU History: the usage graph scrolls through the arena; the line goes through the corridor above it (and below the ceiling).
-define('taskmgr_cave', {
-  make(_e, p, rng) {
-    const cell = p.cell, N = Math.ceil((W + p.v * p.live) / cell) + 2;
-    const lo = p.open / 2 + 10, hi = H - p.open / 2 - 10, mid = (lo + hi) / 2, amp = (hi - lo) / 2;
-    // Two slow waves: the corridor never climbs faster than about half the car's speed.
-    const l1 = rng.range(70, 90), l2 = rng.range(36, 44), f1 = rng.angle(), f2 = rng.angle();
-    const c = Array.from({ length: N }, (_, j) => {
-      const u = j * cell;
-      return clamp(mid + amp * (0.62 * Math.sin(u / l1 + f1) + 0.38 * Math.sin(u / l2 + f2)) + rng.range(-4, 4), lo, hi);
-    });
-    return {
-      dur: p.tele + p.live + 0.15,
-      sample(t, f) {
-        strike(t, p.tele, p.live, 0.15, (s, k) => {
-          const sh = s === Tele ? 0 : p.v * (s === Live ? k : p.live);
-          for (let j = 0; j < N; j++) {
-            const x = (j + 0.5) * cell - sh;
-            if (x < -cell || x > W + cell) continue;
-            const top = c[j] + p.open / 2, bot = c[j] - p.open / 2;
-            f.rect(x, (top + H) / 2, cell / 2 + 0.5, (H - top) / 2, 0, s, k, 'bar');
-            if (p.roof) f.rect(x, bot / 2, cell / 2 + 0.5, bot / 2, 0, s, k, 'bar');
-          }
-        });
-      },
-    };
-  },
-});
-draftModule('taskmgr_cave', {
-  sizes: ['normal', 'heavy'], excl: ['lane', 'safe', 'grid'], noMirror: true, cd: 8,
-  knobs: { tele: [1.6, 1.2], v: [30, 46], live: 6, cell: 14, open: { size: [118, 108, 96] }, roof: { size: [0, 1, 1] } },
-});
-draft({
-  boss: 'taskmgr', id: 'cave', name: 'CPU History', kind: 'new', cls: 'screen',
-  idea: 'График загрузки ползёт справа налево через всю арену: снизу пики, на обычной и тяжёлой ещё и потолок. Нужно держаться в коридоре, который плавно гуляет вверх-вниз. Единственная атака, где опасна большая часть экрана и при этом надо ехать по маршруту, а не стоять в безопасном месте.',
-  move: { mod: 'taskmgr_cave' },
-});
-
 // ---- Not Responding: a hung window leaves copies of itself behind. Every car leaves a ribbon that goes live a moment later.
 define('taskmgr_hang', {
   plan(h, e) { e.d.tg = ids(h); },

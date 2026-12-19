@@ -81,7 +81,7 @@ const bossId = (q.get('boss') ?? 'defender') as BossId;
 const boss = BOSS_TEXT[bossId];
 
 /** Sample builds: many kinds (capped on the HUD), a repeat, a short one, none. */
-const BUILDS = [['ram', 'shield', 'overclock', 'overclock', 'zip', 'cron'], ['wipe', 'boost', 'boost', 'grip'], ['phase', 'medic'], []];
+const BUILDS = [['ram', 'shield', 'overclock', 'overclock', 'zip', 'cron'], ['wipe', 'boost', 'boost', 'grip'], ['phase', 'iframes'], []];
 
 function hudPlayers(t: number): HudPlayer[] {
   const all: HudPlayer[] = [

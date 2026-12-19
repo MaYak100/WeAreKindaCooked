@@ -12,7 +12,7 @@ export interface UpgradeDef {
   ability?: AbilityId;
   mod?: {
     maxHp?: number; speed?: number; grip?: number; turn?: number; boost?: number; charge?: number;
-    iframes?: number; reviveSpeed?: number; abilityCd?: number; hitbox?: number;
+    iframes?: number; abilityCd?: number; hitbox?: number;
   };
 }
 
@@ -24,7 +24,6 @@ export const UPGRADES: UpgradeDef[] = [
   { id: 'boost', name: 'Buffer Overflow', desc: '+30% drift boost strength.', tag: 'PASSIVE', glyph: '!!>', max: 3, mod: { boost: 1.3 } },
   { id: 'charge', name: 'Pre-fetch', desc: 'Drift charges 40% faster.', tag: 'PASSIVE', glyph: '~~>', max: 2, mod: { charge: 1.4 } },
   { id: 'iframes', name: 'Race Condition', desc: '+0.5 s of invulnerability after a hit.', tag: 'PASSIVE', glyph: '?=?', max: 2, mod: { iframes: 0.5 } },
-  { id: 'medic', name: 'Recycle Bin Access', desc: 'You restore friends 40% faster.', tag: 'PASSIVE', glyph: '(+)', max: 2, mod: { reviveSpeed: 1.4 } },
   { id: 'zip', name: 'Archived', desc: '-15% hitbox. You are now a .zip.', tag: 'PASSIVE', glyph: '>.<', max: 2, mod: { hitbox: 0.85 } },
   { id: 'phase', name: 'Null Pointer', desc: 'Ability: stop existing for 0.8 s. Nothing can hit you.', tag: 'ABILITY', glyph: '0x0', max: 1, ability: 'phase' },
   { id: 'ebrake', name: 'Ctrl+Z', desc: 'Ability: spin around on the spot and launch with a full boost.', tag: 'ABILITY', glyph: '<-|', max: 1, ability: 'ebrake' },

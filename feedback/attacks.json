@@ -973,5 +973,36 @@
         "at": "2026-12-18T16:10:23.887Z"
       }
     }
+  },
+  "draft/firewall/ways_rain_1": {
+    "attack": "Направления: Bullet Rain: One Side",
+    "kind": "small. Все пули с одной стороны. Самый читаемый вариант, поэтому пуль больше всего: 1,25 от дождя в игре (это «1» на шкале).",
+    "module": "rain",
+    "note": "",
+    "at": "2026-12-19T19:34:29.721Z",
+    "marks": {
+      "solo-1-back": {
+        "difficulty": 0,
+        "quality": 3,
+        "hits": 1,
+        "damage": 34,
+        "damageOther": 0,
+        "outsideSec": 9,
+        "seconds": 27,
+        "boss": "Windows Firewall",
+        "knobs": {
+          "tele": 0.988,
+          "v": 36.587,
+          "every": 0.491,
+          "thin": 2,
+          "live": 4.1,
+          "r": 5,
+          "lane": 34,
+          "axis": -1,
+          "ways": 1
+        },
+        "at": "2026-12-19T19:34:29.721Z"
+      }
+    }
   }
 }

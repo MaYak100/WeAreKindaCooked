@@ -1,3 +1,4 @@
+import { WAYS } from '../../config/game';
 import { define } from '../engine';
 import { Fade, Live, Tele } from '../frame';
 import { H, TAU, W, axRect, clamp, clamp01, dots, farCorner, fold, gapRing, solidParts, strike } from '../util';
@@ -5,13 +6,15 @@ import { H, TAU, W, axRect, clamp, clamp01, dots, farCorner, fold, gapRing, soli
 define('ring', {
   make(e, p, rng, ctx) {
     const n = Math.round(p.n), count = Math.round(p.count);
-    const gh = p.gap / 2 / 90;
-    const inward = p.dir < 0;
+    // ways: 1 every ring the way `dir` says, 2 in turn outwards and inwards, 4 each one at random.
+    const ways = Math.round(p.ways || 1);
+    const gh = (p.gap * WAYS.gap(ways, 1, p.anyGap || 1)) / 2 / 90;
     const R0 = 22;
-    const rings = [] as { t: number; g: number; x: number; y: number; end: number; far: number }[];
+    const rings = [] as { t: number; g: number; x: number; y: number; end: number; far: number; inward: boolean }[];
     let g = rng.angle();
     for (let i = 0; i < count; i++) {
       const t = p.tele + i * p.every;
+      const inward = ways === 4 ? rng.chance(0.5) : (p.dir < 0) !== (ways === 2 && i % 2 === 1);
       const b = ctx.boss(e.bi, e.t + (i === 0 ? 0 : t));
       // Each next ring moves its gaps, but never further than a car can drive in the meantime.
       if (i > 0) g += rng.sign() * rng.range(0.35, Math.min(Math.PI / Math.max(1, n), 0.75 * p.every));
@@ -19,14 +22,14 @@ define('ring', {
       const dist = inward ? far - 12 : far + p.w + 4 - R0;
       const a = p.acc;
       const dur = a > 0 ? (-p.v + Math.sqrt(p.v * p.v + 2 * a * dist)) / a : dist / p.v;
-      rings.push({ t, g, x: b.x, y: b.y, end: t + dur, far });
+      rings.push({ t, g, x: b.x, y: b.y, end: t + dur, far, inward });
     }
     const rad = (q: (typeof rings)[0], s: number) => {
       const d = p.v * s + 0.5 * p.acc * s * s;
-      return inward ? q.far - d : R0 + d;
+      return q.inward ? q.far - d : R0 + d;
     };
     return {
-      dur: rings[count - 1].end,
+      dur: Math.max(...rings.map((q) => q.end)),
       sample(t, f) {
         for (const q of rings) {
           const s = t - q.t;
@@ -38,7 +41,7 @@ define('ring', {
             for (let i = 0; i < n; i++) {
               const base = q.g + (i * TAU) / n;
               dots(f, 12, k, (u) => {
-                const r = inward ? q.far * (1 - u * 0.9) : R0 + u * (q.far - R0);
+                const r = q.inward ? q.far * (1 - u * 0.9) : R0 + u * (q.far - R0);
                 const tt = Math.abs(r - rad(q, 0)) / p.v;
                 const a = base + p.rot * tt;
                 return [q.x + Math.cos(a) * r, q.y + Math.sin(a) * r];
@@ -59,8 +62,8 @@ define('walls', {
     const count = Math.round(p.count), gaps = Math.max(1, Math.round(p.gaps));
     const ax0 = p.axis < 0 ? rng.int(0, 1) : p.axis;
     const side0 = rng.int(0, 1);
-    // Walls from any of the four sides cut the arena into cells, so their openings are wider.
-    const gap = p.gap * (p.opp > 1 ? p.anyGap || 1 : 1);
+    // One side is the easiest; opposite or crossing sides, and then any of the four, get wider openings (WAYS).
+    const gap = p.gap * WAYS.gap(p.opp > 1 ? 4 : p.cross ? 3 : p.opp ? 2 : 1, 1, p.anyGap || 1);
     const list = [] as { t: number; ax: number; side: number; c: number[]; ph: number; end: number }[];
     let c = 0;
     for (let i = 0; i < count; i++) {
@@ -147,28 +150,33 @@ define('portwall', {
 
 define('tidal', {
   make(_e, p, rng) {
-    const ax = p.axis < 0 ? rng.int(0, 1) : p.axis, count = Math.round(p.count);
-    const L = ax === 0 ? W : H, len = ax === 0 ? H : W;
-    const N = Math.round(len / 12), cell = len / N;
+    const ax0 = p.axis < 0 ? rng.int(0, 1) : p.axis, count = Math.round(p.count);
+    // ways: 1 every wave from one side, 2 from opposite sides in turn (the numbers are tuned for it), 3 in turn along and across, 4 each from a random side.
+    const ways = Math.round(p.ways || 2), gap = p.gap * WAYS.gap(ways, 2, p.anyGap || 1);
+    // Which side "one side" is: random. With opposite sides the first wave comes from the left or the top, as it always did.
+    const side0 = ways === 1 || ways === 3 ? rng.int(0, 1) : 0;
     const bands = Array.from({ length: count }, (_, i) => {
+      const ax = ways === 4 ? rng.int(0, 1) : ways === 3 ? (ax0 + i) % 2 : ax0;
+      const side = ways === 4 ? rng.int(0, 1) : ways === 2 ? i % 2 : side0;
+      const L = ax === 0 ? W : H, len = ax === 0 ? H : W;
+      const N = Math.round(len / 12), cell = len / N;
       const c = rng.range(0.22, 0.78);
       const th = Array.from({ length: N }, (_, j) => {
         const d = Math.abs((j + 0.5) / N - c);
         // The wave breaks at its narrowest place: that opening is the way through.
-        if (d * len < wide(p.gap, ax) / 2) return 0;
+        if (d * len < wide(gap, ax) / 2) return 0;
         const base = clamp01((d - 0.1) / 0.45);
         const jag = p.graph ? rng.range(0.72, 1.12) : 1;
         return Math.max(p.lo, p.lo + (p.hi - p.lo) * base * jag);
       });
-      return { t: p.tele + i * p.every, c: c * len, th, side: i % 2 };
+      return { t: p.tele + i * p.every, c: c * len, th, side, ax, L, N, cell, cross: (L + p.hi + 20) / p.v };
     });
-    const cross = (L + p.hi + 20) / p.v;
     return {
-      dur: p.tele + (count - 1) * p.every + cross,
+      dur: Math.max(...bands.map((b) => b.t + b.cross)),
       sample(t, f) {
         for (const b of bands) {
-          const s = t - b.t, lead = p.tele;
-          if (s < -lead || s > cross) continue;
+          const s = t - b.t, lead = p.tele, { ax, L, N, cell } = b;
+          if (s < -lead || s > b.cross) continue;
           const at = (d: number) => (b.side ? L - d : d);
           if (s < 0) {
             const k = 1 + s / lead;
@@ -186,15 +194,18 @@ define('tidal', {
 
 define('comb', {
   make(_e, p, rng) {
-    const count = Math.round(p.count), ax = p.axis < 0 ? rng.int(0, 1) : p.axis;
-    const L = ax === 0 ? W : H, len = ax === 0 ? H : W;
-    const P = p.pitch;
+    const count = Math.round(p.count), ax0 = p.axis < 0 ? rng.int(0, 1) : p.axis;
+    // ways: 1 every strike along the same axis, 3 in turn along and across, 4 each one at random. The more ways, the fewer strips.
+    const ways = Math.round(p.ways || 1);
+    const P = p.pitch / WAYS.keep(ways, 1);
     const o0 = rng.range(0, P), dir = rng.sign();
+    const axes = Array.from({ length: count }, (_, i) => (ways === 4 ? rng.int(0, 1) : ways === 3 ? (ax0 + i) % 2 : ax0));
     const total = p.tele + (count - 1) * p.every + p.live + 0.25;
     return {
       dur: total,
       sample(t, f) {
         for (let i = 0; i < count; i++) {
+          const ax = axes[i], L = ax === 0 ? W : H, len = ax === 0 ? H : W;
           strike(t - i * p.every, p.tele, p.live, 0.25, (s, k) => {
             const sc = s === Live ? dir * p.scroll * k : s === Fade ? dir * p.scroll * p.live : 0;
             const off = (((o0 + i * P * 0.5 + sc) % P) + P) % P;

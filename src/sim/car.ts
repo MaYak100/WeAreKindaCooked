@@ -4,10 +4,10 @@ import { clamp01, damp, hypot, wrapAngle } from '../core/math';
 /** Per-player numbers after upgrades. */
 export interface CarStats {
   maxHp: number; speed: number; grip: number; turn: number; boost: number; charge: number;
-  iframes: number; reviveSpeed: number; abilityCd: number; hitbox: number;
+  iframes: number; abilityCd: number; hitbox: number;
 }
 export const baseStats = (maxHp: number, iframes: number): CarStats => ({
-  maxHp, speed: 1, grip: 1, turn: 1, boost: 1, charge: 1, iframes, reviveSpeed: 1, abilityCd: 1, hitbox: 1,
+  maxHp, speed: 1, grip: 1, turn: 1, boost: 1, charge: 1, iframes, abilityCd: 1, hitbox: 1,
 });
 
 export interface CarInput { steer: number; drift: boolean; ability: boolean }

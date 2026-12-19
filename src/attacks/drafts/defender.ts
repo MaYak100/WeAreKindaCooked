@@ -2,7 +2,7 @@
 // Ideas and variations in words: docs/drafts/defender.md.
 import { draft, draftModule } from '../../config/drafts';
 import { MODULES } from '../../config/modules';
-import { define, type ModuleCode } from '../engine';
+import { define, type ModuleCode, type Params } from '../engine';
 import { Live, Tele } from '../frame';
 import { H, TAU, W, ahead, axRect, chase, clamp, clamp01, dots, farCorner, fold, hypot, pickTarget, round1, solidParts, strike } from '../util';
 
@@ -11,60 +11,19 @@ const boss = 'defender' as const;
 // ================================================================ five new attacks
 
 /**
- * Full Scan. The arena is a grid of big cells, the infected ones are shown from the start. A scan line crosses the arena column by column;
- * every infected cell it passes becomes a block that stays for `hold` seconds. Behind the line there is a maze, in front of it the plan of the maze.
- * A clean corridor through all columns always exists. dens = share of infected cells in a column, dir: 0 random, 1 / -1 fixed.
- */
-define('defender_fullscan', {
-  make(_e, p, rng) {
-    const ax = p.axis < 0 ? rng.int(0, 1) : p.axis, dir = p.dir ? Math.sign(p.dir) : rng.sign();
-    const nA = ax === 0 ? 8 : 4, nC = ax === 0 ? 4 : 8;
-    const L = ax === 0 ? W : H, len = ax === 0 ? H : W, ca = L / nA, cc = len / nC;
-    // The corridor: one clean cell per column, a step aside never diagonal.
-    const keep = Array.from({ length: nA }, () => Array<boolean>(nC).fill(false));
-    let r = rng.int(0, nC - 1);
-    for (let c = 0; c < nA; c++) {
-      if (c > 0 && rng.chance(0.45)) { const r2 = clamp(r + rng.sign(), 0, nC - 1); keep[c - 1][r2] = true; r = r2; }
-      keep[c][r] = true;
-    }
-    const k = Math.round(p.dens * nC), cells: { c: number; r: number }[] = [];
-    for (let c = 0; c < nA; c++) {
-      const free = rng.shuffle(Array.from({ length: nC }, (_, i) => i).filter((i) => !keep[c][i]));
-      for (const i of free.slice(0, k)) cells.push({ c, r: i });
-    }
-    const along = (c: number) => (dir > 0 ? (c + 0.5) * ca : L - (c + 0.5) * ca);
-    return {
-      dur: p.tele + (nA - 1) * p.every + p.hold + 0.15,
-      sample(t, f) {
-        for (const q of cells) strike(t, p.tele + q.c * p.every, p.hold, 0.15, (s, z) => axRect(f, ax, along(q.c), (q.r + 0.5) * cc, ca / 2 - 1, cc / 2 - 1, s, z, 'scan'));
-        // The scan line itself is harmless: it only shows which column is next.
-        const u = (t - p.tele) / p.every + 1;
-        if (u > 0 && u < nA) {
-          const d = dir > 0 ? u * ca : L - u * ca;
-          f.mark('line', ax === 0 ? { x: d, y: 0, x2: d, y2: H, p: 1 } : { x: 0, y: d, x2: W, y2: d, p: 1 });
-        }
-      },
-    };
-  },
-});
-draftModule('defender_fullscan', {
-  sizes: ['normal', 'heavy'], excl: ['lane', 'grid'], noMirror: true,
-  knobs: { tele: [1.6, 1.2], every: [0.62, 0.46], hold: { size: [1.2, 1.7, 2.15] }, dens: { size: [0.3, 0.4, 0.5] }, axis: -1, dir: 0 },
-});
-draft({
-  boss, id: 'fullscan', name: 'Full Scan', kind: 'new', cls: 'screen', move: { mod: 'defender_fullscan' },
-  idea: 'Карта заражённых клеток видна сразу, линия скана идёт по колонкам и превращает их в блоки, которые стоят пару секунд. Это лабиринт, который строится у тебя на глазах: проезд планируешь заранее по карте, а не ловишь щель в стене, как в Walls.',
-});
-
-/**
  * Lockdown. A box closes around one player: four walls, nothing inside. Who is inside when it shuts is locked in a cell that slowly
  * gets smaller (to `shrink` of its size); who got out in time has an obstacle. bw, bh: outer half sizes, th: half thickness of a wall.
+ * The next box is decided when the one before it has shut: whoever is locked in gets no second one, it goes to somebody else or nowhere.
  */
+const lockStep = (p: Params) => Math.max(Number(p.every), Number(p.tele) + 0.1);
 define('defender_lockdown', {
   tick(h, e, p, t) {
     for (let i = 0; i < Math.round(p.count); i++) {
-      if (e.d.k[i] || t < i * p.every) continue;
-      const tg = chase(h, e, h.rng);
+      if (e.d.k[i] || t < i * lockStep(p)) continue;
+      const boxed = (q: { x: number; y: number }) => { for (let j = 0; j < i; j++) { const c = e.d.k[j]; if (c?.length && Math.abs(q.x - c[0]) < p.bw && Math.abs(q.y - c[1]) < p.bh) return true; } return false; };
+      const first = chase(h, e, h.rng), tg = first && !boxed(first) ? first : h.targets().find((q) => !boxed(q));
+      // Nobody free to lock (or nobody at all after the first box): this box does not come.
+      if (!tg && (i > 0 || h.targets().length)) { h.patch(e, i, []); continue; }
       const c = tg ? ahead(tg, 0.25) : [h.rng.range(80, W - 80), h.rng.range(60, H - 60)];
       h.patch(e, i, [round1(clamp(c[0], p.bw + 2, W - p.bw - 2)), round1(clamp(c[1], p.bh + 2, H - p.bh - 2))]);
     }
@@ -72,11 +31,11 @@ define('defender_lockdown', {
   make(e, p) {
     const count = Math.round(p.count);
     return {
-      dur: (count - 1) * p.every + p.tele + p.live + 0.15,
+      dur: (count - 1) * lockStep(p) + p.tele + p.live + 0.15,
       sample(t, f) {
         for (let i = 0; i < count; i++) {
           const c = e.d.k[i];
-          if (c) strike(t - i * p.every, p.tele, p.live, 0.15, (s, k) => {
+          if (c?.length) strike(t - i * lockStep(p), p.tele, p.live, 0.15, (s, k) => {
             const u = s === Live ? 1 - (1 - p.shrink) * clamp01(k / p.live) : s === Tele ? 1 : p.shrink;
             const hw = p.bw * u, hh = p.bh * u;
             f.rect(c[0], c[1] - hh, hw + p.th, p.th, 0, s, k, 'wall');
@@ -96,47 +55,6 @@ draftModule('defender_lockdown', {
 draft({
   boss, id: 'lockdown', name: 'Lockdown', kind: 'new', cls: 'flash', move: { mod: 'defender_lockdown' },
   idea: 'Вокруг одного игрока захлопывается коробка из четырёх стен. Успел выехать: коробка просто препятствие; не успел: крутишься в камере, которая медленно сжимается. Замена Quarantine: тот же смысл «изолировать», но одна понятная фигура вместо роя курсоров.',
-});
-
-/**
- * Behavior Monitor. One player is watched: the path they drive turns into a burning trail `tele` seconds later and stays `live` seconds.
- * Driving on is safe, coming back over your own path (a U-turn, a tight lap) is not. The trail hurts everybody.
- */
-define('defender_monitor', {
-  tick(h, e, p, t) {
-    const n = Math.floor(p.lay / p.step) + 1;
-    for (let i = 0; i < n; i++) {
-      if (e.d.k[i] || t < i * p.step) continue;
-      const tg = chase(h, e, h.rng);
-      h.patch(e, i, tg ? [round1(tg.x), round1(tg.y)] : []);
-    }
-  },
-  make(e, p, _rng, ctx) {
-    const n = Math.floor(p.lay / p.step) + 1;
-    return {
-      dur: (n - 1) * p.step + p.tele + p.live + 0.15,
-      sample(t, f) {
-        if (t < p.lay) {
-          const q = ctx.player(e.d.tg?.[0] ?? '');
-          if (q) f.mark('reticle', { x: q.x, y: q.y, r: 16, p: 0.6, pid: e.d.tg![0] });
-        }
-        for (let i = 1; i < n; i++) {
-          const a = e.d.k[i - 1], b = e.d.k[i];
-          // A jump (the target changed or respawned) is not a path.
-          if (!a?.length || !b?.length || hypot(b[0] - a[0], b[1] - a[1]) > 60) continue;
-          strike(t - i * p.step, p.tele, p.live, 0.15, (s, k) => f.beam(a[0], a[1], b[0], b[1], p.r, s, k, 'trail'));
-        }
-      },
-    };
-  },
-});
-draftModule('defender_monitor', {
-  sizes: ['back', 'normal'], excl: ['chase'], noMirror: true, cd: 4,
-  knobs: { tele: [0.9, 0.7], step: 0.2, lay: { size: [3, 4.5, 6] }, live: 2.4, r: 9 },
-});
-draft({
-  boss, id: 'monitor', name: 'Behavior Monitor', kind: 'new', cls: 'chase', move: { mod: 'defender_monitor' },
-  idea: 'За одним игроком следят: дорога, по которой он проехал, через секунду загорается и горит пару секунд. Ехать вперёд безопасно, разворот и тесный круг вокруг босса бьют по себе же. Ни одна атака сейчас не делает опасным твой собственный путь.',
 });
 
 /**

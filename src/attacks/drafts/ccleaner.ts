@@ -350,7 +350,7 @@ draft({ boss, id: 'rain_down', name: 'Rain: Downpour', kind: 'variant', cls: 'sm
   idea: 'Всегда сверху вниз: короткий путь (252 px), больше капель на шаг, едешь по горизонтали между каплями.' });
 draft({ boss, id: 'rain_side', name: 'Rain: Crosswind', kind: 'variant', cls: 'small', move: { mod: 'rain', knobs: { ...rain(), axis: 0 } },
   idea: 'Всегда сбоку: капли идут через всю длинную арену, их видно задолго, уклоняешься вверх-вниз.' });
-draft({ boss, id: 'rain_both', name: 'Rain: Two Sides', kind: 'variant', cls: 'small', move: { mod: 'rain', knobs: { ...rain(), both: 1 } },
+draft({ boss, id: 'rain_both', name: 'Rain: Two Sides', kind: 'variant', cls: 'small', move: { mod: 'rain', knobs: { ...rain(), ways: 2 } },
   idea: 'С двух противоположных сторон навстречу, в полуполосах: плотность в середине вдвое выше, у краёв тише.' });
 
 // Copy of rain. mode 0: as rain. mode 1 "curtain": every step a whole row of drops with `free` lanes left open; the gap moves one lane at most.
@@ -413,7 +413,7 @@ define('ccleaner_rain', {
 draftModule('ccleaner_rain', { ...MODULES.rain, knobs: { ...MODULES.rain.knobs, mode: 0, free: 2 } });
 draft({ boss, id: 'rain_curtain', name: 'Rain: Curtain', kind: 'variant', cls: 'bands', move: { mod: 'ccleaner_rain', knobs: { ...rain(), mode: 1, r: 10, every: [1.5, 1.1], free: 2 } },
   idea: 'Не отдельные капли, а ряды крупных капель во всю ширину с просветом в две полосы; просвет сдвигается не дальше одной полосы за ряд. Стены из пуль: проход виден, по нему едешь змейкой.' });
-draft({ boss, id: 'rain_wet', name: 'Rain: Wet Lanes', kind: 'variant', cls: 'small', move: { mod: 'ccleaner_rain', knobs: { ...rain(), mode: 2 } },
+draft({ boss, id: 'rain_wet', name: 'Rain: Wet Lanes', kind: 'variant', cls: 'small', move: { mod: 'ccleaner_rain', knobs: { ...rain(), every: [0.38, 0.22], mode: 2 } },
   idea: 'Дождь идёт только в каждой второй полосе, их показывает предупреждение; сухие полосы безопасны. Встал в сухую и жди, или пересекай мокрые между каплями.' });
 
 // =====================================================================================================================

@@ -20,6 +20,8 @@ export interface Draft {
   cls: 'screen' | 'bands' | 'small' | 'flash' | 'chase' | 'force';
   /** For the author, in Russian, one or two sentences: what happens and what it gives that no other attack does. */
   idea: string;
+  /** Its own heading in the lab instead of the boss's: a family of candidates that belongs to no boss. */
+  group?: string;
   move: Move;
 }
 

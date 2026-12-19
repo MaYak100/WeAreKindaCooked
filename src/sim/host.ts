@@ -33,8 +33,11 @@ const NET_PATHS: NetPath[] = ['direct', 'relay', 'local', 'unknown'];
 /** `damage`: boss HP this player took away. `hurt`: HP they lost. */
 interface Stats { distance: number; laps: number; hits: number; deaths: number; revives: number; killer: string; damage: number; hurt: number }
 const newStats = (): Stats => ({ distance: 0, laps: 0, hits: 0, deaths: 0, revives: 0, killer: '', damage: 0, hurt: 0 });
-/** `by`: per rescuer, the angle driven around the scraps, how far it went each way, and the last bearing (as `Client.orbit`). `prog`: the best lap, -1..1, the sign is the direction. */
-interface Cloud { x: number; y: number; fade: number; by: Map<string, { at: number; lo: number; hi: number; last: number | null }>; prog: number }
+/**
+ * `by`: per rescuer inside the area, the bearing they came in at, the angle driven around the scraps since, how far it went each way,
+ * and the last bearing (as `Client.orbit`). `prog`: the best lap, -1..1, the sign is the direction; `from`: the bearing where it began.
+ */
+interface Cloud { x: number; y: number; fade: number; by: Map<string, { from: number; at: number; lo: number; hi: number; last: number | null }>; prog: number; from: number }
 
 /** Shared state authority. Runs next to the host's own client and talks to everybody (itself included) through messages. */
 export class Host {
@@ -442,7 +445,7 @@ export class Host {
         this.holdUntil[bi] = t0 + dur + 0.25;
       },
       spawn: (e: Atk, type: EntType, x: number, y: number, a: number, o: Partial<EntDef>) => {
-        this.ents.push({ id: this.entId++, src: e.id, type, x, y, a, age: 0, phase: 0, r: 5, v: 60, turn: 2, life: 5, tele: 1, trail: 0, target: '', ...o });
+        this.ents.push({ id: this.entId++, src: e.id, type, x, y, a, age: 0, phase: 0, r: 5, v: 60, turn: 2, life: 5, tele: 1, trail: 0, target: '', lean: 0, ...o });
       },
       clearExcept: (id) => this.clearAll([id, ...this.director!.persistentIds()]),
     };
@@ -496,26 +499,29 @@ export class Host {
   private updateClouds(dt: number) {
     const life = Math.max(CLOUD.fadeMin, CLOUD.fade - (this.tier - 1) * CLOUD.fadePerTier);
     for (const [id, c] of [...this.clouds]) {
-      let best = 0, busy = false, done = false;
+      // Scraps at a wall cannot be driven around: they crawl towards the middle until the small circle around them fits into the arena.
+      const R = CLOUD.inner;
+      if (c.x < R || c.x > ARENA.w - R || c.y < R || c.y > ARENA.h - R) {
+        const dx = ARENA.w / 2 - c.x, dy = ARENA.h / 2 - c.y, d = hypot(dx, dy) || 1;
+        c.x += (dx / d) * CLOUD.drift * dt; c.y += (dy / d) * CLOUD.drift * dt;
+      }
+      let best = 0, from = c.from, busy = false, done = false;
       for (const p of this.players.values()) {
         const k = p.car, me = p.info.id;
         if (p.state !== 'alive' || !k) { c.by.delete(me); continue; }
         const dx = k[2] - c.x, dy = k[3] - c.y, d = hypot(dx, dy);
+        // Out of the area: the lap is over, the next one starts where the rescuer comes back in.
+        if (d >= CLOUD.radius) { c.by.delete(me); continue; }
+        busy = true;
+        const a = Math.atan2(dy, dx);
         let o = c.by.get(me);
-        if (!o) c.by.set(me, o = { at: 0, lo: 0, hi: 0, last: null });
-        if (d >= CLOUD.radius) {
-          const f = Math.max(0, 1 - dt * CLOUD.decay * 6);
-          o.at *= f; o.lo *= f; o.hi *= f; o.last = null;
-        } else {
-          busy = true;
-          if (d < CLOUD.core) o.last = null;
-          else {
-            // The same count as a lap around the boss (Client.lap): a full turn from the furthest point the other way.
-            const a = Math.atan2(dy, dx);
-            if (o.last !== null) o.at += clamp(wrapAngle(a - o.last), -0.6, 0.6) * k[13];
-            o.last = a;
-            o.lo = Math.min(o.lo, o.at); o.hi = Math.max(o.hi, o.at);
-          }
+        if (!o) c.by.set(me, o = { from: a, at: 0, lo: 0, hi: 0, last: null });
+        if (d < CLOUD.core) o.last = null;
+        else {
+          // The same count as a lap around the boss (Client.lap): a full turn from the furthest point the other way.
+          if (o.last !== null) o.at += clamp(wrapAngle(a - o.last), -0.6, 0.6);
+          o.last = a;
+          o.lo = Math.min(o.lo, o.at); o.hi = Math.max(o.hi, o.at);
         }
         const fwd = o.at - o.lo, back = o.hi - o.at, prog = (fwd >= back ? fwd : -back) / TAU;
         if (Math.abs(prog) >= 1) {
@@ -526,10 +532,10 @@ export class Host {
           done = true;
           break;
         }
-        if (Math.abs(prog) > Math.abs(best)) best = prog;
+        if (Math.abs(prog) > Math.abs(best)) { best = prog; from = o.from + (fwd >= back ? o.lo : o.hi); }
       }
       if (done) continue;
-      c.prog = best;
+      c.prog = best; c.from = from;
       if (!busy) c.fade -= dt / life; // circling pauses the deletion
       if (c.fade <= 0) this.eraseCloud(id);
     }
@@ -585,7 +591,7 @@ export class Host {
         this.lastKiller = msg.by === OUTSIDE ? 'The desktop' : BOSS_TEXT[this.boss!.id].name + (p.stats.killer ? ` (${p.stats.killer})` : '');
         this.lastKillerId = msg.by === OUTSIDE ? undefined : this.boss!.id;
         const x = clamp(msg.x, 20, ARENA.w - 20), y = clamp(msg.y, 20, ARENA.h - 20);
-        this.clouds.set(from, { x, y, fade: 1, by: new Map(), prog: 0 });
+        this.clouds.set(from, { x, y, fade: 1, by: new Map(), prog: 0, from: -Math.PI / 2 });
         this.emit({ m: 'state', id: from, s: 'dead', x, y });
         break;
       }
@@ -613,7 +619,7 @@ export class Host {
     for (const p of this.players.values()) if (p.car) cars.push(p.car);
     this.emit({
       m: 'snap', t: this.now, hp: Math.max(0, Math.round(this.hp)),
-      cl: [...this.clouds].map(([id, c]) => [id, c.x, c.y, Math.round(c.fade * 1000) / 1000, Math.round(c.prog * 1000) / 1000]),
+      cl: [...this.clouds].map(([id, c]) => [id, Math.round(c.x * 10) / 10, Math.round(c.y * 10) / 10, Math.round(c.fade * 1000) / 1000, Math.round(c.prog * 1000) / 1000, Math.round(c.from * 100) / 100]),
       en: this.ents.map(packEnt), cars,
     });
   }

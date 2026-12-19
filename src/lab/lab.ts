@@ -64,7 +64,7 @@ function lines(d: Entry): Record<string, string> {
 
 /** Candidates only (/?lab=1&drafts=1): every one is an item of its own, grouped by boss. */
 function draftItems(): Item[] {
-  return DRAFTS.map((d) => ({ id: `draft/${d.boss}/${d.id}`, name: d.name, group: `${BOSS_TEXT[d.boss].name}: ${d.kind === 'new' ? 'новые' : 'вариации'}`, kind: `${d.cls}. ${d.idea}`, phase: 0, variants: [{ boss: d.boss, move: d.move }] }));
+  return DRAFTS.map((d) => ({ id: `draft/${d.boss}/${d.id}`, name: d.name, group: d.group ?? `${BOSS_TEXT[d.boss].name}: ${d.kind === 'new' ? 'новые' : 'вариации'}`, kind: `${d.cls}. ${d.idea}`, phase: 0, variants: [{ boss: d.boss, move: d.move }] }));
 }
 
 function buildItems(): Item[] {

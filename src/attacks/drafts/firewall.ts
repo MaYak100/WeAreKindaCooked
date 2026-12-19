@@ -235,10 +235,10 @@ draft({
 // =====================================================================================================================
 
 // ---- Walls. Now opp is { pick: [0, 1, 2] }: three different attacks under one name.
-draft({ boss, id: 'walls_one', name: 'Walls: One Side', kind: 'variant', cls: 'bands', idea: 'Все стены с одной стороны, одна за другой: поезд, через который едешь навстречу, ритм ровный.', move: { mod: 'walls', knobs: { opp: 0 } } });
-draft({ boss, id: 'walls_opp', name: 'Walls: Opposite', kind: 'variant', cls: 'bands', idea: 'Стены по очереди с противоположных сторон: встречаются посередине, и между двумя встречными стенами надо проходить дважды.', move: { mod: 'walls', knobs: { opp: 1 } } });
-draft({ boss, id: 'walls_any', name: 'Walls: Any Side', kind: 'variant', cls: 'bands', idea: 'Каждая стена со случайной из четырёх сторон: лёжа и стоя вперемешку, решётка, которую не выучить.', move: { mod: 'walls', knobs: { opp: 2 } } });
-draft({ boss, id: 'walls_lattice', name: 'Walls: Lattice', kind: 'variant', cls: 'bands', idea: 'Стены по очереди стоя и лёжа, все со «своего» угла: клетка сползает по диагонали в противоположный угол, уходить надо поперёк неё.', move: { mod: 'walls', knobs: { cross: 1, opp: 0 } } });
+draft({ boss, group: 'Направления', id: 'walls_one', name: 'Walls: One Side', kind: 'variant', cls: 'bands', idea: 'Все стены с одной стороны, одна за другой: поезд, через который едешь навстречу, ритм ровный.', move: { mod: 'walls', knobs: { opp: 0 } } });
+draft({ boss, group: 'Направления', id: 'walls_opp', name: 'Walls: Opposite', kind: 'variant', cls: 'bands', idea: 'Стены по очереди с противоположных сторон: встречаются посередине, и между двумя встречными стенами надо проходить дважды.', move: { mod: 'walls', knobs: { opp: 1 } } });
+draft({ boss, group: 'Направления', id: 'walls_any', name: 'Walls: Any Side', kind: 'variant', cls: 'bands', idea: 'Каждая стена со случайной из четырёх сторон: лёжа и стоя вперемешку, решётка, которую не выучить.', move: { mod: 'walls', knobs: { opp: 2 } } });
+draft({ boss, group: 'Направления', id: 'walls_lattice', name: 'Walls: Lattice', kind: 'variant', cls: 'bands', idea: 'Стены по очереди стоя и лёжа, все со «своего» угла: клетка сползает по диагонали в противоположный угол, уходить надо поперёк неё.', move: { mod: 'walls', knobs: { cross: 1, opp: 0 } } });
 draft({ boss, id: 'walls_slalom', name: 'Walls: Slalom', kind: 'variant', cls: 'bands', idea: 'Один проход и стены вдвое чаще: проходы следующих стен близко к предыдущему, получается слалом-коридор, который видно целиком заранее.', move: { mod: 'walls', knobs: { gaps: 1, every: [1.5, 1.1], count: { size: [3, 5, 7] } } } });
 
 // ---- Open Ports (portwall)

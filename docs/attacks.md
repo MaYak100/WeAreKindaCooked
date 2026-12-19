@@ -46,16 +46,27 @@ player for the whole cast (`chase`: select, cone). What grows out of the boss st
 - A size is how much and how dense, never how fast it strikes and not how thick (Comb: the pitch of the strips; Bullet Rain: how many, one radius).
 - The default pair of sizes (the author, 18.12.2026). An attack of a few small things (bullets, mines, a trail, one chaser) is back and
   normal only. A massive one that takes most of the screen or blocks the way (walls, zones, grids) is normal and heavy only. Exceptions
-  are fine, the ones already set by the author stay.
+  are fine, the ones already set by the author stay. In the game since 19.12.2026: no heavy `stream`, Zip Bomb, Planted Nodes,
+  Orbit Blade, Boomerangs, Bouncers; no back Walls, `grid`, Front Cone, Freezing Cut, Rotating Beams, Pistons, Tidal Wave, Comb,
+  Conveyor. Left with all three by the author: Bullet Rain, Ring Wave, Beam Star, Select & Delete.
 - Sizes must differ in what one frame shows (how dense, how wide), not only in how many times the attack repeats: repeats alone read as
   "three sizes, no difference".
 - An attack that is in the way more than it threatens has no heavy size (Pop-ups).
 - Lines and waves have one thickness for all sizes; the count makes the difference. Zones grow a little.
 - Pauses: x1.3 back, x1.15 normal, x1 heavy (`pace`).
 - Gaps in lying walls are wider than in upright ones by the arena's proportions.
-- Walls that come from any of the four sides (`opp: 2`) cut the arena into cells, so their openings are wider: by a third of a size step
-  on normal and half a step on heavy (`anyGap` of `walls`). The same goes for any wall-like attack with random sides.
-- A sheet that struck is gone in 0.15 s. Full-screen attacks differ by coverage, not by radius.
+- Direction variants, the `ways` knob (`WAYS` in `game.ts`): 1 everything from one side, 2 two opposite sides, 3 two perpendicular sides,
+  4 every object from a random side. One side is the easiest, so each next one is weaker in something else, on one scale: 1 / 0.8 / 0.8 / 0.7.
+  Attacks of many objects keep that share of them (Bullet Rain: bullets, Comb: strips). Walls with openings widen the openings by the
+  same share of their `anyGap` instead: with random sides by a third of a size step on normal and half a step on heavy, with two sides
+  by two thirds of that (Walls, Tidal Wave, Conveyor, Tokens, Ring Wave). The numbers in config belong to the variant the game uses
+  (Bullet Rain, Tidal Wave, Conveyor, Tokens: two sides; Comb, Ring Wave, Walls: one), the others are scaled from it in the module.
+- A strike is a moment (`STRIKE` in `game.ts`): the big flashes (Comb, the grid, Beam Star, Freezing Cut, Front Cone, Rearrange) are
+  dangerous for 0.05 s, and every sheet that struck is gone 0.05 s later. A slow frame cannot skip such a strike: the client also looks
+  at the moments between two frames. Full-screen attacks differ by coverage, not by radius.
+- A boss's own attack is never cast in the back size, unless it is made to be a background (`back: true` on the move: Tether,
+  Split View, Autocomplete, Process Queue, Toolbars).
+- What only gets in the way never hurts: Pop-ups land as a dashed outline and are solid, nothing more.
 - Numbers do not depend on the size of the team; per-player attacks say so above. An attack must be able to hit in solo: a zone under the car,
   which the car simply leaves, is not an attack. Aimed zones land where the car is going to be (`lead` as a share of the warning time).
 - Gravity is an acceleration, not a carry (`GRAVITY` in `game.ts`): the drift builds up, is a little stronger near the centre and fades when the pull is gone.
@@ -69,7 +80,8 @@ bosses out of 12).
 
 ## Candidates
 
-New attacks and variations are tried apart from the game. `/?lab=1&drafts=1` opens the lab with candidates only (`src/config/drafts.ts`,
+New attacks and variations are tried apart from the game. Direction variants of the shared attacks are one family under the heading
+«Направления» (`src/attacks/drafts/ways.ts`). `/?lab=1&drafts=1` opens the lab with candidates only (`src/config/drafts.ts`,
 one file per boss in `src/attacks/drafts/`, described in `docs/drafts/<boss>.md`, for Claude `claude-boss.md`: a `claude.md` would be read as instructions): *new* ones are modules of their own, *variations* are
 an existing module with other knobs or a copy of its code with one thing changed. Their code is loaded only in that mode and by
 `test/drafts.test.ts`. The author's marks decide; a candidate that passes is moved into `modules.ts` and `bosses.ts` by hand.
@@ -132,6 +144,19 @@ The SQL views in `worker/migrations/` flatten it. Per appearance of an attack (`
 
 `by_size` and `by_attack` divide by the number of appearances; `direct_per_player` divides by the players alive at each one.
 Both count only real players: no bots, god mode, forced boss or tier, no tabs of one browser (`real_casts`).
+
+Locally, with the noise shown: `node tools/stats.mjs pull` downloads every record into `feedback/stats/records.json` (not in git),
+`node tools/stats.mjs` prints the report; `--tier`, `--to`, `--build`, `--file` narrow it, `feedback/stats-<date>.json` are kept copies.
+
+- How far players get by tier, team and boss, and the tier curve: what a budget point takes on each tier. That curve is the norm.
+  Bosses are not levelled out: a strong boss is strong because of its attacks (the author, 19.12.2026).
+- Every attack: HP it takes itself per budget point against the norm of its tier (index 1 = worth its price), the 80 % range that
+  number could really be in, and `side`: how sure it is that the truth is on that side of 1. The author's rule for the first fixes:
+  change an attack when `side` is over a threshold. The report says how many attacks each threshold picks and how many would pass
+  by chance alone: under 90 % it is mostly chance.
+- The same against the tier curve for everything that happens while the attack holds budget (HP lost to anything, boss damage dealt):
+  denser, and it sees attacks that hurt through others (Gravity), but it is blurred by the attacks next to it.
+- What is on the screen together: 3+1, 2+2, 2+1+1.
 
 ```sh
 cd worker

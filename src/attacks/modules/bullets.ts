@@ -1,3 +1,4 @@
+import { WAYS } from '../../config/game';
 import { define } from '../engine';
 import { Live, Tele, type Frame } from '../frame';
 import { H, TAU, W, ahead, axRect, clamp, clamp01, dots, exitDist, farCorner, flyTo, fold, hypot, pickTarget, round1, strike } from '../util';
@@ -91,29 +92,39 @@ define('stream', {
 
 define('rain', {
   make(_e, p, rng) {
-    const ax = p.axis < 0 ? rng.int(0, 1) : p.axis; // direction of flight
-    const L = ax === 0 ? W : H, len = ax === 0 ? H : W;
-    const lanes = Math.floor(len / p.lane), off = (len - lanes * p.lane) / 2;
-    const shots: { t: number; c: number; d: number }[] = [];
+    // ways: 1 from one side, 2 from two opposite sides (the numbers are tuned for it), 3 from two perpendicular sides,
+    // 4 every bullet from a random side of the four. The more ways, the fewer bullets (WAYS).
+    const ways = Math.round(p.ways || 2);
+    const ax0 = p.axis < 0 ? rng.int(0, 1) : p.axis; // direction of flight
+    const long = (ax: number) => (ax === 0 ? W : H), across = (ax: number) => (ax === 0 ? H : W);
+    const lanes = (ax: number) => Math.floor(across(ax) / p.lane), off = (ax: number) => (across(ax) - lanes(ax) * p.lane) / 2;
+    // Two perpendicular sides: which end each axis starts from is random.
+    const ends = ways === 3 ? [rng.int(0, 1), rng.int(0, 1)] : [0, 0];
+    const shots: { t: number; c: number; d: number; ax: number }[] = [];
     let last = -1;
-    const gap = p.every * (p.thin || 1), n = Math.floor(p.live / gap);
+    const gap = (p.every * (p.thin || 1)) / WAYS.keep(ways, 2), n = Math.floor(p.live / gap);
     for (let i = 0; i < n; i++) {
+      const ax = ways === 4 ? rng.int(0, 1) : ways === 3 ? (ax0 + i) % 2 : ax0;
+      // Flight across the short side passes a long row of lanes: two bullets a step.
       for (let q = 0; q < (ax === 1 ? 2 : 1); q++) {
-        let l = rng.int(0, lanes - 1);
-        if (l === last) l = (l + 2) % lanes;
+        let l = rng.int(0, lanes(ax) - 1);
+        if (l === last) l = (l + 2) % lanes(ax);
         last = l;
-        // The two directions use interleaved half-lanes, so they never form a moving wall together.
-        const d = p.both ? (i + q) % 2 : 0;
-        shots.push({ t: p.tele + i * gap + rng.range(0, gap * 0.5), c: off + (l + (d ? 0.75 : 0.25)) * p.lane, d });
+        // Opposite directions use interleaved half-lanes, so they never form a moving wall together.
+        const d = ways === 4 ? rng.int(0, 1) : ways === 2 ? (i + q) % 2 : ends[ax];
+        shots.push({ t: p.tele + i * gap + rng.range(0, gap * 0.5), c: off(ax) + (l + (d ? 0.75 : 0.25)) * p.lane, d, ax });
       }
     }
+    /** The sides bullets come from: [axis, far side]. */
+    const from = ways === 4 ? [[0, 0], [0, 1], [1, 0], [1, 1]] : ways === 3 ? [[ax0, ends[ax0]], [1 - ax0, ends[1 - ax0]]] : ways === 2 ? [[ax0, 0], [ax0, 1]] : [[ax0, 0]];
     return {
       // Until the last bullet is out, not until the last one could have been fired: a thin rain ends earlier.
-      dur: shots.reduce((m, q) => Math.max(m, q.t), p.tele) + (L + 20) / p.v,
+      dur: shots.reduce((m, q) => Math.max(m, q.t + (long(q.ax) + 20) / p.v), p.tele + (long(ax0) + 20) / p.v),
       sample(t, f) {
         if (t < p.tele) {
           const k = t / p.tele;
-          for (let d = 0; d <= (p.both ? 1 : 0); d++) {
+          for (const [ax, d] of from) {
+            const L = long(ax), len = across(ax);
             axRect(f, ax, d ? L - 3 : 3, len / 2, 3, len / 2, Tele, k, 'strip');
             for (let i = 1; i < 6; i++) f.mark('flow', ax === 0 ? { x: d ? L - 18 : 18, y: (i * len) / 6, x2: d ? -1 : 1, y2: 0, p: k } : { x: (i * len) / 6, y: d ? L - 18 : 18, x2: 0, y2: d ? -1 : 1, p: k });
           }
@@ -121,10 +132,10 @@ define('rain', {
         for (const q of shots) {
           const s = t - q.t;
           if (s < 0) continue;
-          const d = -6 + p.v * s;
+          const d = -6 + p.v * s, L = long(q.ax);
           if (d > L + 10) continue;
           const a = q.d ? L - d : d;
-          if (ax === 0) f.bullet(a, q.c, p.r, 1, 'bullet'); else f.bullet(q.c, a, p.r, 1, 'bullet');
+          if (q.ax === 0) f.bullet(a, q.c, p.r, 1, 'bullet'); else f.bullet(q.c, a, p.r, 1, 'bullet');
         }
       },
     };

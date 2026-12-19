@@ -1,4 +1,4 @@
-import { ARENA } from '../config/game';
+import { ARENA, STRIKE } from '../config/game';
 import { TAU, clamp, clamp01, hypot } from '../core/math';
 import { Fade, Frame, Live, Tele } from './frame';
 import type { Atk, HostApi, Target } from './engine';
@@ -11,7 +11,7 @@ export function strike(t: number, tele: number, live: number, fade: number, cb: 
   if (t < 0) return;
   if (t < tele) cb(Tele, t / tele);
   else if (t < tele + live) cb(Live, t - tele);
-  else { fade = Math.min(fade, 0.15); if (t < tele + live + fade) cb(Fade, (t - tele - live) / fade); } // a sheet that struck is gone at once
+  else { fade = Math.min(fade, STRIKE.fade); if (t < tele + live + fade) cb(Fade, (t - tele - live) / fade); } // a sheet that struck is gone at once
 }
 
 /** Distance from a point to the farthest arena corner. */

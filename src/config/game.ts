@@ -40,6 +40,8 @@ export const PLAYER = {
   hit: 34,
   /** HP per second in lingering zones. */
   drain: 32,
+  /** Stalker Zone drains this many times faster than the other zones. */
+  stalkerDrain: 1.5,
   /** HP per second outside the window (and outside shrunken walls). */
   outside: 30,
   iframes: 1.2,
@@ -63,14 +65,17 @@ export const CLOUD = {
   fadePerTier: 1,
   /**
    * A friend is brought back by a full lap around the scraps, counted like a lap around the boss: either way, at any distance inside
-   * `radius`, and turning back takes nothing away. 90 px holds the widest circle a car can drive, a boosted one (~51 px), even when
-   * it is not centred on the scraps. A tight lap takes ~1.5 s, one along the edge of the area ~5 s.
+   * `radius`, and turning back takes nothing away. The lap starts where the rescuer drove into the area and is counted for as long
+   * as they stay in it; leaving the area starts it over. 90 px holds the widest circle a car can drive, a boosted one (~51 px), even
+   * when it is not centred on the scraps. A tight lap takes ~1.5 s, one along the edge of the area ~5 s.
    */
   radius: 90,
   /** The very middle of the scraps: no progress this close to the centre, driving over it is not half a lap. */
   core: 8,
-  /** How fast the progress goes away once the rescuer is outside the area: about 3/4 of it in a second. */
-  decay: 0.22,
+  /** The small circle drawn at the scraps, where the lap so far is shown. While it sticks out of the arena nobody could drive around the scraps... */
+  inner: 31,
+  /** ...so the scraps crawl towards the middle of the arena until it fits, px/s. */
+  drift: 5,
 };
 
 export const BOSS = {
@@ -107,6 +112,28 @@ export const bossSpawn = (i: number, n: number) => ({ x: ARENA.w / 2 + (n > 1 ? 
  * `edge`: the outer part of the radius where it fades in. `soft`: px around the centre where it fades out, so nobody is slung through it.
  */
 export const GRAVITY = { drag: 1.4, near: 0.6, edge: 0.35, soft: 26 };
+
+/**
+ * A strike is a moment: the sheet that struck is dangerous for `live` seconds and gone `fade` seconds later. The big flashes (Comb,
+ * the grid, Beam Star, Freezing Cut, Front Cone, Rearrange) use `live`; every attack's sheet leaves in `fade`.
+ */
+export const STRIKE = { live: 0.05, fade: 0.05 };
+
+/**
+ * Direction variants of one attack, the `ways` knob: 1 everything from one side, 2 from two opposite sides, 3 from two perpendicular
+ * sides, 4 every object from a random side of the four. One side is the easiest to read, so every next one gets less of something else.
+ * `amount`: how much of the attack stays against the one-sided variant (bullets a second, strips on the screen). Attacks that are
+ * walls with openings widen the openings instead, by the same share of their own `anyGap` (all of it at 4).
+ */
+export const WAYS = {
+  amount: [1, 1, 0.8, 0.8, 0.7],
+  /** How much of the attack variant `ways` keeps against variant `base`, the one the numbers in config are tuned for. */
+  keep: (ways: number, base: number) => WAYS.amount[ways] / WAYS.amount[base],
+  /** 0 for one side, 1 for random sides: the share of the full easing. */
+  level: (ways: number) => (1 - WAYS.amount[ways]) / (1 - WAYS.amount[4]),
+  /** How much wider the openings of variant `ways` are than those of `base`; `any` = how much wider they are with random sides than with one. */
+  gap: (ways: number, base: number, any = 1) => (1 + (any - 1) * WAYS.level(ways)) / (1 + (any - 1) * WAYS.level(base)),
+};
 
 /** Full laps around the boss deal bonus damage, at any distance. A tight lap takes ~2.5 s, one along the edges ~10 s, and both pay the same: being close is worth it. */
 export const LAP = {

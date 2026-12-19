@@ -1,4 +1,4 @@
-import { ARENA } from '../config/game';
+import { ARENA, PLAYER } from '../config/game';
 import { clamp, clamp01, hypot, lerp, lerpAngle, wrapAngle } from '../core/math';
 import type { EntDef, EntType, Target } from '../attacks/engine';
 import { Fade, Frame, Live, Tele } from '../attacks/frame';
@@ -23,7 +23,7 @@ export function stepEnt(e: Ent, dt: number, w: EntWorld): boolean {
   } else {
     let t = w.targets.find((q) => q.id === e.target);
     if (!t && w.targets.length) { t = w.targets[Math.floor(Math.random() * w.targets.length)]; e.target = t.id; }
-    if (t) { tx = t.x; ty = t.y; }
+    if (t) { tx = e.lean ? lerp(t.x, ARENA.w * (e.lean < 0 ? 0.25 : 0.75), Math.abs(e.lean)) : t.x; ty = t.y; }
   }
   const want = Math.atan2(ty - e.y, tx - e.x);
   e.phase += dt;
@@ -100,4 +100,5 @@ export function emitEnt(v: EntView, now: number, f: Frame) {
   const look = v.type === 'homing' ? 'missile' : v.type === 'worm' ? 'worm' : v.type === 'collector' ? 'collector' : 'stalker';
   const h = f.circle(s.x, s.y, v.r, st, p, look, s.a);
   if (v.type === 'stalker' || v.type === 'collector') h.drain = true;
+  if (v.type === 'stalker') h.rate = PLAYER.drain * PLAYER.stalkerDrain;
 }

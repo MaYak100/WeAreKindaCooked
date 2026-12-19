@@ -24,7 +24,9 @@ throws you out after a lap or two.
 **Wiping the screen.** A new third of the boss's HP does not clear the attacks. The ability *Format C:* does: 20 s of recharge, +10 s per friend.
 
 A dead friend is a pile of paper scraps: drive a full circle around it to bring them back. It is counted like a lap around the boss:
-either way, at any distance inside the dashed area (`CLOUD.radius`, 90 px), and turning back takes nothing away.
+either way, at any distance inside the dashed area (`CLOUD.radius`, 90 px), and turning back takes nothing away. The lap starts
+where you drove into the area and starts over when you leave it. Scraps at a wall crawl towards the middle until there is room
+to drive around them.
 
 All of this is shown in the menu under **Guide**; it opens by itself before the first run.
 

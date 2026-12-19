@@ -6,3 +6,5 @@ dist
 .dev.vars
 shots
 .claude/launch.json
+
+feedback/stats

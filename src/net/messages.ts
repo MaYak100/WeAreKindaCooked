@@ -3,7 +3,7 @@ import type { SkinId } from '../config/skins';
 import type { BossId, PlayerInfo, RunPhase, RunSummary } from '../core/types';
 import type { EntWire } from '../sim/ents';
 
-/** [id, t, x, y, vx, vy, angle, flags, hp, maxHp, charge, distance, hits, reviveSpeed, laps] */
+/** [id, t, x, y, vx, vy, angle, flags, hp, maxHp, charge, distance, hits, 1 (a free place: it was the revive speed), laps] */
 export type CarWire = [string, number, number, number, number, number, number, number, number, number, number, number, number, number, number];
 export const FLAG = { drift: 1, inv: 2, shield: 4, phase: 8, boost: 16 };
 
@@ -49,4 +49,4 @@ export type Msg =
   | { m: 'clr'; keep: number[]; by?: string }
   | { m: 'state'; id: string; s: PState; x: number; y: number; by?: string }
   | { m: 'picked'; n: number; of: number }
-  | { m: 'snap'; t: number; hp: number; cl: [string, number, number, number, number][]; en: EntWire[]; cars: CarWire[] };
+  | { m: 'snap'; t: number; hp: number; /** Scraps: [id, x, y, fade, lap -1..1, the bearing where the lap began]. */ cl: [string, number, number, number, number, number][]; en: EntWire[]; cars: CarWire[] };

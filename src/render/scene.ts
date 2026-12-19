@@ -492,11 +492,16 @@ export class GameScene extends Phaser.Scene {
   }
 
   private drawGhosts(c: Client, t: number) {
-    for (const v of c.clouds) if (!this.ghosts.has(v.id)) this.crumble(v.id, v.x, v.y, c.now - 1); // a cloud that existed before we joined
+    // Scraps are there only while their virus is dead: a late snapshot must not bring them back after a revive.
+    const dead = (id: string) => (id === c.selfId ? c.state : c.remotes.get(id)?.state) === 'dead';
+    for (const v of c.clouds) if (!this.ghosts.has(v.id) && dead(v.id)) this.crumble(v.id, v.x, v.y, c.now - 1); // a cloud that existed before we joined
     for (const [id, gh] of this.ghosts) {
+      if (!dead(id)) { this.ghosts.delete(id); continue; }
       const view = c.clouds.find((q) => q.id === id), age = c.now - gh.born, turn = view?.prog ?? 0, prog = Math.abs(turn), fade = view?.fade ?? 1, col = PLAYER_COLORS[gh.color], pieces = this.virus(gh.color, gh.skin).scraps;
+      // The host moves scraps away from a wall.
+      if (view) { gh.x = view.x; gh.y = view.y; }
       if (age > 0.4 && c.phase === 'fight') {
-        const R = 31, n = 18, g = this.under, top = -Math.PI / 2;
+        const R = CLOUD.inner, n = 18, g = this.under, top = view?.from ?? -Math.PI / 2; // the lap is drawn from where the rescuer came in
         // The area where a lap counts: a faint dashed edge. Straight pieces: an arc of this size is a quad as big as the whole circle (docs/architecture.md).
         const N = 36, step = TAU / N;
         g.lineStyle(1.4, col.main, 0.45);

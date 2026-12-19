@@ -136,14 +136,22 @@ define('sniper', {
 });
 
 define('tether', {
-  make(e, p, _rng, ctx) {
-    const cycle = p.tele + p.on + p.off, count = Math.round(p.count);
+  make(e, p, rng, ctx) {
+    const cycle = p.tele + p.on + p.off, count = Math.round(p.count), spare = rng.angle();
+    const twins = (t: number) => { const a = ctx.boss(0, t); return [a, ctx.bodies() > 1 ? ctx.boss(1, t) : a]; };
+    // through: the line goes on through both twins to the arena edges. Its direction is fixed for each strike, so the far ends never whip.
+    const dirs = Array.from({ length: count }, (_, i) => { const [a, b] = twins(e.t + i * cycle); return hypot(b.x - a.x, b.y - a.y) < 20 ? spare : Math.atan2(b.y - a.y, b.x - a.x); });
     return {
       dur: cycle * count - p.off + 0.3,
       sample(t, f) {
         const i = Math.floor(t / cycle);
         if (i >= count) return;
-        const a = ctx.boss(0, e.t + t), b = ctx.bodies() > 1 ? ctx.boss(1, e.t + t) : a;
+        const [a, b] = twins(e.t + t);
+        if (p.through) {
+          const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, c = Math.cos(dirs[i]) * 540, n = Math.sin(dirs[i]) * 540;
+          strike(t - i * cycle, p.tele, p.on, 0.3, (s, k) => f.beam(mx - c, my - n, mx + c, my + n, p.w, s, k, 'tether'));
+          return;
+        }
         if (hypot(a.x - b.x, a.y - b.y) < 20) return;
         strike(t - i * cycle, p.tele, p.on, 0.3, (s, k) => f.beam(a.x, a.y, b.x, b.y, p.w, s, k, 'tether'));
       },

@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { CODE, Frame, Live, Tele, hazDist, instantiate, TEMPO, resolveKnobs, sampleAll, type Atk, type SampleCtx } from '../src/attacks';
 import { BOSSES, BOSS_IDS } from '../src/config/bosses';
-import { ARENA, BOSS, CAR, CLOUD, DIFFICULTY, GRAVITY, LAP, NET, SIZES, type Size } from '../src/config/game';
+import { ARENA, BOSS, CAR, CLOUD, DIFFICULTY, GRAVITY, LAP, NET, PLAYER, SIZES, STRIKE, WAYS, type Size } from '../src/config/game';
 import { MODULES, UNIQUE_MODULES, moduleDef, sizesOf } from '../src/config/modules';
 import { Rng } from '../src/core/rng';
 import { baseStats, bumpCars, newCar, repel, stepCar } from '../src/sim/car';
 import { Host } from '../src/sim/host';
 import { Client, HARD } from '../src/sim/client';
+import { emitEnt, receiveEnts, stepEnt, type Ent, type EntView } from '../src/sim/ents';
 
 const B = { l: 0, t: 0, r: ARENA.w, b: ARENA.h };
 const ctx: SampleCtx = { boss: (_i, t) => ({ x: 200 + Math.sin(t) * 20, y: 120 }), bodies: () => 2, player: () => ({ x: 100, y: 100 }) };
@@ -229,6 +230,86 @@ describe('attacks', () => {
     expect(open(2, 'normal')).toBeCloseTo(n + (b - n) / 3, 0);
     expect(open(2, 'back')).toBeCloseTo(b, 3);
   });
+  it('direction variants: one side is the base, two sides keep 0.8 of it, random sides 0.7; openings widen by the same share', () => {
+    expect(WAYS.keep(1, 2)).toBeCloseTo(1.25, 5);
+    expect(WAYS.keep(4, 2)).toBeCloseTo(0.875, 5);
+    expect(WAYS.gap(4, 1, 1.1)).toBeCloseTo(1.1, 5);
+    expect(WAYS.gap(2, 1, 1.1)).toBeCloseTo(1 + 0.1 * (2 / 3), 5);
+    // Bullet Rain: count the bullets that ever appear, and where they fly.
+    const rain = (ways: number) => {
+      const e = atk('rain', 0.5, { ways, axis: 0 }, 'heavy'), inst = instantiate(e, ctx), f = new Frame();
+      let n = 0, down = 0, back = 0;
+      const seen = new Map<string, number>();
+      for (let t = e.p.tele; t < inst.dur; t += 0.05) {
+        f.reset(); inst.sample(t, f);
+        for (const z of f.haz) if (z.st === 'bullet') {
+          // A bullet keeps its lane: the coordinate across its flight.
+          const kx = 'x' + z.y.toFixed(2), ky = 'y' + z.x.toFixed(2);
+          for (const [k, v] of [[kx, z.x], [ky, z.y]] as [string, number][]) if (seen.has(k) && Math.abs(v - seen.get(k)!) > 0.5 && Math.abs(v - seen.get(k)!) < 6) { if (k[0] === 'y') down++; else if (v < seen.get(k)!) back++; n++; }
+          seen.set(kx, z.x); seen.set(ky, z.y);
+        }
+      }
+      return { n, down: down / n, back: back / n };
+    };
+    const one = rain(1), two = rain(2), cross = rain(3), any = rain(4);
+    expect(one.back + one.down).toBe(0);
+    expect(two.back).toBeGreaterThan(0.3);
+    expect(two.down).toBe(0);
+    expect(cross.down).toBeGreaterThan(0.2);
+    expect(any.down).toBeGreaterThan(0.2);
+    expect(any.back).toBeGreaterThan(0.1);
+  });
+  it('a strike is a moment: the big flashes are live for STRIKE.live and gone STRIKE.fade later', () => {
+    for (const mod of ['comb', 'grid', 'star', 'cut', 'tiles']) { // Front Cone is aimed by the host, it has the same timeline
+      const e = atk(mod, 0.5, { count: 1 }), inst = instantiate(e, ctx), f = new Frame();
+      let first = -1, last = -1, gone = -1;
+      for (let s = 0; s < inst.dur + 0.3; s += 0.005) {
+        f.reset(); inst.sample(s, f);
+        if (f.haz.some((z) => z.s === Live)) { if (first < 0) first = s; last = s; }
+        if (first >= 0 && gone < 0 && s > last + 0.004 && !f.haz.length) gone = s;
+      }
+      expect(first, mod).toBeGreaterThan(0.5);
+      // Lines of a grid strike one after another, 0.05 s apart; the others all at once.
+      expect(last - first, mod).toBeLessThan(mod === 'grid' ? 0.4 : STRIKE.live + 0.011);
+      expect(gone - last, mod).toBeLessThan(STRIKE.fade + 0.02);
+    }
+  });
+  it('Tether: the back one is a line between the twins, the normal one goes on through them to the arena edges', () => {
+    const two: SampleCtx = { ...ctx, boss: (i) => ({ x: 150 + i * 100, y: 120 }), bodies: () => 2 };
+    const len = (size: Size) => { const e = atk('tether', 0.5, {}, size), f = new Frame(); instantiate(e, two).sample(e.p.tele + 0.5, f); const z = f.haz[0]; return Math.hypot(z.x2 - z.x, z.y2 - z.y); };
+    expect(len('back')).toBeCloseTo(100, 3);
+    expect(len('normal')).toBeGreaterThan(ARENA.w);
+  });
+  it('Split View: the wall stands at its full width from the first moment', () => {
+    const e = atk('split', 0.5), inst = instantiate(e, ctx), f = new Frame();
+    inst.sample(e.p.tele - 0.1, f);
+    const warn = f.haz[0].x2;
+    f.reset(); inst.sample(e.p.tele + 0.02, f);
+    expect(f.haz[0].s).toBe(Live);
+    expect(f.haz[0].x2).toBe(warn);
+  });
+  it('Pop-ups never hurt: an outline where a window lands, then a solid window', () => {
+    const e = atk('popups', 0.5), f = new Frame();
+    e.d.k[0] = [100, 100, 300, 150];
+    const inst = instantiate(e, ctx);
+    let solid = false, marked = false;
+    for (let s = 0; s < inst.dur; s += 0.05) { f.reset(); inst.sample(s, f); expect(f.haz).toHaveLength(0); solid ||= f.solids.length > 0; marked ||= f.deco.some((d) => d.k === 'marquee'); }
+    expect(solid && marked).toBe(true);
+  });
+  it('two worms on one player lean to different halves; Stalker Zone drains faster than other zones', () => {
+    const ent = (lean: number): Ent => ({ id: 1, src: 1, type: 'worm', x: 224, y: 40, a: Math.PI / 2, age: 1, phase: 0, r: 7, v: 90, turn: 2.2, life: 20, tele: 0, trail: 0, target: 'a', lean });
+    const world = { targets: [{ id: 'a', x: 224, y: 126, vx: 0, vy: 0, a: 0 }], clouds: [], eatCloud: () => {} };
+    const left = ent(-0.3), right = ent(0.3), straight = ent(0);
+    // No wobble for a clean comparison: all three start at the same phase.
+    for (let i = 0; i < 40; i++) for (const q of [left, right, straight]) stepEnt(q, 0.02, world);
+    expect(left.x).toBeLessThan(straight.x - 3);
+    expect(right.x).toBeGreaterThan(straight.x + 3);
+    const views = new Map<number, EntView>(), f = new Frame();
+    receiveEnts(views, 0, [[1, 1, 100, 100, 0, 26, 2, 1, 8, 5, 0]]);
+    emitEnt(views.get(1)!, 0, f);
+    expect(f.haz[0].drain).toBe(true);
+    expect(f.haz[0].rate).toBeCloseTo(PLAYER.drain * PLAYER.stalkerDrain);
+  });
   it('a zero-length beam is a dot, not the whole arena', () => {
     const f = new Frame();
     expect(hazDist(f.beam(50, 50, 50, 50, 4, Live, 1), 300, 200)).toBeGreaterThan(200);
@@ -328,6 +409,23 @@ describe('host', () => {
       expect(seen).toBeGreaterThan(0);
     }
   });
+  it('a strike of 0.05 s does not slip between two slow frames', () => {
+    const hits = (fps: number) => {
+      let client!: Client;
+      const host: Host = new Host((m) => client.receive('h', structuredClone(m)), 11);
+      client = new Client('h', (m) => host.receive('h', m), () => {});
+      client.immortal = true;
+      host.addPlayer('h', 'h', 0, true);
+      host.tier = 4;
+      host.labPlay({ id: 'firewall', move: { mod: 'comb' }, size: 'heavy', intensity: 0.4, fight: false }, 1);
+      for (let now = 1; now < 90; now += 1 / fps) { host.update(now, 1 / fps); client.update(now, 1 / fps, { steer: 0.35, drift: false, ability: false }); }
+      return client.hits;
+    };
+    const smooth = hits(60), slow = hits(12);
+    expect(smooth).toBeGreaterThan(5);
+    // At 12 frames a second only 0.6 of such strikes would be seen without the looks in between.
+    expect(slow).toBeGreaterThan(smooth * 0.75);
+  });
   it('the budget is the same in every phase, and the window dial pulls budget time and screen time apart', () => {
     expect([1, 2, 12].map((t) => DIFFICULTY.budget(t))).toEqual([3, 4, 4]);
     expect(DIFFICULTY.holds(2, { mul: 1, shift: 0 })).toBe(2);
@@ -341,7 +439,7 @@ expect(DIFFICULTY.holds(2, { mul: 1, shift: -9 })).toBeCloseTo(2 * DIFFICULTY.wi
     expect(DIFFICULTY.holds(10, { mul: 1.2, shift: 0.2 }, true)).toBeCloseTo(12.2);
     const play = (shift: number) => {
       let client!: Client;
-      const host: Host = new Host((m) => client.receive('h', structuredClone(m)), 11);
+      const host: Host = new Host((m) => client.receive('h', structuredClone(m)), 12); // a seed where the screen is not full all the time, so that there is something to compare
       client = new Client('h', (m) => host.receive('h', m), () => {});
       client.immortal = true;
       host.addPlayer('h', 'h', 0, true);
@@ -483,6 +581,44 @@ expect(DIFFICULTY.holds(2, { mul: 1, shift: -9 })).toBeCloseTo(2 * DIFFICULTY.wi
     const far = withCloud();
     far.drive(0, 1.05, CLOUD.radius + 6);
     expect(far.state()).toBe('dead');
+  });
+  it('the lap starts where the rescuer came in, and leaving the area starts it over', () => {
+    const q = withCloud();
+    q.drive(0, 0.6, 40);
+    q.drive(0.6, 0.61, CLOUD.radius + 10); // out for a moment
+    q.drive(0.61, 1.3, 40);
+    expect(q.state()).toBe('dead'); // 1.3 laps in all, but only 0.69 since coming back in
+    q.drive(1.3, 1.66, 40);
+    expect(q.state()).toBe('alive');
+  });
+  it('the snapshot says where the lap began, and scraps at a wall crawl in until they can be driven around', () => {
+    const sent: any[] = [];
+    const host = new Host((m) => sent.push(m), 3);
+    host.addPlayer('a', 'a', 0, true); host.addPlayer('b', 'b', 1);
+    let now = 1;
+    host.start(now);
+    const car = (id: string, x: number, y: number) => host.receive(id, { m: 'car', c: [id, now, x, y, 0, 0, 0, 0, 100, 100, 0, 0, 0, 1, 0] });
+    while (host.phase !== 'fight') { now += 0.05; host.update(now, 0.05); }
+    car('a', 300, 126); car('b', 4, 126);
+    host.receive('b', { m: 'died', x: 4, y: 126, by: 0 });
+    const cloud = () => sent.filter((m) => m.m === 'snap' && m.cl.length).at(-1).cl[0];
+    for (let i = 0; i < 50; i++) { now += 0.04; host.update(now, 0.04); }
+    expect(cloud()[1]).toBeCloseTo(20 + CLOUD.drift * 2, 0); // death at a wall puts the scraps 20 px in at once
+    for (let i = 0; i < 200; i++) { now += 0.04; host.update(now, 0.04); }
+    expect(cloud()[1]).toBeGreaterThanOrEqual(CLOUD.inner - 0.3);
+    expect(cloud()[1]).toBeLessThan(CLOUD.inner + 1);
+    // The rescuer comes in from below (bearing +90 degrees) and drives a quarter of a lap.
+    const cx = cloud()[1];
+    for (let i = 0; i <= 15; i++) { now += 0.04; const a = Math.PI / 2 - (i / 15) * (Math.PI / 2); car('a', cx + Math.cos(a) * 40, 126 + Math.sin(a) * 40); host.update(now, 0.04); }
+    expect(cloud()[5]).toBeCloseTo(Math.PI / 2, 1);
+    expect(cloud()[4]).toBeCloseTo(-0.25, 1);
+  });
+  it('scraps are gone from a client the moment their virus is back', () => {
+    const c = new Client('a', () => {}, () => {});
+    c.receive('h', { m: 'snap', t: 1, hp: 100, cl: [['b', 100, 100, 1, 0.5, 0]], en: [], cars: [] });
+    expect(c.clouds).toHaveLength(1);
+    c.receive('h', { m: 'state', id: 'b', s: 'alive', x: 100, y: 100, by: 'a' });
+    expect(c.clouds).toHaveLength(0);
   });
   it('a lap around a cloud counts either way, and driving back first takes nothing away', () => {
     const back = withCloud();

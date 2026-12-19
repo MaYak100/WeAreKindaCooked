@@ -1,4 +1,4 @@
-import { ARENA, CAR, LAP, NET, PLAYER } from '../config/game';
+import { ARENA, CAR, LAP, NET, PLAYER, STRIKE } from '../config/game';
 import { ABILITIES, UPGRADES, type AbilityId } from '../config/upgrades';
 import { Frame, Live, hazDist, instantiate, sampleAll, type Running, type SampleCtx } from '../attacks';
 import { clamp, hypot, lerp, lerpAngle, TAU, wrapAngle } from '../core/math';
@@ -37,8 +37,8 @@ export interface Remote {
   buf: CarWire[];
   x: number; y: number; vx: number; vy: number; a: number; flags: number; hp: number; maxHp: number; charge: number;
 }
-/** `prog`: the lap around the scraps, -1..1, the sign is the direction (as `lapNow`). */
-export interface CloudView { id: string; x: number; y: number; fade: number; prog: number }
+/** `prog`: the lap around the scraps, -1..1, the sign is the direction (as `lapNow`). `from`: the bearing from the scraps where that lap began. */
+export interface CloudView { id: string; x: number; y: number; fade: number; prog: number; from: number }
 
 const STEP = 1 / 120;
 /** The real walls, a little way out on the desktop. */
@@ -54,6 +54,8 @@ export class Client {
   bossHp = 0;
   phaseIdx = 0;
   frame = new Frame();
+  /** Hazards of a moment between two frames (see update). */
+  private between = new Frame();
   remotes = new Map<string, Remote>();
   clouds: CloudView[] = [];
   /** The safe area: the window, or less while an attack shrinks it. Leaving it costs HP. */
@@ -162,7 +164,7 @@ export class Client {
       }
       case 'snap':
         this.bossHp = m.hp;
-        this.clouds = m.cl.map(([id, x, y, fade, prog]) => ({ id, x, y, fade, prog }));
+        this.clouds = m.cl.map(([id, x, y, fade, prog, from]) => ({ id, x, y, fade, prog, from: from ?? -Math.PI / 2 }));
         receiveEnts(this.ents, m.t, m.en);
         for (const c of m.cars) this.onCar(c); // relay for peers that cannot reach each other directly
         break;
@@ -197,6 +199,8 @@ export class Client {
   }
 
   private onState(id: string, s: PState, x: number, y: number, by?: string) {
+    // Back or deleted for good: the scraps are gone now, not when the next snapshot says so.
+    if (s !== 'dead') this.clouds = this.clouds.filter((q) => q.id !== id);
     if (id === this.selfId) {
       if (s === 'alive' && this.state !== 'alive') {
         this.car = newCar(x, y, Math.atan2(ARENA.h / 2 - y, ARENA.w / 2 - x));
@@ -263,7 +267,12 @@ export class Client {
 
     if (this.state === 'alive') {
       this.drive(dt, this.autopilot ? this.circle() : input);
-      if (this.phase === 'fight') { this.lap(); this.damage(dt); }
+      if (this.phase === 'fight') {
+        this.lap();
+        // A strike lasts STRIKE.live: on a slow frame it could fall between two looks, so the moments in between are looked at too.
+        for (let t = now - dt + STRIKE.live * 0.6; t < now - 0.005 && this.state === 'alive'; t += STRIKE.live * 0.6) { sampleAll(this.running, t, this.between); this.damage(0, this.between.haz, true); }
+        if (this.state === 'alive') this.damage(dt);
+      }
     }
     this.prevAbility = input.ability;
 
@@ -273,7 +282,7 @@ export class Client {
       const flags = (c.drifting ? FLAG.drift : 0) | (this.invuln > 0 ? FLAG.inv : 0) | (this.abilityOn > 0 && this.ability === 'shield' ? FLAG.shield : 0) |
         (this.abilityOn > 0 && this.ability === 'phase' ? FLAG.phase : 0) | (c.boost > 25 ? FLAG.boost : 0);
       this.send({ m: 'car', c: [this.selfId, Math.round(now * 1000) / 1000, r(c.x), r(c.y), r(c.vx), r(c.vy), Math.round(c.a * 100) / 100, flags, Math.ceil(this.hp), this.stats.maxHp,
-        Math.round(c.charge * 100) / 100, Math.round(this.distance), this.hits, this.stats.reviveSpeed, this.laps] }, 'all');
+        Math.round(c.charge * 100) / 100, Math.round(this.distance), this.hits, 1, this.laps] }, 'all');
     }
     this.flushDmg(now);
   }
@@ -369,16 +378,17 @@ export class Client {
     this.on({ e: 'ability', id: this.ability });
   }
 
-  private damage(dt: number) {
+  /** between: a look at a moment between two frames. Only hits count there, lingering zones are paid for once a frame. */
+  private damage(dt: number, haz = this.frame.haz, between = false) {
     if (this.god) return;
     const c = this.car, r = CAR.hitRadius * this.stats.hitbox;
     if (this.abilityOn > 0 && this.ability === 'phase') return;
     const shield = this.abilityOn > 0 && this.ability === 'shield';
     let drain = 0, drainSrc = 0;
-    if (this.outside) { drain = PLAYER.outside; drainSrc = OUTSIDE; }
-    for (const h of this.frame.haz) {
+    if (this.outside && !between) { drain = PLAYER.outside; drainSrc = OUTSIDE; }
+    for (const h of haz) {
       if (h.s !== Live || hazDist(h, c.x, c.y) > r) continue;
-      if (h.drain) { if (PLAYER.drain > drain) { drain = PLAYER.drain; drainSrc = h.src; } continue; }
+      if (h.drain) { const rate = h.rate ?? PLAYER.drain; if (!between && rate > drain) { drain = rate; drainSrc = h.src; } continue; }
       if (this.invuln > 0) continue;
       if (shield) { this.abilityOn = 0; this.invuln = this.stats.iframes; this.logDmg(h.src, h.dmg, 2); this.on({ e: 'hit', x: c.x, y: c.y, shield: true }); continue; }
       this.hp -= h.dmg;

@@ -68,3 +68,21 @@ for (const boss of BOSS_IDS) describe(`drafts of ${boss}`, () => {
     }
   });
 });
+
+describe('Lockdown', () => {
+  it('whoever is locked in a box gets no second one', () => {
+    const def = moduleDef('defender_lockdown');
+    const run = (where: (t: number) => number) => {
+      const e: Atk = { id: 1, mod: 'defender_lockdown', t: 0, seed: 5, p: resolveKnobs(def, {}, 0.5, new Rng(1), 'heavy'), bi: 0, d: { k: {} } };
+      const me = { id: 'a', x: 200, y: 120, vx: 0, vy: 0, a: 0 };
+      const h: any = { now: 0, rng: new Rng(3), targets: () => [me], clouds: () => [], boss: ctx.boss, patch: (q: Atk, k: number, v: number[]) => { q.d.k[k] = v; }, dash: () => {}, hold: () => {}, spawn: () => {}, clearExcept: () => {} };
+      CODE[e.mod].plan?.(h, e, e.p, new Rng(3));
+      for (let t = 0; t < 6; t += 0.05) { me.x = where(t); h.now = t; CODE[e.mod].tick?.(h, e, e.p, t); }
+      return e.d.k;
+    };
+    const stayed = run(() => 200), left = run((t) => (t < 0.5 ? 200 : 420));
+    expect(stayed[0]).toHaveLength(2);
+    expect(stayed[1]).toEqual([]);
+    expect(left[1]).toHaveLength(2);
+  });
+});

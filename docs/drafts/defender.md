@@ -1,5 +1,7 @@
 # Windows Defender: кандидаты и вариации
 
+> 19.12.2026: Full Scan и Behavior Monitor приняты автором и перенесены в игру вместо Quick Scan и Quarantine (`fullscan`, `monitor` в `config/modules.ts`). Стены Quick Scan остались у босса общим Walls. Ниже они описаны как были кандидатами.
+
 Код: `src/attacks/drafts/defender.ts`. Всё играется в лаборатории `/?lab=1&drafts=1`, в игре ничего нет.
 Quick Scan и Quarantine автор забраковал; замены им: Full Scan (скан), Lockdown (карантин), Behavior Monitor (защита в реальном времени).
 

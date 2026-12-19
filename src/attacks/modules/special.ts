@@ -1,6 +1,7 @@
+import { WAYS } from '../../config/game';
 import { define, type EntType } from '../engine';
 import { Fade, Live, Tele } from '../frame';
-import { H, TAU, W, ahead, clamp, clamp01, pickTarget, round1, strike } from '../util';
+import { H, TAU, W, ahead, axRect, chase, clamp, clamp01, hypot, pickTarget, round1, strike } from '../util';
 
 // ---- host-simulated things: the module only spawns them; bodies are streamed (see sim/ents.ts)
 /** Missiles on the same player turn differently, so they never fly as one. */
@@ -16,7 +17,9 @@ const spawner = (type: EntType, count: (p: any) => number, spread: number) => de
       const a = (tg ? Math.atan2(tg.y - b.y, tg.x - b.x) : h.rng.angle()) + (n > 1 ? (i / (n - 1) - 0.5) * spread : h.rng.range(-0.6, 0.6));
       const d = type === 'homing' ? 24 : 30;
       h.spawn(e, type, clamp(b.x + Math.cos(a) * d, 12, W - 12), clamp(b.y + Math.sin(a) * d, 12, H - 12), a,
-        { r: p.r, v: p.v * (i % 2 ? p.fast || 1 : 1), turn: (p.turn || 3) * (type === 'homing' ? TURNS[nth % TURNS.length] : 1), life: p.live, tele: p.tele, trail: p.trail || 0, target: tg?.id ?? '' });
+        { r: p.r, v: p.v * (i % 2 ? p.fast || 1 : 1), turn: (p.turn || 3) * (type === 'homing' ? TURNS[nth % TURNS.length] : 1), life: p.live, tele: p.tele, trail: p.trail || 0, target: tg?.id ?? '',
+          // More of them than players: those that share a player lean to different halves of the arena.
+          lean: n > ts.length ? (i % 2 ? 1 : -1) * (p.lean || 0) : 0 });
     }
   },
   make: (_e, p) => ({ dur: p.tele + p.live + (p.trail || 0) + 0.4, sample() {} }),
@@ -72,6 +75,77 @@ define('quarantine', {
   },
 });
 
+/**
+ * Full Scan. The arena is a grid of big cells, the infected ones are shown from the start. A scan line crosses the arena column by column;
+ * every infected cell it passes becomes a block that stays for `hold` seconds. Behind the line there is a maze, in front of it the plan of the maze.
+ * A clean corridor through all columns always exists. dens = share of infected cells in a column, dir: 0 random, 1 / -1 fixed.
+ */
+define('fullscan', {
+  make(_e, p, rng) {
+    const ax = p.axis < 0 ? rng.int(0, 1) : p.axis, dir = p.dir ? Math.sign(p.dir) : rng.sign();
+    const nA = ax === 0 ? 8 : 4, nC = ax === 0 ? 4 : 8;
+    const L = ax === 0 ? W : H, len = ax === 0 ? H : W, ca = L / nA, cc = len / nC;
+    // The corridor: one clean cell per column, a step aside never diagonal.
+    const keep = Array.from({ length: nA }, () => Array<boolean>(nC).fill(false));
+    let r = rng.int(0, nC - 1);
+    for (let c = 0; c < nA; c++) {
+      if (c > 0 && rng.chance(0.45)) { const r2 = clamp(r + rng.sign(), 0, nC - 1); keep[c - 1][r2] = true; r = r2; }
+      keep[c][r] = true;
+    }
+    const k = Math.round(p.dens * nC), cells: { c: number; r: number }[] = [];
+    for (let c = 0; c < nA; c++) {
+      const free = rng.shuffle(Array.from({ length: nC }, (_, i) => i).filter((i) => !keep[c][i]));
+      for (const i of free.slice(0, k)) cells.push({ c, r: i });
+    }
+    const along = (c: number) => (dir > 0 ? (c + 0.5) * ca : L - (c + 0.5) * ca);
+    return {
+      dur: p.tele + (nA - 1) * p.every + p.hold + 0.15,
+      sample(t, f) {
+        for (const q of cells) strike(t, p.tele + q.c * p.every, p.hold, 0.15, (s, z) => axRect(f, ax, along(q.c), (q.r + 0.5) * cc, ca / 2 - 1, cc / 2 - 1, s, z, 'scan'));
+        // The scan line itself is harmless: it only shows which column is next.
+        const u = (t - p.tele) / p.every + 1;
+        if (u > 0 && u < nA) {
+          const d = dir > 0 ? u * ca : L - u * ca;
+          f.mark('line', ax === 0 ? { x: d, y: 0, x2: d, y2: H, p: 1 } : { x: 0, y: d, x2: W, y2: d, p: 1 });
+        }
+      },
+    };
+  },
+});
+
+/**
+ * Behavior Monitor. One player is watched: the path they drive turns into a burning trail `tele` seconds later and stays `live` seconds.
+ * Driving on is safe, coming back over your own path (a U-turn, a tight lap) is not. The trail hurts everybody.
+ */
+define('monitor', {
+  tick(h, e, p, t) {
+    const n = Math.floor(p.lay / p.step) + 1;
+    for (let i = 0; i < n; i++) {
+      if (e.d.k[i] || t < i * p.step) continue;
+      const tg = chase(h, e, h.rng);
+      h.patch(e, i, tg ? [round1(tg.x), round1(tg.y)] : []);
+    }
+  },
+  make(e, p, _rng, ctx) {
+    const n = Math.floor(p.lay / p.step) + 1;
+    return {
+      dur: (n - 1) * p.step + p.tele + p.live + 0.15,
+      sample(t, f) {
+        if (t < p.lay) {
+          const q = ctx.player(e.d.tg?.[0] ?? '');
+          if (q) f.mark('reticle', { x: q.x, y: q.y, r: 16, p: 0.6, pid: e.d.tg![0] });
+        }
+        for (let i = 1; i < n; i++) {
+          const a = e.d.k[i - 1], b = e.d.k[i];
+          // A jump (the target changed or respawned) is not a path.
+          if (!a?.length || !b?.length || hypot(b[0] - a[0], b[1] - a[1]) > 60) continue;
+          strike(t - i * p.step, p.tele, p.live, 0.15, (s, k) => f.beam(a[0], a[1], b[0], b[1], p.r, s, k, 'trail'));
+        }
+      },
+    };
+  },
+});
+
 // ---- Garbage Collector
 define('vortex', {
   make(_e, p, rng) {
@@ -87,6 +161,36 @@ define('vortex', {
         if (t < p.tele) return;
         f.radial(x, y, -p.pull, p.r);
         f.radial(x, y, p.spin * d, p.r, true);
+      },
+    };
+  },
+});
+
+// ---- Task Manager
+/** CPU History: the usage graph scrolls through the arena; the way is the corridor above it and, with `roof`, below the ceiling. */
+define('history', {
+  make(_e, p, rng) {
+    const cell = p.cell, N = Math.ceil((W + p.v * p.live) / cell) + 2;
+    const lo = p.open / 2 + 10, hi = H - p.open / 2 - 10, mid = (lo + hi) / 2, amp = (hi - lo) / 2;
+    // Two slow waves: the corridor never climbs faster than about half the car's speed.
+    const l1 = rng.range(70, 90), l2 = rng.range(36, 44), f1 = rng.angle(), f2 = rng.angle();
+    const c = Array.from({ length: N }, (_, j) => {
+      const u = j * cell;
+      return clamp(mid + amp * (0.62 * Math.sin(u / l1 + f1) + 0.38 * Math.sin(u / l2 + f2)) + rng.range(-4, 4), lo, hi);
+    });
+    return {
+      dur: p.tele + p.live + 0.15,
+      sample(t, f) {
+        strike(t, p.tele, p.live, 0.15, (s, k) => {
+          const sh = s === Tele ? 0 : p.v * (s === Live ? k : p.live);
+          for (let j = 0; j < N; j++) {
+            const x = (j + 0.5) * cell - sh;
+            if (x < -cell || x > W + cell) continue;
+            const top = c[j] + p.open / 2, bot = c[j] - p.open / 2;
+            f.rect(x, (top + H) / 2, cell / 2 + 0.5, (H - top) / 2, 0, s, k, 'bar');
+            if (p.roof) f.rect(x, bot / 2, cell / 2 + 0.5, bot / 2, 0, s, k, 'bar');
+          }
+        });
       },
     };
   },
@@ -134,17 +238,20 @@ const TH = TOKEN.h;
 define('tokens', {
   make(_e, p, rng) {
     const rows = Math.round(p.rows), rh = H / rows, d0 = rng.sign();
+    // ways: 1 every row the same way, 2 neighbours in opposite directions (the numbers are tuned for it), 4 each row its own way.
+    const ways = Math.round(p.ways || 2), gap = p.gap * WAYS.gap(ways, 2, p.anyGap || 1);
     const lines = Array.from({ length: rows }, (_, i) => {
+      const d = ways === 4 ? rng.sign() : ways === 2 ? d0 * (i % 2 ? -1 : 1) : d0;
       const v = p.v * rng.range(0.82, 1.18), need = p.live * v;
       const words: { w: string; x: number }[] = [];
-      let x = rng.range(0, p.gap);
+      let x = rng.range(0, gap);
       while (x < need) {
         let w = rng.pick(WORDS);
         if (rng.chance(0.35)) w += ' ' + rng.pick(WORDS);
         words.push({ w, x });
-        x += wordW(w) + p.gap * rng.range(0.9, 1.4);
+        x += wordW(w) + gap * rng.range(0.9, 1.4);
       }
-      return { y: (i + 0.5) * rh, v, d: d0 * (i % 2 ? -1 : 1), words };
+      return { y: (i + 0.5) * rh, v, d, words };
     });
     return {
       dur: p.tele + Math.max(...lines.map((l) => { const q = l.words[l.words.length - 1]; return q ? (W + q.x + wordW(q.w)) / l.v : 0; })),
@@ -200,9 +307,9 @@ define('split', {
       dur: p.tele + p.live + 0.6,
       sample(t, f) {
         const s = t - p.tele;
+        // The halves get going and stop smoothly; the wall between them stands at its full width from the first moment.
         const u = s < 0 ? 0 : s < p.live ? clamp01(s / 1.2) : 1 - clamp01((s - p.live) / 0.5);
-        if (s < 0) f.rect(W / 2, H / 2, p.hw, H / 2, 0, Tele, t / p.tele, 'zone');
-        else f.rect(W / 2, H / 2, Math.max(2, p.hw * u), H / 2, 0, Live, s, 'wall');
+        strike(t, p.tele, p.live, 0.15, (st, k) => f.rect(W / 2, H / 2, p.hw, H / 2, 0, st, k, st === Tele ? 'zone' : 'wall'));
         for (const side of [-1, 1]) {
           const x = side < 0 ? W / 4 : (W * 3) / 4;
           if (s > 0 && s < p.live) f.strip(x, H / 2, W / 4, H / 2, 0, side * d * p.push * u);

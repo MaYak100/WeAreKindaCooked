@@ -5,7 +5,7 @@ export const BOSS_TEXT: Record<BossId, { name: string; title: string; quips: str
   defender: {
     name: 'Windows Defender', title: 'WinDefend.exe',
     quips: ['Came free with the PC. Still shows up to work.', 'No action needed. Except deleting you.'],
-    uniques: ['Quick Scan', 'Quarantine', 'Real-time Protection'],
+    uniques: ['Full Scan', 'Behavior Monitor', 'Real-time Protection'],
   },
   kaspersky: {
     name: 'Kaspersky', title: 'avp.exe',
@@ -25,7 +25,7 @@ export const BOSS_TEXT: Record<BossId, { name: string; title: string; quips: str
   taskmgr: {
     name: 'Task Manager', title: 'taskmgr.exe',
     quips: ['You are using 98% of the fun.', 'Not responding? It will make you respond.'],
-    uniques: ['Process Queue', 'CPU Graph', 'End Task'],
+    uniques: ['Process Queue', 'CPU Graph', 'CPU History'],
   },
   defrag: {
     name: 'Disk Defragmenter', title: 'dfrg.msc',

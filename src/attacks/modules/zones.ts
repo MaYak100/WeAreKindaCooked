@@ -1,3 +1,4 @@
+import { WAYS } from '../../config/game';
 import { define } from '../engine';
 import { Fade, Live, Tele, type Frame } from '../frame';
 import { H, TAU, W, ahead, axRect, chase, clamp, clamp01, hypot, pickTarget, round1, share, slot, strike } from '../util';
@@ -272,12 +273,13 @@ define('popups', {
       sample(t, f) {
         for (let i = 0; i < v.length; i += 2) {
           const s = t - (i / 2) * p.every, x = v[i], y = v[i + 1];
-          strike(s, p.tele, 0.16, 0.12, (q, k) => f.rect(x, y, p.w / 2, p.h / 2, 0, q, k, 'zone'));
+          // A window never hurts: the place it lands on is a dashed outline, not red paper.
+          if (s >= 0 && s < p.tele) f.mark('marquee', { x: x - p.w / 2, y: y - p.h / 2, x2: p.w, y2: p.h, p: s / p.tele, v: 'block' });
           const a = s - p.tele;
           if (a >= 0 && a < p.live + 0.3) {
             const out = clamp01((a - p.live) / 0.3);
             f.mark('window', { x, y, x2: p.w, y2: p.h, p: out > 0 ? 1 - out : clamp01(a / 0.12), v: (o + i / 2) % 6 });
-            // Solid only after the slam, so a car that was hit can still drive out.
+            // Solid a moment after it lands, so a car under it can still drive out.
             if (a > 0.16 && out <= 0) f.solid(x, y, p.w / 2, p.h / 2);
           }
         }
@@ -288,28 +290,36 @@ define('popups', {
 
 define('belts', {
   make(_e, p, rng) {
-    const ax = p.axis < 0 ? rng.int(0, 1) : p.axis;
-    const L = ax === 0 ? W : H, len = ax === 0 ? H : W;
-    const rows = Math.round(p.rows * (ax === 0 ? 1 : 1.5)), rh = len / rows, d0 = rng.sign();
-    const belts = Array.from({ length: rows }, (_, i) => {
-      const v = p.v * rng.range(0.82, 1.18), items: { at: number; w: number; k: number }[] = [];
-      // Every second belt carries nothing when belts push: somewhere to breathe.
-      if (!(p.push > 0 && i % 2 === 1)) for (let at = rng.range(0, p.gap * 0.6); at < p.live * v;) {
-        const w = Math.round(p.iw * rng.range(1 - p.vary, 1 + p.vary));
-        items.push({ at, w, k: rng.int(0, 5) });
-        at += w + p.gap * rng.range(0.85, 1.25);
-      }
-      return { c: (i + 0.5) * rh, d: d0 * (i % 2 ? -1 : 1), v, items };
+    const ax0 = p.axis < 0 ? rng.int(0, 1) : p.axis, d0 = rng.sign();
+    // ways: 1 every belt the same way, 2 neighbours in opposite directions (the numbers are tuned for it), 3 every second belt along
+    // and every second across, 4 each belt its own way. The more ways, the wider the gaps between the things (WAYS).
+    const ways = Math.round(p.ways || 2), gap = p.gap * WAYS.gap(ways, 2, p.anyGap || 1);
+    const belts = (ways === 3 ? [ax0, 1 - ax0] : [ax0]).flatMap((ax) => {
+      const L = ax === 0 ? W : H, len = ax === 0 ? H : W;
+      const rows = Math.round(p.rows * (ax === 0 ? 1 : 1.5)), rh = len / rows, hc0 = Math.min(rh / 2 - 8, 17);
+      // The free strip between two belts is `apart` times what the things would leave: they are that much thinner.
+      const hc = Math.round((rh - (rh - 2 * hc0) * (p.apart || 1)) / 2);
+      return Array.from({ length: rows }, (_, i) => i).filter((i) => ways !== 3 || i % 2 === 0).map((i) => {
+        const d = ways === 4 ? rng.sign() : ways === 2 ? d0 * (i % 2 ? -1 : 1) : d0;
+        const v = p.v * rng.range(0.82, 1.18), items: { at: number; w: number; k: number }[] = [];
+        // Every second belt carries nothing when belts push: somewhere to breathe.
+        if (!(p.push > 0 && i % 2 === 1)) for (let at = rng.range(0, gap * 0.6); at < p.live * v;) {
+          const w = Math.round(p.iw * rng.range(1 - p.vary, 1 + p.vary));
+          items.push({ at, w, k: rng.int(0, 5) });
+          at += w + gap * rng.range(0.85, 1.25);
+        }
+        return { c: (i + 0.5) * rh, d, v, items, ax, L, rh, hc };
+      });
     });
-    const hc = Math.round(Math.min(rh / 2 - 8, 17));
-    const last = Math.max(p.live, ...belts.map((b) => { const q = b.items[b.items.length - 1]; return q ? (L + q.at + q.w) / b.v : 0; }));
+    const last = Math.max(p.live, ...belts.map((b) => { const q = b.items[b.items.length - 1]; return q ? (b.L + q.at + q.w) / b.v : 0; }));
     const flow = (f: Frame, along: number, b: (typeof belts)[0], k: number, r: number) =>
-      f.mark('flow', ax === 0 ? { x: along, y: b.c, x2: b.d, y2: 0, p: k, r } : { x: b.c, y: along, x2: 0, y2: b.d, p: k, r });
+      f.mark('flow', b.ax === 0 ? { x: along, y: b.c, x2: b.d, y2: 0, p: k, r } : { x: b.c, y: along, x2: 0, y2: b.d, p: k, r });
     return {
       dur: p.tele + last,
       sample(t, f) {
-        const s = t - p.tele, n = ax === 0 ? 5 : 3;
+        const s = t - p.tele;
         for (const b of belts) {
+          const { ax, L, rh, hc } = b, n = ax === 0 ? 5 : 3;
           if (s < 0) {
             const k = t / p.tele;
             for (let i = 0; i < n; i++) flow(f, (L * (i + 0.5)) / n, b, k, p.push ? 2 : 1);

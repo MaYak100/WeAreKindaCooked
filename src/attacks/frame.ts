@@ -30,6 +30,8 @@ export interface Haz {
   dmg: number;
   /** Damage per second instead of a hit. */
   drain: boolean;
+  /** That damage per second, if not PLAYER.drain. */
+  rate?: number;
   /** Attack id. */
   src: number;
   /** Text / variant / angle for the renderer. */
