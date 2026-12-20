@@ -30,6 +30,8 @@ to drive around them.
 
 All of this is shown in the menu under **Guide**; it opens by itself before the first run.
 
+The cog in the top right corner (menu and lobby) holds the settings: the language (Russian or English) and the sound.
+
 **After a run** with two or more players everybody gets an award tag: most damage, most restores, most laps, most damage taken,
 and *Absolute* for the most damage and the most restores at once (`src/config/tags.ts`).
 
@@ -58,10 +60,11 @@ Put the tabs in separate windows: a hidden tab keeps simulating, but you cannot 
 |---|---|
 | `bot=1` | autopilot drives this tab |
 | `god=1` | no damage |
-| `lab=1&drafts=1` | the attack lab with candidate attacks only (`docs/attacks.md`, "Candidates") |
+| `lab=1` | dev server only: the attack lab with its catalogue of attacks, candidates and boss fights (`docs/attacks.md`) |
 | `boss=claude`, `tier=5` | force the boss / starting tier (host only; ids are in `src/config/bosses.ts`) |
 | `skin=sun`, `color=2`, `name=...` | override the profile |
 | `intro` | play the intro even if it was already seen |
+| `lang=en`, `lang=ru` | language of this tab (Russian by default; the cog in the menu changes it for good) |
 | `auto=solo`, `auto=host&room=ABCD`, `auto=join&room=ABCD` | skip the menu |
 
 Scripted checks in headless Chrome, with the dev server running:

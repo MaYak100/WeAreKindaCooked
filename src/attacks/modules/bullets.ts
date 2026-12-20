@@ -285,8 +285,8 @@ define('boomer', {
               f.circle(z[0], z[1], p.r, Tele, 1 + s / lead, 'blade', t * 10);
             } else {
               const u = s / p.time, z = pos(w, j, u);
-              // What is left of the way stays drawn until the blade is home.
-              dots(f, Math.max(2, Math.round(22 * (1 - u))), 1, (q) => pos(w, j, u + q * (1 - u)));
+              // What is left of the way stays drawn until the blade is home: the same dots, the blade eats them one by one.
+              dots(f, 22, 1, (q) => pos(w, j, q), u);
               f.bullet(z[0], z[1], p.r, s, 'blade', t * 12);
             }
           }

@@ -54,7 +54,9 @@ player for the whole cast (`chase`: select, cone). What grows out of the boss st
 - An attack that is in the way more than it threatens has no heavy size (Pop-ups).
 - Lines and waves have one thickness for all sizes; the count makes the difference. Zones grow a little.
 - Pauses: x1.3 back, x1.15 normal, x1 heavy (`pace`).
-- Gaps in lying walls are wider than in upright ones by the arena's proportions.
+- Gaps in lying walls are wider than in upright ones, but only by 0.7 of the arena's proportions (`LYING` in `game.ts`): x1.54, not
+  x1.78. The mean of the two stays where the full proportion had it, so a `gap` in config is not a number on the screen: an upright wall
+  opens x1.09 of it, a lying one x1.69 (Walls normal, `gap` 78: 85 and 132 px). One helper for all of them: `wide` in `attacks/util.ts`.
 - Direction variants, the `ways` knob (`WAYS` in `game.ts`): 1 everything from one side, 2 two opposite sides, 3 two perpendicular sides,
   4 every object from a random side. One side is the easiest, so each next one is weaker in something else, on one scale: 1 / 0.8 / 0.8 / 0.7.
   Attacks of many objects keep that share of them (Bullet Rain: bullets, Comb: strips). Walls with openings widen the openings by the
@@ -65,14 +67,25 @@ player for the whole cast (`chase`: select, cone). What grows out of the boss st
   dangerous for 0.05 s, and every sheet that struck is gone 0.05 s later. A slow frame cannot skip such a strike: the client also looks
   at the moments between two frames. Full-screen attacks differ by coverage, not by radius.
 - A boss's own attack is never cast in the back size, unless it is made to be a background (`back: true` on the move: Tether,
-  Split View, Autocomplete, Process Queue, Toolbars).
+  Split View, Autocomplete, Process Queue, Toolbars, Drive Wiper; Empty Bin is a background only).
 - What only gets in the way never hurts: Pop-ups land as a dashed outline and are solid, nothing more.
 - Numbers do not depend on the size of the team; per-player attacks say so above. An attack must be able to hit in solo: a zone under the car,
   which the car simply leaves, is not an attack. Aimed zones land where the car is going to be (`lead` as a share of the warning time).
-- Gravity is an acceleration, not a carry (`GRAVITY` in `game.ts`): the drift builds up, is a little stronger near the centre and fades when the pull is gone.
+- Gravity is an acceleration, not a carry (`GRAVITY` in `game.ts`): a car gathers its drift and lets go of it little by little.
+- A gravity has a speed of its own, and an attack states that speed, never a bare force (`surge` in `attacks/util.ts`): it grows smoothly
+  from zero to `g` / 1.4 px/s and is back at exactly zero before the gravity turns another way, 1.4 s each way (`GRAVITY.ramp`) unless
+  the attack leaves it less. A car that has been in it drifts at exactly that speed; one that has just entered it, or left a wall, catches
+  up in about 0.7 s. Example, Empty Bin on tier 1: `g` 63 means 45 px/s (the car drives 106); half of it 0.7 s after the bin goes live.
+- What shows a gravity rides on that speed and has no motion of its own. One without a source (`wind`) is the same all over the arena
+  and is shown by arrows, which float with the cars and stand still during the warning. One with a source (`pull`, `whirl`) is shown by
+  rings, which move along the radius as fast as a car drifts at that distance: up to 1.6 times faster near the source, slower at the
+  edge of the field; a field that turns (the vortex) shows arcs instead of whole rings.
 
 **Shared and unique.** Each boss has 3 unique attacks and 6-8 picks from 30 shared modules, re-tuned with knobs (Ring Wave is used by 10
-bosses out of 12).
+bosses out of 12). The three uniques open the phases: one is unlocked and played first in each, and the longer none of them was seen, the
+likelier they are. A boss may have more attacks of its own than three: `extra` in `bosses.ts` (CCleaner: Drive Wiper, Empty Bin). Those
+open no phase: they are in the pool from the start with a plain weight `w`, like the shared ones, so however many a boss has, its three
+phase attacks come as often as before.
 
 **Design rule: big and slow beats small and fast.** Show a maze early and let the player plan the line through it.
 
@@ -81,9 +94,10 @@ bosses out of 12).
 ## Candidates
 
 New attacks and variations are tried apart from the game. Direction variants of the shared attacks are one family under the heading
-«Направления» (`src/attacks/drafts/ways.ts`). `/?lab=1&drafts=1` opens the lab with candidates only (`src/config/drafts.ts`,
+«Направления» (`src/attacks/drafts/ways.ts`). In the catalogue of the lab every boss has a page: its own attacks that are in the game,
+then its new candidates, then the variations; families that belong to no boss lie with the shared attacks. Candidates live in `src/config/drafts.ts`,
 one file per boss in `src/attacks/drafts/`, described in `docs/drafts/<boss>.md`, for Claude `claude-boss.md`: a `claude.md` would be read as instructions): *new* ones are modules of their own, *variations* are
-an existing module with other knobs or a copy of its code with one thing changed. Their code is loaded only in that mode and by
+an existing module with other knobs or a copy of its code with one thing changed. Their code is loaded only with the lab (`src/lab/items.ts`) and by
 `test/drafts.test.ts`. The author's marks decide; a candidate that passes is moved into `modules.ts` and `bosses.ts` by hand.
 
 The plan for the pools (the author, 18.12.2026): how many bosses use an attack depends on how special it is. Plain ones up to 10 bosses,
@@ -91,11 +105,26 @@ unusual ones 3, great ones 2, and every boss has three attacks nobody else has. 
 
 ## Attack lab
 
-Press *Разбор атак* in the menu (or open `/?lab=1`). It plays every attack of every boss in a loop, one after another, at the
-strength of a chosen tier. You cannot die; hits are counted. Two marks per attack: difficulty (1-5) and the attack itself
+The lab exists on the dev server only: a production build has neither the button nor the code of the lab and the candidates
+(`import.meta.env.DEV` in `src/main.ts`). Press *Attack lab* in the menu (or open `/?lab=1`). It opens on the entry it was left on, with the
+catalogue on the screen (`src/lab/catalog.ts`, key M, the game stands still while it is open): pages on the left (fights with bosses, shared
+attacks, boss by boss), cards with a picture for everything that is not a variation, variations as a dense list under them, search over all
+pages, filters *Без оценки* and *С заметкой*. A card carries the marks made where the lab stands now (mode, tier, size). The pictures are
+not files: `src/lab/thumb.ts` plays the attack off the screen with the real host and client and draws its fullest moment, so a picture
+cannot be older than the attack.
+
+The lab plays the chosen attack in a loop at the
+strength of a chosen tier; [ and ] go to the neighbours in the order of the catalogue. You cannot die; hits are counted. Two marks per attack: difficulty (1-5) and the attack itself
 (*редизайн* to *отлично*), plus a note (the game pauses while you type). *Отдельно* plays it alone; *Как в бою* is a real fight from phase 1 to 3 (the boss loses HP, then it starts again)
 against a boss that always keeps the rated attack in the chosen size on the screen. A sound and a green slip mark the moment when the
 attack gives its budget back.
+
+*Бои с боссами*, the first page of the catalogue (and the first card of every boss's page), is a whole fight with the chosen boss as it is in the game: the director picks the
+attacks itself, nothing is held on the screen, the window and every number come from the config, the phases follow the boss's HP, and
+the tier is any (minus and plus next to the four tier buttons). You still cannot die: the panel counts how many times HP ran out, how
+many times the boss was deleted and how long the last time took, and which attacks hit most. A deleted boss comes again. Its marks are
+kept per tier (`marks["fight-5"]` of the entry `fight/<boss>`). What it does not have: the upgrades a real run would have collected by
+that tier.
 
 The dials under the budget bar work while the fight runs: *Сдвиг* (minus and equals keys) and *Множитель* (9 and 0) for all attacks of the
 tier, *Только эта атака* (comma and full stop) is `free`. The line below them says what it means for the attack on the screen, the line of
@@ -104,8 +133,8 @@ remembers the position it was made at; *как в игре* goes back to the con
 
 Marks are
 kept per mode, tier and size (`marks["layered-4-back"]`), because an attack may be dull alone and great as a layer. A shared attack is
-one entry (30 shared + 36 unique), its versions for other bosses are switched with B. The *в игру* ticks (`sizes`), the correction
-(`free`) and the dials (`windows`) are only saved there: carry them over into `modules.ts` and `game.ts` by hand. With the dev server running everything is saved to `feedback/attacks.json`; on a deployed build it stays in the browser.
+one entry (29 shared + 38 of the bosses' own), its versions for other bosses are switched with B. The *в игру* ticks (`sizes`), the correction
+(`free`) and the dials (`windows`) are only saved there: carry them over into `modules.ts` and `game.ts` by hand. Everything is saved to `feedback/attacks.json` through the dev server.
 *Скопировать новое* puts on the clipboard everything that changed since the last copy (`sent` in the file keeps track). `node tools/lab.mjs`
 checks the lab itself and saves nothing to the file.
 

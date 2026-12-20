@@ -4,7 +4,7 @@ import { draft, draftModule } from '../../config/drafts';
 import { MODULES } from '../../config/modules';
 import { CODE, define } from '../engine';
 import { Fade, Frame, Live, Tele } from '../frame';
-import { H, TAU, W, ahead, axRect, clamp, clamp01, dots, fold, pickTarget, round1, solidParts, strike } from '../util';
+import { H, TAU, W, ahead, axRect, clamp, clamp01, dots, fold, pickTarget, round1, solidParts, strike, wide } from '../util';
 
 const boss = 'mcafee' as const;
 
@@ -37,8 +37,8 @@ define('mcafee_sticky', {
     const n = Math.round(p.count), segs = Math.ceil(p.live / STEP);
     const bands = Array.from({ length: n }, (_, i) => {
       const ax = stickyAx(i), L = ax === 0 ? H : W, len = ax === 0 ? W : H;
-      // A lying band gets a wider gap, as the arena is wider than high (house rule).
-      const gh = (ax === 0 ? (p.gap * W) / H : p.gap) / 2, m = gh + 6;
+      // A lying band (ax 0 here) gets a wider gap, as the arena is wider than high (house rule, LYING in config/game.ts).
+      const gh = wide(p.gap, ax === 0 ? 1 : 0) / 2, m = gh + 6;
       return { ax, L, len, gh, m, start: rng.int(0, 1) ? p.th + 2 : L - p.th - 2, c0: rng.range(m, len - m), dir: rng.sign(), k: i === 2 ? 0.6 : 1 };
     });
     const pos = (b: (typeof bands)[0], i: number, s: number) => {

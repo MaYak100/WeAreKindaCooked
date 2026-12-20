@@ -1,8 +1,9 @@
 // Candidate attacks of this boss: see config/drafts.ts. Nothing here is in the game.
 // Kaspersky reads where a car is going (heuristics), remembers where it has been (signatures) and locks it in a box (sandbox).
+import { GRAVITY } from '../../config/game';
 import { CODE, define, type Atk, type HostApi, type Knobs, type Params, type Target } from '../engine';
 import { Live, Tele, type Frame } from '../frame';
-import { H, TAU, W, ahead, clamp, clamp01, everyone, hypot, round1, slot, solidParts, strike } from '../util';
+import { H, TAU, W, ahead, clamp, clamp01, everyone, hypot, round1, slot, solidParts, strike, surge } from '../util';
 import { draft, draftModule } from '../../config/drafts';
 
 const boss = 'kaspersky' as const;
@@ -173,11 +174,7 @@ define('kaspersky_honeypot', {
           const v = e.d.k[i], s0 = t - i * p.every;
           if (!v || s0 < 0) continue;
           strike(s0, p.tele, p.hold, 0.15, (s, k) => f.circle(v[0], v[1], p.core, s, k, 'core'));
-          if (s0 < p.tele) f.mark('swirl', { x: v[0], y: v[1], r: p.reach * 0.6, p: s0 / p.tele, v: 0, x2: -1 });
-          else if (s0 < p.tele + p.hold) {
-            f.radial(v[0], v[1], -p.g, p.reach);
-            f.mark('swirl', { x: v[0], y: v[1], r: p.reach, p: ((s0 - p.tele) * 0.5) % 1, v: 0, x2: -1 });
-          }
+          if (s0 < p.tele + p.hold) f.pull(v[0], v[1], p.reach, surge({ v: 0, dv: 0, x: 0 }, s0, p.tele, p.tele + p.hold, -p.g / GRAVITY.drag), 0, clamp01(s0 / p.tele));
         }
       },
     };

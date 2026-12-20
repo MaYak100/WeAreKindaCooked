@@ -1,6 +1,7 @@
 import { INTRO } from '../config/intro';
 import { PLAYER_COLORS } from '../config/palette';
 import { SKINS, SKIN_DEFAULT, type SkinId } from '../config/skins';
+import { T } from '../text';
 import type { UiCallbacks } from './api';
 import { virusAvatar, type Avatar } from './avatar';
 import { fmtTime, h } from './dom';
@@ -55,14 +56,14 @@ export function createMenu(cb: UiCallbacks): Screen<MenuOpts> {
   // --- name ---
   const nameSlip = slip({ paper: 'white', tilt: -1.2, cls: 'menu-name', cut: 7 });
   const nameInput = h('input', 'field-input name-input', {
-    type: 'text', maxlength: NAME_MAX, spellcheck: 'false', autocomplete: 'off', placeholder: 'your name', id: 'wakc-name',
+    type: 'text', maxlength: NAME_MAX, spellcheck: 'false', autocomplete: 'off', placeholder: T().namePlaceholder, id: 'wakc-name',
   });
-  const nameLabel = h('label', 'field-label', { for: 'wakc-name' }, 'Name');
+  const nameLabel = h('label', 'field-label', { for: 'wakc-name' }, T().name);
   nameSlip.face.append(nameLabel, nameInput);
 
   // --- colour ---
   const colorSlip = slip({ paper: 'lilac', tilt: 1.4, cls: 'menu-colors', cut: 7 });
-  const swatches = h('div', 'swatches', { role: 'radiogroup', 'aria-label': 'Virus colour' });
+  const swatches = h('div', 'swatches', { role: 'radiogroup', 'aria-label': T().virusColour });
   const swatchSlips: Slip[] = [];
   const swatchAvs: Avatar[] = [];
   PLAYER_COLORS.forEach((c, i) => {
@@ -86,14 +87,14 @@ export function createMenu(cb: UiCallbacks): Screen<MenuOpts> {
   colorSlip.face.append(swatches);
 
   // --- actions ---
-  const soloBtn = slipButton('Solo', { paper: 'yellow', size: 'big', tilt: -2 });
-  const hostBtn = slipButton('Host', { paper: 'mint', size: 'big', tilt: 1.5 });
+  const soloBtn = slipButton(T().solo, { paper: 'yellow', size: 'big', tilt: -2 });
+  const hostBtn = slipButton(T().host, { paper: 'mint', size: 'big', tilt: 1.5 });
   const joinBox = slip({ paper: 'sky', tilt: -1, cls: 'join-box', cut: 8, sticker: true });
   const codeInput = h('input', 'field-input code-input', {
-    type: 'text', maxlength: 4, spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Room code', placeholder: 'CODE',
+    type: 'text', maxlength: 4, spellcheck: 'false', autocomplete: 'off', 'aria-label': T().roomCode, placeholder: T().codePlaceholder,
     autocapitalize: 'characters',
   });
-  const joinBtn = slipButton('Join', { paper: 'ink', size: 'mid', tilt: 2, sticker: false, cls: 'join-btn' });
+  const joinBtn = slipButton(T().join, { paper: 'ink', size: 'mid', tilt: 2, sticker: false, cls: 'join-btn' });
   joinBox.face.append(codeInput, joinBtn.root);
   const actions = h('div', 'menu-actions', null, soloBtn.root, hostBtn.root, joinBox.root);
 
@@ -145,11 +146,11 @@ export function createMenu(cb: UiCallbacks): Screen<MenuOpts> {
   // --- the best run: the top tier, as the yellow tier badge of a fight ---
   const bestSlip = slip({ paper: 'yellow', tilt: -2.5, cls: 'menu-best', cut: 6, sticker: true });
   const bestTier = h('b'), bestTime = h('span', 'menu-best-time');
-  bestSlip.face.append(h('span', 'menu-best-k', null, h('span', null, null, 'top tier'), bestTime), bestTier);
+  bestSlip.face.append(h('span', 'menu-best-k', null, h('span', null, null, T().topTier), bestTime), bestTier);
 
   // --- skins, under the player's virus (the virus itself is a part of the background, see src/intro/backdrop.ts) ---
   const skinSlip = slip({ paper: 'lilac', tilt: -1.2, cls: 'menu-skins', cut: 7 });
-  const skinRow = h('div', 'swatches', { role: 'radiogroup', 'aria-label': 'Virus skin' });
+  const skinRow = h('div', 'swatches', { role: 'radiogroup', 'aria-label': T().virusSkin });
   const skinTiles = SKINS.map((k, i) => {
     const s = new Slip({ tag: 'button', paper: 'white', sticker: false, cls: 'swatch', cut: 5, maxTilt: 5, attrs: { role: 'radio', 'aria-label': k.name, title: k.name } });
     const av = virusAvatar(0, k.id, 72, 'swatch-av');
@@ -174,9 +175,9 @@ export function createMenu(cb: UiCallbacks): Screen<MenuOpts> {
   const profileRow = h('div', 'menu-row', null, nameSlip.root, colorSlip.root);
   const board = h('div', 'menu-board', null); // a dark sheet under the left side, so everything on it is easy to read
   const col = h('div', 'menu-col', null, board, logo.el, noticeSpot, profileRow, actions, bestSlip.root);
-  const replay = slipButton('Intro', { paper: 'white', size: 'small', tilt: -2, cls: 'menu-replay', attrs: { title: 'Watch the intro again' } });
+  const replay = slipButton(T().intro, { paper: 'white', size: 'small', tilt: -2, cls: 'menu-replay', attrs: { title: T().introTitle } });
   replay.root.addEventListener('click', () => { flush(); cb.onIntro(); });
-  const guideBtn = slipButton('Guide', { paper: 'white', size: 'small', tilt: 1.5, cls: 'menu-guide', attrs: { title: 'How to play' } });
+  const guideBtn = slipButton(T().guide, { paper: 'white', size: 'small', tilt: 1.5, cls: 'menu-guide', attrs: { title: T().guideTitle } });
   guideBtn.root.addEventListener('click', () => { flush(); markGuide(); showGuide(); });
   el.append(col, heroWrap, h('div', 'menu-corner', null, guideBtn.root, replay.root));
 
@@ -214,7 +215,7 @@ export function createMenu(cb: UiCallbacks): Screen<MenuOpts> {
     if (noticeSlip) { noticeSlip.tear(); noticeSlip = null; }
     if (!text) return;
     const s = new Slip({ tag: 'button', paper: 'white', tilt: rand(-2, -0.8), cls: 'menu-notice', cut: 7,
-      attrs: { 'aria-label': text + ' (dismiss)' } });
+      attrs: { 'aria-label': `${text} (${T().dismiss})` } });
     s.face.append(h('span', 'notice-text', null, text), h('span', 'notice-x', { 'aria-hidden': 'true' }));
     s.root.addEventListener('click', () => { if (noticeSlip === s) { noticeSlip = null; notice = undefined; s.tear(); } });
     noticeSpot.append(s.root);
@@ -236,7 +237,7 @@ export function createMenu(cb: UiCallbacks): Screen<MenuOpts> {
       grand = !!o.grand;
       const b = o.best;
       bestSlip.root.hidden = !b;
-      if (b) { bestTier.textContent = String(b.tier); bestTime.textContent = `in ${fmtTime(b.time)}`; }
+      if (b) { bestTier.textContent = String(b.tier); bestTime.textContent = T().bestTime(fmtTime(b.time)); }
       first = false;
     },
     enter() {
@@ -256,6 +257,6 @@ export function createMenu(cb: UiCallbacks): Screen<MenuOpts> {
       [soloBtn, hostBtn, joinBox].forEach((s, i) => s.slap(late + 460 + i * 80, { sound: i === 0 && !grand }));
       if (!bestSlip.root.hidden) bestSlip.slap(late + 700, { sound: false, from: 1.3 });
     },
-    destroy() { clearTimeout(profileTimer); guide?.close(false); },
+    destroy() { if (profileTimer) flush(); guide?.close(false); },
   };
 }

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { CODE, Frame, Live, Tele, hazDist, instantiate, TEMPO, resolveKnobs, sampleAll, type Atk, type SampleCtx } from '../src/attacks';
+import { CODE, Frame, Live, Tele, fieldGain, hazDist, instantiate, TEMPO, resolveKnobs, sampleAll, type Atk, type SampleCtx } from '../src/attacks';
+import { surge } from '../src/attacks/util';
 import { BOSSES, BOSS_IDS } from '../src/config/bosses';
-import { ARENA, BOSS, CAR, CLOUD, DIFFICULTY, GRAVITY, LAP, NET, PLAYER, SIZES, STRIKE, WAYS, type Size } from '../src/config/game';
+import { ARENA, BOSS, CAR, CLOUD, DIFFICULTY, GRAVITY, LAP, LYING, NET, PLAYER, SIZES, STRIKE, WAYS, type Size } from '../src/config/game';
 import { MODULES, UNIQUE_MODULES, moduleDef, sizesOf } from '../src/config/modules';
 import { Rng } from '../src/core/rng';
 import { baseStats, bumpCars, newCar, repel, stepCar } from '../src/sim/car';
@@ -88,6 +89,66 @@ describe('car', () => {
     expect(c.ux).toBeGreaterThan(10); // half a second later it still carries
     expect(c.ux).toBeLessThan(drift[1] * 0.6);
   });
+  it('a gravity has a speed of its own: it grows from zero, never jumps and is back at exactly zero when its push is over', () => {
+    const at = (t: number) => surge({ v: 0, dv: 0, x: 0 }, t, 1, 5, 50);
+    expect(at(1).v).toBe(0); expect(at(3).v).toBe(50); expect(at(5).v).toBe(0); expect(at(9).v).toBe(0);
+    expect(at(1 + GRAVITY.ramp / 2).v).toBeCloseTo(25, 5); // half-way up at half of the ramp
+    let was = 0, far = 0;
+    for (let t = 0; t <= 6; t += 1 / 240) {
+      const c = at(t);
+      expect(Math.abs(c.v - was)).toBeLessThan(0.3);
+      expect(c.dv).toBeCloseTo((at(t + 1e-4).v - at(t - 1e-4).v) / 2e-4, 1);
+      far += ((c.v + was) / 2) / 240; was = c.v;
+      expect(c.x).toBeCloseTo(far, 1); // the distance is the sum of the speed
+    }
+    expect(at(6).x).toBeCloseTo(50 * (4 - GRAVITY.ramp), 5);
+    // A push too short for both ramps splits its time between them and still ends at zero.
+    expect(surge({ v: 0, dv: 0, x: 0 }, 2, 1, 3, 50).v).toBeCloseTo(50, 5);
+    expect(surge({ v: 0, dv: 0, x: 0 }, 3, 1, 3, 50).v).toBe(0);
+  });
+  it('a car in a gravity drifts at exactly the speed of the gravity, and the arrows travel with it', () => {
+    const f = new Frame(), s = baseStats(100, 1), push = { x: 0, y: 0 }, c = newCar(60, 126, Math.PI / 2), wide = { l: -1e4, t: -1e4, r: 1e4, b: 1e4 };
+    let arrow = 0;
+    for (let k = 0; k <= 240 * 6; k++) {
+      const t = k / 240, g = surge({ v: 0, dv: 0, x: 0 }, t, 1, 5, 50);
+      f.reset(); f.wind(1, 0, g);
+      f.pushAt(c.x, c.y, push);
+      expect(c.ux).toBeCloseTo(g.v, 0);
+      expect(c.uy).toBe(0);
+      const x = f.deco[0].x;
+      if (k && Math.abs(x - arrow) < 5) expect((x - arrow) * 240).toBeCloseTo(g.v, 0); // not the frame where it wraps around the arena
+      arrow = x;
+      stepCar(c, { steer: 0, drift: false, ability: false }, s, 1 / 240, wide, [], push);
+    }
+    expect(c.x - 60).toBeCloseTo(50 * (4 - GRAVITY.ramp), 0); // the car has drifted as far as the gravity has travelled
+  });
+  it('the gravities of the game start from zero, never jump, never turn while they move, and what shows them moves as they do', () => {
+    for (const mod of ['tilt', 'gravity', 'vortex']) for (const I of [0.1, 0.9]) {
+      const e = atk(mod, I, {}, sizesOf({ mod })[0]), inst = instantiate(e, ctx), f = new Frame(), push = { x: 0, y: 0, ax: 0, ay: 0 };
+      const end = Math.min(inst.dur, 14), who = `${mod} at ${I}`;
+      let ux = 0, uy = 0, mark = NaN, moved = false;
+      for (let k = 0; k < end * 240; k++) {
+        f.reset(); inst.sample(k / 240, f);
+        // The first arrow, or the ruler of the rings. A gravity with a source is watched 60 px to the right of it, wherever the source goes.
+        const flow = f.deco.find((d) => d.k === 'flow' && d.v === 'carried'), ring = f.deco.find((d) => d.k === 'pull');
+        f.pushAt(ring ? ring.x + 60 : 40, ring ? ring.y : 40, push);
+        const px = ux, py = uy;
+        ux += (push.ax - ux * GRAVITY.drag) / 240; uy += (push.ay - uy * GRAVITY.drag) / 240;
+        const v = Math.hypot(ux, uy), was = Math.hypot(px, py);
+        expect(Math.abs(v - was), `${who}: a jump at ${(k / 240).toFixed(2)} s`).toBeLessThan(1.5); // the fastest pulse gains 0.9 px/s in a step; a start at full speed would be 40 and more
+        if (v > 3 && was > 3) expect((ux * px + uy * py) / (v * was), `${who}: turns while it moves at ${(k / 240).toFixed(2)} s`).toBeGreaterThan(0.99);
+        moved ||= v > 15;
+        // How far the mark went in this step against how fast a car drifts there.
+        const now = flow ? flow.x + flow.y : ring ? ring.x2 : NaN, step = Math.abs(now - mark) * 240;
+        // Within 2 px/s: the car here is stepped one frame behind the mark.
+        if (ring && step < 1200) expect(Math.abs(step * fieldGain(60, ring.r) - Math.abs(ux)), `${who}: rings at ${(k / 240).toFixed(2)} s`).toBeLessThan(2);
+        else if (flow && step < 1200) expect(Math.abs(step - v), `${who}: arrows at ${(k / 240).toFixed(2)} s`).toBeLessThan(2);
+        mark = now;
+      }
+      expect(moved, who).toBe(true);
+      if (isFinite(inst.dur)) expect(Math.hypot(ux, uy), `${who}: still moving when it ends`).toBeLessThan(1);
+    }
+  });
   it('drift release boosts', () => {
     const c = newCar(60, 126, 0), s = baseStats(100, 1), ev = { boosted: 0, wall: 0 };
     for (let k = 0; k < 120; k++) stepCar(c, { steer: 0, drift: true, ability: false }, s, 1 / 120, B, [], { x: 0, y: 0 }, ev);
@@ -112,7 +173,7 @@ describe('attacks', () => {
   it('the tier changes tempo only', () => {
     const check = (knobs: object, who: string) => { for (const [k, v] of Object.entries(knobs)) if (Array.isArray(v) || v?.size?.some(Array.isArray)) expect(TEMPO, `${who}: ${k} must not depend on the tier`).toContain(k); };
     for (const id of all) check(moduleDef(id).knobs, id);
-    for (const b of BOSS_IDS) for (const m of [...BOSSES[b].uniques, ...BOSSES[b].shared]) if ('mod' in m) check(m.knobs ?? {}, `${b}/${m.mod}`);
+    for (const b of BOSS_IDS) for (const m of [...BOSSES[b].uniques, ...BOSSES[b].shared, ...(BOSSES[b].extra ?? [])]) if ('mod' in m) check(m.knobs ?? {}, `${b}/${m.mod}`);
   });
   it('missiles: the number is for the team, shares are even, and two on one player turn differently', () => {
     for (const team of [1, 2, 4]) {
@@ -150,7 +211,7 @@ describe('attacks', () => {
   });
   it('every module in the data has code and every move refers to a module', () => {
     for (const id of all) expect(CODE[id], id).toBeTruthy();
-    for (const b of BOSS_IDS) for (const m of [...BOSSES[b].uniques, ...BOSSES[b].shared]) if ('mod' in m) expect(moduleDef(m.mod), `${b}: ${m.mod}`).toBeTruthy();
+    for (const b of BOSS_IDS) for (const m of [...BOSSES[b].uniques, ...BOSSES[b].shared, ...(BOSSES[b].extra ?? [])]) if ('mod' in m) expect(moduleDef(m.mod), `${b}: ${m.mod}`).toBeTruthy();
   });
   it('are deterministic across clients (same event => same shapes)', () => {
     for (const id of all) for (const I of [0, 1.2]) {
@@ -211,6 +272,17 @@ describe('attacks', () => {
     const speeds = [0.5, 1.5, 2.5, 3.5].map((t) => { const a = blade(t), b = blade(t + 0.1); return Math.hypot(b.x - a.x, b.y - a.y) / 0.1; });
     expect(Math.max(...speeds) / Math.min(...speeds)).toBeLessThan(1.15);
     expect(Math.max(...speeds)).toBeLessThan(CAR.speed * 0.9);
+    // The dots of the way never move: the blade eats them one by one, the last ones just before it is home.
+    const way = (t: number) => { const p = at(t).deco.find((d) => d.k === 'dots')?.pts ?? []; return Array.from({ length: p.length / 2 }, (_, i) => `${p[i * 2].toFixed(2)},${p[i * 2 + 1].toFixed(2)}`); };
+    const whole = way(e.p.tele - 0.05);
+    let left = whole.length;
+    for (let t = 0; t < e.p.time; t += 0.05) {
+      const now = way(e.p.tele + t);
+      expect(now).toEqual(whole.slice(whole.length - now.length));
+      expect(left - now.length).toBeLessThanOrEqual(1);
+      left = now.length;
+    }
+    expect(left).toBeLessThanOrEqual(1);
   });
   it('a flaring beam is as wide as it is drawn: narrow at its start, wide at its end', () => {
     const f = new Frame(), z = f.beam(0, 100, 200, 100, 4, Live, 1, 'beam', 20);
@@ -224,11 +296,21 @@ describe('attacks', () => {
       instantiate(e, ctx).sample(e.p.tele + 2, f);
       return ARENA.h - f.haz.reduce((a, z) => a + z.y2 * 2, 0);
     };
-    const [b, n, h] = (MODULES.walls.knobs.gap as { size: number[] }).size;
+    const [b, n, h] = (MODULES.walls.knobs.gap as { size: number[] }).size.map((g) => LYING.gap(g, false)); // these walls are upright
     expect(open(0, 'heavy')).toBeCloseTo(h, 3);
     expect(open(2, 'heavy')).toBeCloseTo(h + (n - h) / 2, 0);
     expect(open(2, 'normal')).toBeCloseTo(n + (b - n) / 3, 0);
     expect(open(2, 'back')).toBeCloseTo(b, 3);
+  });
+  it('a lying wall opens wider than an upright one by a share of the arena proportion, and their mean stays where the full proportion had it', () => {
+    const open = (axis: number) => {
+      const e = atk('walls', 0.5, { opp: 0, gaps: 1, count: 1, axis }, 'normal'), f = new Frame();
+      instantiate(e, ctx).sample(e.p.tele + 2, f);
+      return axis ? ARENA.w - f.haz.reduce((a, z) => a + z.x2 * 2, 0) : ARENA.h - f.haz.reduce((a, z) => a + z.y2 * 2, 0);
+    };
+    const gap = (MODULES.walls.knobs.gap as { size: number[] }).size[1], full = ARENA.w / ARENA.h, up = open(0), lying = open(1);
+    expect(lying / up).toBeCloseTo(1 + (full - 1) * LYING.share, 3);
+    expect((up + lying) / 2).toBeCloseTo((gap * (1 + full)) / 2, 3);
   });
   it('direction variants: one side is the base, two sides keep 0.8 of it, random sides 0.7; openings widen by the same share', () => {
     expect(WAYS.keep(1, 2)).toBeCloseTo(1.25, 5);
@@ -470,6 +552,41 @@ expect(DIFFICULTY.holds(2, { mul: 1, shift: -9 })).toBeCloseTo(2 * DIFFICULTY.wi
     expect(dense.over).toBeGreaterThan(0.1);
     expect(dense.empty).toBeLessThan(rest.empty);
     expect(dense.own).toBeGreaterThan(0.4);
+  });
+  it('the lab plays a whole fight with a boss as the game would, and a deleted boss comes again', () => {
+    let client!: Client;
+    const host: Host = new Host((m) => client.receive('h', structuredClone(m)), 7);
+    client = new Client('h', (m) => host.receive('h', m), () => {});
+    client.immortal = true;
+    host.addPlayer('h', 'h', 0, true);
+    host.tier = 5;
+    host.labPlay({ id: 'taskmgr', move: null, size: 'normal', intensity: 0, fight: true }, 1);
+    const names = new Set<string>(), first: string[] = [];
+    let now = 1, over = 0;
+    const run = (sec: number) => {
+      for (const end = now + sec; now < end; now += 1 / 30) {
+        host.update(now, 1 / 30);
+        client.update(now, 1 / 30, { steer: 0.5, drift: false, ability: false });
+        const q = host.labInfo();
+        for (const l of [...q.layers, ...q.tails]) { names.add(l.name); if (!first.length) first.push(l.name); expect(q.own(l.id)).toBe(false); }
+        if (q.layers.reduce((s, l) => s + l.cost, 0) > q.budget) over++;
+      }
+    };
+    run(40);
+    // The debut of the first phase, then the director's own choice: nothing is held on the screen and the budget is the game's.
+    expect(first).toEqual(['Process Queue']);
+    expect(names.size).toBeGreaterThan(4);
+    expect(over).toBe(0);
+    expect(host.labInfo().budget).toBe(DIFFICULTY.budget(5));
+    // The phases follow the boss's HP, nobody sets them.
+    host.hp = host.boss!.hpMax * 0.5; run(1);
+    expect(host.phaseIdx).toBe(1);
+    host.hp = 0; run(1);
+    expect(host.labKills.n).toBe(1);
+    expect(host.labKills.time).toBeGreaterThan(40);
+    expect(host.phaseIdx).toBe(0);
+    expect(host.hp).toBeGreaterThan(host.boss!.hpMax * 0.9);
+    expect(host.lab).toMatchObject({ fight: true, move: null });
   });
   it('a new phase leaves the attacks on the screen, the wipe ability removes them', () => {
     let client!: Client;

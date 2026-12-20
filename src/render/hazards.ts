@@ -1,8 +1,8 @@
 import Phaser from 'phaser';
-import { ARENA } from '../config/game';
+import { ARENA, GRAVITY } from '../config/game';
 import { PAL, PLAYER_COLORS, css } from '../config/palette';
-import { TAU, clamp01, hypot } from '../core/math';
-import { Fade, Live, Tele, type Deco, type Frame, type Haz } from '../attacks';
+import { TAU, clamp, clamp01, hypot } from '../core/math';
+import { Fade, Live, Tele, fieldGain, type Deco, type Frame, type Haz } from '../attacks';
 import { BOSS_ART, banner, blocks, cursor, logo, piston, plane, popup, shuriken, word } from './paper';
 import { SHADOW, pieceTex, res, type SpritePool } from './raster';
 
@@ -12,6 +12,31 @@ const W = ARENA.w, H = ARENA.h;
 const FLASH = 0.05;
 /** Width of the pale paper edge, game units. */
 const EDGE = 1;
+/** Rings of a gravity with a source: one for every `step` px of its ruler (see pullMap), `min` to `max` of them; `fade` = the share of the ruler at each end where a ring appears and goes. */
+const RINGS = { step: 35, min: 3, max: 5, fade: 0.12 };
+/**
+ * Where the rings of a field of radius `r` may be, and the ruler they move along. A ring moves along the radius as fast as the gravity
+ * moves a car there: v * fieldGain(R). Measured in `q`, the px it would have travelled where the gain is 1, every ring moves at
+ * plain v, so its place is its starting `q` plus the distance the gravity has travelled, and `at` turns that back into a radius.
+ */
+interface PullMap { in: number; out: number; len: number; n: number; at(q: number): number }
+const PULLS = new Map<number, PullMap>();
+function pullMap(radius: number): PullMap {
+  const r = Math.round(radius);
+  let m = PULLS.get(r);
+  if (m) return m;
+  // From the soft centre to where the outer edge has taken a quarter of the strength: further out a ring would slow down to a stop.
+  const N = 48, lo = GRAVITY.soft, hi = Math.max(lo + 1, r * (1 - GRAVITY.edge * 0.75)), step = (hi - lo) / N, q = [0];
+  for (let i = 0; i < N; i++) q.push(q[i] + step / fieldGain(lo + (i + 0.5) * step, r));
+  const len = q[N];
+  m = {
+    in: lo, out: hi, len, n: clamp(Math.round(len / RINGS.step), RINGS.min, RINGS.max),
+    at(v) { let i = 0; while (i < N - 1 && q[i + 1] < v) i++; return lo + (i + (v - q[i]) / (q[i + 1] - q[i])) * step; },
+  };
+  if (PULLS.size > 200) PULLS.clear();
+  PULLS.set(r, m);
+  return m;
+}
 /** Looks drawn as whole stickers instead of plain sheets. */
 const SPRITE = new Set(['missile', 'cursor', 'blade', 'logo', 'word', 'banner', 'popup', 'block']);
 
@@ -217,8 +242,9 @@ export class HazardPainter {
       }
       case 'brush': { // a fringe, like a broom
         g.lineStyle(1.6, PAL.hazDeep, 0.6);
-        const vert = h.x2 < h.y2, n = vert ? h.y2 : h.x2, w = vert ? h.x2 : h.y2;
-        for (let q = -n + 3; q < n; q += 5) vert ? g.lineBetween(h.x - w, h.y + q, h.x + w * 0.3, h.y + q) : g.lineBetween(h.x + q, h.y - w, h.x + q, h.y + w * 0.3);
+        // The bristles stand on the arena, not on the piece: an opening that sways uncovers them, it does not drag them along.
+        const vert = h.x2 < h.y2, n = vert ? h.y2 : h.x2, w = vert ? h.x2 : h.y2, c = vert ? h.y : h.x;
+        for (let q = Math.ceil((c - n - 2) / 5) * 5 + 3; q < c + n - 1; q += 5) vert ? g.lineBetween(h.x - w, q, h.x + w * 0.3, q) : g.lineBetween(q, h.y - w, q, h.y + w * 0.3);
         return;
       }
       case 'spike': {
@@ -339,17 +365,31 @@ export class HazardPainter {
         return;
       }
       case 'flow': {
-        const a = Math.atan2(d.y2, d.x2), c = Math.cos(a), s = Math.sin(a), q = 5, m = ((t * 1.4) % 1) * 8;
+        // An arrow of a force is carried by it and has no motion of its own; the others ("it comes from here") tick in place.
+        const a = Math.atan2(d.y2, d.x2), c = Math.cos(a), s = Math.sin(a), q = 5, m = d.v === 'carried' ? 0 : ((t * 1.4) % 1) * 8;
         g.lineStyle(2.4, d.r >= 2 ? PAL.grey : PAL.hazDim, 0.3 + 0.5 * d.p);
         for (const o of d.r >= 2 ? [0, 8] : [0]) { const x = d.x + c * (m + o), y = d.y + s * (m + o); g.lineBetween(x - c * q - s * q, y - s * q + c * q, x, y); g.lineBetween(x - c * q + s * q, y - s * q - c * q, x, y); }
         return;
       }
-      case 'swirl': {
-        const dir = Number(d.v || 0);
-        if (dir === 0) { // gravity: rings travelling in (x2 < 0) or out
-          for (let i = 0; i < 3; i++) { const u = (t * 0.7 + i / 3) % 1, k = d.x2 < 0 ? 1 - u : u; g.lineStyle(2, PAL.ink3, Math.min(1, d.p * 3) * (1 - Math.abs(k - 0.5))); g.strokeCircle(d.x, d.y, 24 + k * d.r); }
-          return;
+      case 'pull': {
+        // Gravity with a source: its rings ride on it. x2 = how far it has travelled along the radius, y2 = px it turns for every such px,
+        // v = how far it has turned when it only turns. A field that turns shows arcs instead of whole rings.
+        const m = pullMap(d.r), turned = Number(d.v || 0), spin = d.y2;
+        for (let j = 0; j < m.n; j++) {
+          const q0 = ((j + 0.5) / m.n) * m.len, lap = Math.floor((q0 + d.x2) / m.len), q = q0 + d.x2 - lap * m.len, R = m.at(q);
+          const a = d.p * clamp01(Math.min(q, m.len - q) / (m.len * RINGS.fade));
+          if (a < 0.02) continue;
+          g.lineStyle(2, PAL.ink3, a * 0.9);
+          if (!spin && !turned) { g.strokeCircle(d.x, d.y, R); continue; }
+          // Turning: as fast as a car there is turned. A ring that also moves in has turned by spin * ln(R / where it started this lap).
+          const from = lap === 0 ? m.at(q0) : d.x2 < 0 ? m.out : m.in;
+          const th = j * 2.4 + lap * 1.9 + (turned ? (turned * fieldGain(R, d.r)) / R : spin * Math.log(R / from));
+          for (let i = 0; i < 3; i++) { g.beginPath(); g.arc(d.x, d.y, R, th + (i * TAU) / 3, th + (i * TAU) / 3 + 1.1); g.strokePath(); }
         }
+        return;
+      }
+      case 'swirl': { // which way something is about to turn (beams, the radar): v = the direction
+        const dir = Number(d.v || 0);
         g.lineStyle(2, d.x2 < 0 ? PAL.ink3 : PAL.hazHi, 0.9);
         for (let i = 0; i < 3; i++) { const a = t * 2 * dir + (i * TAU) / 3; g.beginPath(); g.arc(d.x, d.y, d.r * (d.x2 < 0 ? 0.35 + i * 0.28 : 1), a, a + 1.1); g.strokePath(); }
         return;

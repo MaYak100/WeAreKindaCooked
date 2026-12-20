@@ -13,6 +13,11 @@ await p.waitForTimeout(1800);
 await p.screenshot({ path: 'shots/game/lab-menu.png' });
 await p.click('.lab-open');
 await p.waitForTimeout(4500);
+await p.screenshot({ path: 'shots/game/lab-catalog.png' });
+// The lab opens with its catalogue on the screen: pick the first shared attack there.
+await p.fill('.cat-search', 'Walls');
+await p.keyboard.press('Enter');
+await p.waitForTimeout(1500);
 await p.screenshot({ path: 'shots/game/lab-1.png' });
 const t = () => p.evaluate(() => window.wakc.session.clock.now());
 await p.keyboard.press('4');
@@ -48,7 +53,7 @@ await p.click('.lab-dials button');
 console.log('copy 4, the dial is back:', await copied());
 await p.keyboard.press('l');
 await p.waitForTimeout(600);
-const n = process.argv[2] ? 4 : await p.evaluate(() => document.querySelectorAll('.lab-list option').length);
+const n = process.argv[2] ? 4 : await p.evaluate(() => Number(document.querySelector('.lab').dataset.items));
 const quiet = [];
 for (let i = 1; i < n; i++) {
   await p.keyboard.press(']');

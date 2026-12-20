@@ -1,5 +1,6 @@
 import { assignTags } from '../core/awards';
 import type { RunSummary } from '../core/types';
+import { T } from '../text';
 import type { UiCallbacks } from './api';
 import { bossAvatar, bossTornAvatar, virusAvatar } from './avatar';
 import { fillBuild } from './build';
@@ -15,8 +16,9 @@ export type SummaryOpts = RunSummary & { isHost: boolean; selfId: string };
 function fmtNum(n: number): string {
   if (!Number.isFinite(n)) return '0';
   const a = Math.abs(n);
-  if (a >= 1e6) return (n / 1e6).toFixed(1) + 'M';
-  if (a >= 1e4) return (n / 1e3).toFixed(1) + 'k';
+  const dec = (x: number) => (T().thousand === 'k' ? x.toFixed(1) : x.toFixed(1).replace('.', ','));
+  if (a >= 1e6) return dec(n / 1e6) + T().million;
+  if (a >= 1e4) return dec(n / 1e3) + T().thousand;
   return String(Math.round(n));
 }
 
@@ -25,29 +27,29 @@ export function createSummary(cb: UiCallbacks): Screen<SummaryOpts> {
   const head = slip({ paper: 'ink', tilt: -2, cls: 'sum-head', cut: 10, sticker: true });
   const killer = h('span', 'sum-killer');
   const killerIcon = h('span', 'sum-killer-icon');
-  head.face.append(h('span', 'sum-kicker', null, 'Deleted by'), h('span', 'sum-killer-row', null, killerIcon, killer));
+  head.face.append(h('span', 'sum-kicker', null, T().deletedBy), h('span', 'sum-killer-row', null, killerIcon, killer));
 
   const card = slip({ paper: 'white', tilt: 0.8, cls: 'summary-card', cut: 12 });
   const tier = h('b', 'sum-stat-v');
   const time = h('b', 'sum-stat-v');
   const count = h('b', 'sum-stat-v');
-  const bosses = h('ul', 'sum-bosses', { 'aria-label': 'Deleted bosses' });
+  const bosses = h('ul', 'sum-bosses', { 'aria-label': T().deletedBosses });
   const table = h('table', 'sum-table');
   card.face.append(
     h('div', 'sum-stats', null,
-      h('span', 'sum-stat', null, tier, h('span', 'sum-stat-k', null, 'tier')),
-      h('span', 'sum-stat', null, time, h('span', 'sum-stat-k', null, 'time')),
-      h('span', 'sum-stat', null, count, h('span', 'sum-stat-k', null, 'bosses deleted'))),
+      h('span', 'sum-stat', null, tier, h('span', 'sum-stat-k', null, T().tier)),
+      h('span', 'sum-stat', null, time, h('span', 'sum-stat-k', null, T().time)),
+      h('span', 'sum-stat', null, count, h('span', 'sum-stat-k', null, T().bossesDeleted))),
     bosses,
     table,
   );
 
   const bottom = h('div', 'summary-bottom');
-  const backBtn = slipButton('Back to lobby', { paper: 'yellow', size: 'big', tilt: -2 });
+  const backBtn = slipButton(T().backToLobby, { paper: 'yellow', size: 'big', tilt: -2 });
   backBtn.root.addEventListener('click', () => cb.onBackToLobby());
   const waitNote = slip({ paper: 'white', tilt: 2, cls: 'wait-note', cut: 7 });
-  waitNote.face.append(loader(), h('span', null, null, 'waiting for the host'));
-  const leaveBtn = slipButton('Leave', { paper: 'white', size: 'small', tilt: 3 });
+  waitNote.face.append(loader(), h('span', null, null, T().waitHost));
+  const leaveBtn = slipButton(T().leave, { paper: 'white', size: 'small', tilt: 3 });
   leaveBtn.root.addEventListener('click', () => cb.onLeave());
   el.append(head.root, card.root, bottom);
   const tip = tagTooltip(el);
@@ -57,7 +59,7 @@ export function createSummary(cb: UiCallbacks): Screen<SummaryOpts> {
     el,
     update(s) {
       tip.hide();
-      killer.textContent = s.killer || 'nobody';
+      killer.textContent = s.killer || T().nobody; // names stay English: 'Task Manager (CPU Graph)', 'The desktop'
       killer.title = s.killer;
       killerIcon.replaceChildren(...(s.killerId ? [bossAvatar(s.killerId, 96, 'sum-killer-av')] : []));
       killerIcon.hidden = !s.killerId;
@@ -73,7 +75,7 @@ export function createSummary(cb: UiCallbacks): Screen<SummaryOpts> {
       const tags = assignTags(s.players.map((p) => ({ id: p.id, damage: p.damage ?? p.distance, revives: p.revives, laps: p.laps, hurt: p.hurt ?? p.hits })));
       const th = (t: string, title?: string) => h('th', null, title ? { title } : null, t);
       const headRow = h('tr', null, null, h('th', null, null, ''), h('th', 'sum-th-name', null, ''),
-        th('damage', 'Boss HP taken away: distance driven plus lap bonuses'), th('laps'), th('hits'), th('deleted'), th('revives'));
+        th(T().colDamage, T().colDamageTitle), th(T().colLaps), th(T().colHits), th(T().colDeleted), th(T().colRevives));
       const rows = s.players.map((p, pi) => {
         const nm = h('span', 'sum-nm', null, p.name || 'virus');
         nm.title = p.name;

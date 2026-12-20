@@ -146,6 +146,7 @@ if (process.argv.includes('--fight')) {
 const jobs: { label: string; mod: string; over?: Knobs; sizes?: Size[] }[] = [];
 if (process.argv.includes('--boss')) {
   for (const b of BOSS_IDS) BOSSES[b].uniques.forEach((u, i) => { if ('mod' in u) jobs.push({ label: `${b}: ${BOSS_TEXT[b].uniques[i]}`, mod: u.mod, over: u.knobs, sizes: u.sizes }); });
+  for (const b of BOSS_IDS) (BOSSES[b].extra ?? []).forEach((u) => jobs.push({ label: `${b}: ${u.name ?? u.mod}`, mod: u.mod, over: u.knobs, sizes: u.sizes }));
   for (const b of BOSS_IDS) BOSSES[b].shared.forEach((u) => jobs.push({ label: `${b}: ${u.mod}`, mod: u.mod, over: u.knobs }));
 } else for (const m of [...Object.keys(MODULES), ...Object.keys(UNIQUE_MODULES)]) if (!['homing', 'stalker', 'worm', 'collect', 'dark', 'vortex'].includes(m)) jobs.push({ label: m, mod: m });
 for (const j of jobs) {

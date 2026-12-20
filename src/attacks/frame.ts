@@ -41,7 +41,7 @@ export interface Haz {
 
 /** Harmless visuals: guides, reticles, arrows. */
 export interface Deco {
-  k: 'dots' | 'line' | 'reticle' | 'flow' | 'swirl' | 'window' | 'marquee' | 'label' | 'port' | 'lob' | 'ctx';
+  k: 'dots' | 'line' | 'reticle' | 'flow' | 'swirl' | 'pull' | 'window' | 'marquee' | 'label' | 'port' | 'lob' | 'ctx';
   x: number; y: number; x2: number; y2: number; r: number; p: number;
   pts?: number[];
   /** Player id for "who is targeted". */
@@ -50,7 +50,18 @@ export interface Deco {
 }
 
 export interface Solid { x: number; y: number; hw: number; hh: number }
-export interface Force { k: 'radial' | 'swirl' | 'strip'; x: number; y: number; r: number; g: number; hw: number; hh: number; fx: number; fy: number }
+export interface Force { k: 'radial' | 'swirl' | 'strip' | 'flat'; x: number; y: number; r: number; g: number; hw: number; hh: number; fx: number; fy: number }
+/** The speed of a gravity at one moment: `v` px/s, how fast it changes (`dv`, px/s2), and how far it has travelled so far (`x`, px). See `surge` in util.ts. */
+export interface Surge { v: number; dv: number; x: number }
+/** What a car must be given for its drift to be exactly the speed of the gravity: it gathers drift as du = (a - drag * u) dt (sim/car.ts). */
+const accelOf = (c: Surge) => c.dv + c.v * GRAVITY.drag;
+/**
+ * How much faster a gravity with a source is at `d` px from it, in a field of radius `r`: a little stronger towards the middle, with a
+ * soft outer edge and a soft centre (no slingshots). The cars and the rings that show the field read the same number.
+ */
+export const fieldGain = (d: number, r: number) => (1 + GRAVITY.near * (1 - d / r)) * clamp01((r - d) / (r * GRAVITY.edge)) * clamp01(d / GRAVITY.soft);
+/** Where the arrows of a gravity without a source stand before it has moved them. */
+const ARROWS = { nx: 5, ny: 3, edge: 14 };
 /** What a place does to a car: `x`, `y` carry it at that speed (belts), `ax`, `ay` accelerate it (gravity, see GRAVITY). */
 export interface Push { x: number; y: number; ax?: number; ay?: number }
 /** Half width of a beam at `t` px from its start (`l` = its length). */
@@ -117,9 +128,38 @@ export class Frame {
     this.deco.push({ k, x: 0, y: 0, x2: 0, y2: 0, r: 0, p: 0, ...o });
   }
   solid(x: number, y: number, hw: number, hh: number) { this.solids.push({ x, y, hw, hh }); }
-  /** Gravity: `g` is an acceleration, px/s2, negative pulls in. `swirl` turns it sideways. */
+  /** The bare force of a gravity: `g` is an acceleration, px/s2, negative pulls in. `swirl` turns it sideways. Attacks use pull, whirl and wind, which also show it. */
   radial(x: number, y: number, g: number, r: number, swirl = false) {
     this.forces.push({ k: swirl ? 'swirl' : 'radial', x, y, r, g, hw: 0, hh: 0, fx: 0, fy: 0 });
+  }
+  /**
+   * Gravity with a source. `c` is its speed along the radius (negative pulls in), nearer the source it is faster (fieldGain).
+   * `spin`: it also turns, that many px sideways for every px along the radius. The rings that show it ride on it; `show` 0..1 is how visible they are.
+   */
+  pull(x: number, y: number, r: number, c: Surge, spin = 0, show = 1) {
+    const a = accelOf(c);
+    if (a) this.radial(x, y, a, r);
+    if (a && spin) this.radial(x, y, a * spin, r, true);
+    if (show > 0) this.mark('pull', { x, y, r, x2: c.x, y2: spin, p: show });
+  }
+  /** Gravity that only turns around its source, `c` is its speed sideways. */
+  whirl(x: number, y: number, r: number, c: Surge, show = 1) {
+    const a = accelOf(c);
+    if (a) this.radial(x, y, a, r, true);
+    if (show > 0) this.mark('pull', { x, y, r, v: c.x, p: show });
+  }
+  /** Gravity without a source: the same all over the arena, along the unit vector (dx, dy). Its arrows ride on it. */
+  wind(dx: number, dy: number, c: Surge, show = 1) {
+    const a = accelOf(c);
+    if (a) this.forces.push({ k: 'flat', x: 0, y: 0, r: 0, g: 0, hw: 0, hh: 0, fx: dx * a, fy: dy * a });
+    if (show <= 0) return;
+    const W = ARENA.w, H = ARENA.h, wrap = (v: number, m: number) => ((v % m) + m) % m;
+    for (let i = 0; i < ARROWS.nx; i++) for (let j = 0; j < ARROWS.ny; j++) {
+      const x = wrap((W * (i + 0.5)) / ARROWS.nx + dx * c.x, W), y = wrap((H * (j + 0.5)) / ARROWS.ny + dy * c.x, H);
+      // An arrow that leaves through one wall comes back through the opposite one: it fades there instead of jumping.
+      const near = clamp01(Math.min(x, W - x) / ARROWS.edge) * clamp01(Math.min(y, H - y) / ARROWS.edge);
+      this.mark('flow', { x, y, x2: dx, y2: dy, p: show * near, r: 2, v: 'carried' });
+    }
   }
   strip(x: number, y: number, hw: number, hh: number, fx: number, fy: number) {
     this.forces.push({ k: 'strip', x, y, r: 0, g: 0, hw, hh, fx, fy });
@@ -134,10 +174,10 @@ export class Frame {
         if (Math.abs(dx) <= f.hw && Math.abs(dy) <= f.hh) { out.x += f.fx; out.y += f.fy; }
         continue;
       }
+      if (f.k === 'flat') { out.ax += f.fx; out.ay += f.fy; continue; }
       const d = hypot(dx, dy);
       if (d > f.r || d < 1) continue;
-      // A little stronger towards the middle, with a soft outer edge and a soft centre (no slingshots).
-      const k = f.g * (1 + GRAVITY.near * (1 - d / f.r)) * clamp01((f.r - d) / (f.r * GRAVITY.edge)) * clamp01(d / GRAVITY.soft);
+      const k = f.g * fieldGain(d, f.r);
       if (f.k === 'radial') { out.ax += (dx / d) * k; out.ay += (dy / d) * k; }
       else { out.ax += (-dy / d) * k; out.ay += (dx / d) * k; }
     }

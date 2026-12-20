@@ -20,6 +20,11 @@ export interface BossDef {
   id: BossId;
   /** Phase 0, 1, 2. */
   uniques: [Unique, Unique, Unique];
+  /**
+   * The boss's own attacks beyond the three that open its phases. They are in the pool from the start with a plain weight (`w`), like the
+   * shared ones, under their own `name`; nobody else has them. The size rule of the uniques holds: back only with `back: true`.
+   */
+  extra?: Move[];
   shared: Move[];
   move: {
     /** px/s */ speed: number;
@@ -217,9 +222,13 @@ export const BOSSES: Record<BossId, BossDef> = {
     id: 'ccleaner',
     move: { speed: 28, center: 0.45, rest: [0.3, 1.2] },
     uniques: [
-      { mod: 'walls', name: 'Cleanup', knobs: { sway: 25.6, swayF: [1, 1.5], gaps: 2, gap: { size: [87, 74, 62] }, th: 8, every: [2.5, 1.8], v: [36, 58], st: 'brush' } },
-      { mod: 'grid', name: 'Registry', knobs: { nx: { size: [3, 4, 4] }, ny: { size: [2, 2, 3] } } }, // one more line each way than the shared one
-      { mod: 'cut', name: 'Shredder', knobs: { n: { size: [2, 3, 3] } } },
+      { mod: 'walls', name: 'Cleanup', knobs: { sway: 24.3, swayF: [1, 1.5], gaps: 2, gap: { size: [90.5, 77, 64.5] }, th: 8, every: [2.5, 1.8], v: [36, 58], st: 'brush' } },
+      { mod: 'grid', name: 'Registry', knobs: { nx: { size: [3, 4, 4] }, ny: { size: [2, 2, 3] }, count: { size: [1, 1, 2] } } }, // one more line each way than the shared one, one volley fewer
+      { mod: 'cut', name: 'Shredder', knobs: { n: { size: [2, 2, 3] }, every: { size: [[1.5, 0.95], [1.5, 0.95], [1.725, 1.093]] } } }, // the heavy one waits between volleys as long as the normal one: its pause is the module's x1.15, the `pace` of a normal cast
+    ],
+    extra: [
+      { mod: 'wiper', name: 'Drive Wiper', back: true },
+      { mod: 'tilt', name: 'Empty Bin', back: true },
     ],
     shared: [
       { mod: 'blade', knobs: { n: { size: [2, 3, 4] }, om: [0.9, 1.5] } },

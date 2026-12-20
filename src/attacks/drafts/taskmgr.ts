@@ -1,7 +1,7 @@
 // Candidate attacks of this boss: see config/drafts.ts. Nothing here is in the game.
 import { define, type Atk, type HostApi } from '../engine';
 import { Fade, Live, Tele, type Frame } from '../frame';
-import { H, TAU, W, ahead, axRect, clamp, clamp01, dots, everyone, hypot, ids, pickTarget, round1, strike } from '../util';
+import { H, TAU, W, ahead, axRect, clamp, clamp01, dots, everyone, hypot, ids, pickTarget, round1, strike, wide } from '../util';
 import type { Rng } from '../../core/rng';
 import { draft, draftModule } from '../../config/drafts';
 import { MODULES } from '../../config/modules';
@@ -296,7 +296,7 @@ define('taskmgr_tfar', {
     const k0 = e.d.k[0] ?? [rng.int(0, 1), rng.range(0.22, 0.78)];
     const ax = k0[0], count = Math.round(p.count);
     const L = ax === 0 ? W : H, len = ax === 0 ? H : W;
-    const N = Math.round(len / 12), cell = len / N, gap = ax === 0 ? p.gap : (p.gap * W) / H;
+    const N = Math.round(len / 12), cell = len / N, gap = wide(p.gap, ax);
     const bands = Array.from({ length: count }, (_, i) => {
       const c = i % 2 ? 1 - k0[1] : k0[1];
       const th = Array.from({ length: N }, (_, j) => {

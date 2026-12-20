@@ -1,8 +1,9 @@
 // Candidate attacks of this boss: see config/drafts.ts. Nothing here is in the game.
+import { GRAVITY } from '../../config/game';
 import { draft, draftModule } from '../../config/drafts';
 import { define, type SampleCtx } from '../engine';
 import { Live, Tele } from '../frame';
-import { H, W, ahead, axRect, chase, clamp, clamp01, dots, hypot, round1, strike } from '../util';
+import { H, W, ahead, axRect, chase, clamp, clamp01, dots, hypot, round1, strike, wide, surge } from '../util';
 
 /** Twin `i` (0 or 1). A boss with one body gets a phantom twin mirrored across the arena centre, so these attacks work for anybody. */
 const twin = (ctx: SampleCtx, i: number, t: number) => {
@@ -165,12 +166,8 @@ define('gemini_tug', {
       sample(t, f) {
         const s = t - p.tele, i = clamp(Math.floor(s / p.pulse), 0, count - 1);
         const tw = BOTH.map((j) => twin(ctx, j, e.t + t)), P = tw[(e.bi + i) % 2];
-        if (s < 0) f.mark('swirl', { x: P.x, y: P.y, r: 60, p: t / p.tele, v: 0, x2: -1 });
-        else if (s < count * p.pulse) {
-          const u = s / p.pulse - i;
-          f.radial(P.x, P.y, -p.g * (0.35 + 0.65 * Math.sin(Math.PI * u)), p.r);
-          f.mark('swirl', { x: P.x, y: P.y, r: 150, p: u, v: 0, x2: -1 });
-        }
+        // Each pull starts from zero and is back at zero before the other twin takes over.
+        if (s < count * p.pulse) f.pull(P.x, P.y, p.r, surge({ v: 0, dv: 0, x: 0 }, s, i * p.pulse, (i + 1) * p.pulse, -p.g / GRAVITY.drag), 0, clamp01((t / p.tele) * 2));
         strike(t, p.tele, count * p.pulse, 0.15, (q, k) => { for (const b of tw) f.circle(b.x, b.y, p.core, q, k, 'core'); });
       },
     };
@@ -260,11 +257,12 @@ define('gemini_split', {
           const along = ax ? [1, 0] : [0, 1], across = ax ? [0, side] : [side, 0];
           const dir = mode === 0 ? along.map((v) => v * side * d) : mode === 1 ? along.map((v) => v * d) : across.map((v) => (mode === 2 ? -v : v));
           if (s > 0 && s < p.live) f.strip(cx, cy, hx, hy, dir[0] * p.push * u, dir[1] * p.push * u);
-          const sc = s > 0 ? s * p.push : 0;
+          // The arrows ride on the half: as far as it has carried a car so far.
+          const sq = Math.min(Math.max(s, 0), p.live), sc = p.push * (sq < 1.2 ? (sq * sq) / 2.4 : sq - 0.6);
           for (let i = 0; i < 4; i++) {
             const x = wrap(cx + ((i % 2) * 2 - 1) * hx * 0.5 + dir[0] * sc, cx - hx, 2 * hx);
             const y = wrap(cy + ((i >> 1) * 2 - 1) * hy * 0.5 + dir[1] * sc, cy - hy, 2 * hy);
-            f.mark('flow', { x, y, x2: dir[0], y2: dir[1], p: s < 0 ? t / p.tele : 0.5 * u, r: 2 });
+            f.mark('flow', { x, y, x2: dir[0], y2: dir[1], p: s < 0 ? t / p.tele : 0.5 * u, r: 2, v: 'carried' });
           }
         }
       },
@@ -310,7 +308,6 @@ draft({
 define('gemini_tidal', {
   make(_e, p, rng) {
     const ax0 = p.axis < 0 ? rng.int(0, 1) : p.axis, side0 = rng.int(0, 1), count = Math.round(p.count);
-    const wide = (gap: number, ax: number) => (ax === 0 ? gap : (gap * W) / H);
     const bands = Array.from({ length: count }, (_, i) => {
       const any = p.opp > 1 && i > 0;
       const ax = any ? rng.int(0, 1) : ax0, side = any ? rng.int(0, 1) : p.opp ? (side0 + i) % 2 : side0;

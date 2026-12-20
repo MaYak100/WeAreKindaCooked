@@ -4,8 +4,8 @@ import '@fontsource/rubik/900-italic.css';
 import './ui.css';
 import './cursor.css';
 
-import { savedVolume } from '../config/audio';
 import type { LayoutInfo, Ui, UiCallbacks } from './api';
+import { onLang } from '../text';
 import { createConnecting } from './connecting';
 import { h, paletteVars } from './dom';
 import { createHud } from './hud';
@@ -15,7 +15,8 @@ import { GRAND_MS, createMenu, type MenuOpts } from './menu';
 import { createMoments } from './moments';
 import { SPRING_SNAPPY } from './motion';
 import type { Screen } from './screen';
-import { clearAway, setSoundHook, slip, slipButton } from './slip';
+import { createSettings } from './settings';
+import { clearAway, setSoundHook } from './slip';
 import { createSummary, type SummaryOpts } from './summary';
 import { createUpgrades } from './upgrades';
 
@@ -41,70 +42,44 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
   const moments = createMoments(momentLayer, toastLayer);
   const upgrades = createUpgrades(upgradeLayer, cb);
 
-  // global volume slider and mute toggle (visible on menu + lobby); the game stores both in localStorage
-  let muted = false, volume = savedVolume(null);
-  try { muted = localStorage.getItem('wakc-mute') === '1'; volume = savedVolume(localStorage.getItem('wakc-volume')); } catch { /* private mode */ }
-  const mute = slipButton('', { paper: 'white', size: 'small', tilt: 2.5, cls: 'mute-btn', attrs: { 'aria-label': 'Mute sound' } });
-  mute.face.querySelector('.btn-label')!.remove();
-  mute.face.prepend(h('span', 'mute-icon', { 'aria-hidden': 'true' }));
-  const syncMute = () => {
-    mute.root.setAttribute('aria-pressed', String(muted));
-    mute.root.classList.toggle('is-muted', muted);
-    mute.root.title = muted ? 'Sound off' : 'Sound on';
-  };
-  syncMute();
-  mute.root.addEventListener('click', () => {
-    muted = !muted;
-    syncMute();
-    mute.bump(0.4);
-    cb.onMute(muted);
-  });
-  const vol = slip({ paper: 'white', sticker: true, tilt: -1.5, cls: 'vol-slip' });
-  const range = h('input', 'vol-range', { type: 'range', min: 0, max: 1, step: 0.01, 'aria-label': 'Volume' });
-  range.value = String(volume);
-  const syncVolume = () => range.style.setProperty('--fill', `${volume * 100}%`);
-  syncVolume();
-  let ticked = 0;
-  range.addEventListener('input', () => {
-    volume = Number(range.value);
-    syncVolume();
-    // moving the slider is asking for sound
-    if (muted) { muted = false; syncMute(); cb.onMute(false); }
-    cb.onVolume(volume);
-    // a tick now and then, to hear how loud it is: there is no music in the menu
-    const now = performance.now();
-    if (now - ticked > 110) { ticked = now; cb.onSound('press'); }
-  });
-  vol.face.append(range);
-  const muteWrap = h('div', 'mute-wrap', null, vol.root, mute.root);
-  ui.append(muteWrap);
-  let muteShown = false;
-  const showMute = (v: boolean, delay = 500) => {
-    if (v === muteShown) return;
-    muteShown = v;
-    muteWrap.classList.toggle('is-on', v);
-    if (v) { vol.slap(delay, { sound: false, from: 1.3 }); mute.slap(delay + 90, { sound: false, from: 1.3 }); }
-  };
+  // language and sound: one button with a cog (menu + lobby)
+  const settings = createSettings(ui, cb);
 
   // --- screens ---
   let cur: Screen<any> | null = null;
-  function show<T>(kind: string, make: () => Screen<T>, o: T, muteDelay?: number) {
-    if (cur && cur.kind === kind) { cur.update(o); return; }
+  /** How the current screen was made and its last options: a change of language makes it again. */
+  let remake: { make: () => Screen<any>; o: unknown } | null = null;
+  const withSettings = (kind: string) => kind === 'menu' || kind === 'lobby';
+  function show<T>(kind: string, make: () => Screen<T>, o: T, setDelay?: number) {
+    if (cur && cur.kind === kind) { cur.update(o); remake = { make, o }; return; }
     leaveScreen();
+    remake = { make, o };
     const s = make();
     s.update(o);
     screenLayer.append(s.el);
     s.enter();
     cur = s;
-    showMute(kind === 'menu' || kind === 'lobby', muteDelay);
+    settings.show(withSettings(kind), setDelay);
   }
-  function leaveScreen() {
+  function leaveScreen(keep = false) {
     if (!cur) return;
     cur.destroy?.();
     void clearAway(cur.el);
     cur = null;
-    showMute(false);
+    if (!keep) { remake = null; settings.show(false); }
   }
+  // A new language: the screen is slapped down again in it (the old one is flicked away), the HUD gets its words.
+  onLang(() => {
+    hud.relabel();
+    if (!cur || !remake || !withSettings(cur.kind)) return;
+    const { make, o } = remake, kind = cur.kind;
+    leaveScreen(true);
+    const s = make();
+    s.update(kind === 'menu' ? { ...(o as MenuOpts), grand: false } : o);
+    screenLayer.append(s.el);
+    s.enter();
+    cur = s;
+  });
 
   const layout = (l: LayoutInfo) => {
     const s = ui.style;

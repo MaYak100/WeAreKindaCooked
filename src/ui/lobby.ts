@@ -1,4 +1,5 @@
 import { SKINS } from '../config/skins';
+import { T } from '../text';
 import type { PlayerInfo } from '../core/types';
 import type { UiCallbacks } from './api';
 import { virusAvatar, type Avatar } from './avatar';
@@ -21,8 +22,6 @@ interface Seat {
   tag?: HTMLElement;
 }
 
-const HINT = 'click to copy the invite link';
-
 export function createLobby(cb: UiCallbacks): Screen<LobbyOpts> {
   const el = h('div', 'screen screen-lobby');
   let entered = false;
@@ -30,9 +29,9 @@ export function createLobby(cb: UiCallbacks): Screen<LobbyOpts> {
 
   // --- room code ---
   const codeSlip = new Slip({ tag: 'button', paper: 'yellow', tilt: -2, cls: 'room-code', cut: 12 });
-  const codeLabel = h('span', 'room-code-label', null, 'Room code');
+  const codeLabel = h('span', 'room-code-label', null, T().roomCode);
   const codeText = h('span', 'room-code-text');
-  const codeHint = h('span', 'room-code-hint', null, HINT);
+  const codeHint = h('span', 'room-code-hint', null, T().copyHint);
   codeSlip.face.append(codeLabel, codeText, codeHint);
   let copyTimer = 0;
   codeSlip.root.addEventListener('click', async () => {
@@ -41,10 +40,10 @@ export function createLobby(cb: UiCallbacks): Screen<LobbyOpts> {
     let ok = true;
     try { await navigator.clipboard.writeText(link); } catch { ok = false; }
     clearTimeout(copyTimer);
-    txt(codeHint, ok ? 'link copied' : link);
+    txt(codeHint, ok ? T().copied : link);
     codeSlip.root.classList.toggle('is-copied', ok);
     codeSlip.bump(0.4);
-    copyTimer = window.setTimeout(() => { txt(codeHint, HINT); codeSlip.root.classList.remove('is-copied'); }, 2600);
+    copyTimer = window.setTimeout(() => { txt(codeHint, T().copyHint); codeSlip.root.classList.remove('is-copied'); }, 2600);
   });
 
   // --- seats ---
@@ -55,7 +54,7 @@ export function createLobby(cb: UiCallbacks): Screen<LobbyOpts> {
     for (const s of seats) s.el.remove();
     seats = [];
     for (let i = 0; i < n; i++) {
-      const empty = h('div', 'seat-empty', null, h('span', null, null, 'free seat'));
+      const empty = h('div', 'seat-empty', null, h('span', null, null, T().freeSeat));
       const seat: Seat = { el: h('div', 'seat', null, empty), id: null, card: null };
       seats.push(seat);
       seatsEl.append(seat.el);
@@ -69,7 +68,7 @@ export function createLobby(cb: UiCallbacks): Screen<LobbyOpts> {
     const tag = h('span', 'seat-tag');
     // The own card has arrows: try on another skin while waiting.
     const turn = (d: number) => {
-      const b = h('button', 'seat-arrow', { type: 'button', 'aria-label': d < 0 ? 'Previous skin' : 'Next skin', title: 'another skin' }, d < 0 ? '<' : '>');
+      const b = h('button', 'seat-arrow', { type: 'button', 'aria-label': d < 0 ? T().prevSkin : T().nextSkin, title: T().anotherSkin }, d < 0 ? '<' : '>');
       b.addEventListener('click', () => {
         const worn = o?.players.find((q) => q.id === p.id)?.skin, i = SKINS.findIndex((s) => s.id === worn);
         playSound('press');
@@ -90,7 +89,7 @@ export function createLobby(cb: UiCallbacks): Screen<LobbyOpts> {
     seat.name!.title = p.name;
     seat.av!.setLook(p.color, p.skin);
     setPlayerVars(seat.card!.root, p.color);
-    const tag = [p.host ? 'host' : '', self ? 'you' : ''].filter(Boolean).join(' · ');
+    const tag = [p.host ? T().hostTag : '', self ? T().youTag : ''].filter(Boolean).join(' · ');
     txt(seat.tag!, tag);
     seat.tag!.hidden = !tag;
     seat.card!.root.classList.toggle('is-self', self);
@@ -115,11 +114,11 @@ export function createLobby(cb: UiCallbacks): Screen<LobbyOpts> {
 
   // --- bottom ---
   const bottom = h('div', 'lobby-bottom');
-  const startBtn = slipButton('Start', { paper: 'yellow', size: 'big', tilt: -2 });
+  const startBtn = slipButton(T().start, { paper: 'yellow', size: 'big', tilt: -2 });
   startBtn.root.addEventListener('click', () => cb.onStart());
   const waitSlip = slip({ paper: 'white', tilt: 1.5, cls: 'wait-note', cut: 7 });
-  waitSlip.face.append(loader(), h('span', null, null, 'waiting for the host'));
-  const leaveBtn = slipButton('Leave', { paper: 'white', size: 'small', tilt: 3 });
+  waitSlip.face.append(loader(), h('span', null, null, T().waitHost));
+  const leaveBtn = slipButton(T().leave, { paper: 'white', size: 'small', tilt: 3 });
   leaveBtn.root.addEventListener('click', () => cb.onLeave());
   let hostShown: boolean | null = null;
 
@@ -142,7 +141,7 @@ export function createLobby(cb: UiCallbacks): Screen<LobbyOpts> {
     update(next) {
       o = next;
       const solo = next.code === null;
-      txt(codeText, solo ? 'Solo' : next.code!);
+      txt(codeText, solo ? T().solo : next.code!);
       codeSlip.root.classList.toggle('is-solo', solo);
       codeHint.hidden = solo;
       codeLabel.hidden = solo;

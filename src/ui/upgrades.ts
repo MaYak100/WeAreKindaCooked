@@ -1,4 +1,5 @@
 import type { UiCallbacks, UpgradeCard } from './api';
+import { T } from '../text';
 import { h, txt } from './dom';
 import { rand, reduced } from './motion';
 import { Slip, slip, slipsIn, type Paper } from './slip';
@@ -64,7 +65,7 @@ export function createUpgrades(layer: HTMLElement, cb: UiCallbacks) {
   }
 
   function renderStatus() {
-    if (noteText && status) txt(noteText, `waiting for friends · ${status.picked}/${status.total}`);
+    if (noteText && status) txt(noteText, T().waitFriends(status.picked, status.total));
   }
 
   function build(list: UpgradeCard[], seconds: number) {
@@ -77,12 +78,13 @@ export function createUpgrades(layer: HTMLElement, cb: UiCallbacks) {
     const row = h('div', 'upg-cards');
     let passive = 0, ability = 0;
     cards = list.map((c, i) => {
-      const paper: Paper = c.tag.toUpperCase() === 'ABILITY'
+      const ability_ = c.tag.toUpperCase() === 'ABILITY';
+      const paper: Paper = ability_
         ? ABILITY_PAPERS[ability++ % ABILITY_PAPERS.length] : PASSIVE_PAPERS[passive++ % PASSIVE_PAPERS.length];
       const s = new Slip({ tag: 'button', paper, cls: 'upg-card', cut: 12, maxTilt: 3,
         attrs: { 'aria-label': `${i + 1}: ${c.name}. ${c.desc}` } });
       s.face.append(
-        h('span', 'upg-top', null, h('kbd', 'key', null, String(i + 1)), h('span', 'upg-tag', null, c.tag.toLowerCase())),
+        h('span', 'upg-top', null, h('kbd', 'key', null, String(i + 1)), h('span', 'upg-tag', null, ability_ ? T().abilityTag : T().passive)),
         h('span', 'upg-glyph', null, c.glyph),
         h('span', 'upg-name', null, c.name),
         h('span', 'upg-desc', null, c.desc),
@@ -93,7 +95,7 @@ export function createUpgrades(layer: HTMLElement, cb: UiCallbacks) {
       return s;
     });
     head = slip({ paper: 'white', tilt: -2, cls: 'upg-head', cut: 7 });
-    head.face.textContent = 'Pick one';
+    head.face.textContent = T().pickOne;
     timerEl = h('div', 'upg-timer', { 'aria-hidden': 'true' }, h('span', 'upg-timer-fill'));
     timerEl.style.setProperty('--secs', `${Math.max(0.1, seconds)}s`);
     root.append(head.root, row, timerEl);

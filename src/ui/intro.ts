@@ -1,4 +1,5 @@
 import type { UiCallbacks } from './api';
+import { T } from '../text';
 import { h } from './dom';
 import type { Screen } from './screen';
 import { slipButton } from './slip';
@@ -8,8 +9,8 @@ export interface IntroOpts { gate: boolean }
 /** Buttons over the intro: "Power on" while it waits, and a way to skip it at any moment. */
 export function createIntro(cb: UiCallbacks): Screen<IntroOpts> {
   const el = h('div', 'screen screen-intro');
-  const power = slipButton('Power on', { paper: 'yellow', size: 'big', tilt: -2 });
-  const skip = slipButton('Skip', { paper: 'white', size: 'small', tilt: 1.5, cls: 'intro-skip' });
+  const power = slipButton(T().powerOn, { paper: 'yellow', size: 'big', tilt: -2 });
+  const skip = slipButton(T().skip, { paper: 'white', size: 'small', tilt: 1.5, cls: 'intro-skip' });
   skip.face.querySelector('.btn-label')!.append(h('kbd', 'key', null, 'Esc'));
   el.append(power.root, skip.root);
   let gate = false;

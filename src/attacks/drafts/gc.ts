@@ -1,7 +1,8 @@
 // Candidate attacks of this boss: see config/drafts.ts. Nothing here is in the game.
+import { GRAVITY } from '../../config/game';
 import { define } from '../engine';
 import { Fade, Live, Tele, type Frame } from '../frame';
-import { H, TAU, W, ahead, clamp, clamp01, hypot, pickTarget, round1, strike } from '../util';
+import { H, TAU, W, ahead, clamp, clamp01, hypot, pickTarget, round1, strike, surge } from '../util';
 import { draft, draftModule } from '../../config/drafts';
 
 // =====================================================================================================================
@@ -30,11 +31,7 @@ define('gc_wells', {
         for (const [x, y] of pts) {
           // The core grows while it collects: it is shown at its final size from the start.
           strike(t, p.tele, p.live, 0.3, (st, k) => f.circle(x, y, st === Live ? p.core * (0.6 + 0.4 * u) : p.core, st, k, 'core'));
-          if (s < 0) { f.mark('swirl', { x, y, r: p.r * 0.6, p: t / p.tele, v: 0, x2: -1 }); continue; }
-          if (s < p.live) {
-            f.radial(x, y, -p.g * (0.7 + 0.3 * u), p.r);
-            f.mark('swirl', { x, y, r: p.r, p: 1, v: 0, x2: -1 });
-          }
+          if (s < p.live) f.pull(x, y, p.r, surge({ v: 0, dv: 0, x: 0 }, t, p.tele, p.tele + p.live, -p.g / GRAVITY.drag), 0, clamp01(t / p.tele));
         }
       },
     };
@@ -80,10 +77,7 @@ define('gc_debris', {
       dur: end + 0.05,
       sample(t, f) {
         const b = ctx.boss(e.bi, e.t + t);
-        if (t > p.tele && t < end) {
-          f.radial(b.x, b.y, -p.g, 330);
-          f.mark('swirl', { x: b.x, y: b.y, r: 120, p: 1, v: 0, x2: -1 });
-        }
+        if (t < end) f.pull(b.x, b.y, 330, surge({ v: 0, dv: 0, x: 0 }, t, p.tele, end, -p.g / GRAVITY.drag), 0, clamp01(t / p.tele));
         for (const q of list) {
           const s = t - q.t0;
           if (s < 0) {
@@ -168,11 +162,7 @@ define('gc_horizon', {
           const h = f.circle(b.x, b.y, st === Live ? p.R * (0.55 + 0.45 * clamp01(k / p.time)) : p.R, st, k, 'core');
           if (st !== Tele) h.drain = true;
         });
-        if (s < 0) f.mark('swirl', { x: b.x, y: b.y, r: p.R + 30, p: t / p.tele, v: 0, x2: -1 });
-        else if (s < p.live) {
-          f.radial(b.x, b.y, -p.g, 330);
-          f.mark('swirl', { x: b.x, y: b.y, r: p.R + 60, p: 1, v: 0, x2: -1 });
-        }
+        if (s < p.live) f.pull(b.x, b.y, 330, surge({ v: 0, dv: 0, x: 0 }, t, p.tele, p.tele + p.live, -p.g / GRAVITY.drag), 0, clamp01(t / p.tele));
       },
     };
   },
@@ -238,15 +228,13 @@ define('gc_hole', {
         const s = t - p.tele;
         for (let i = 0; i < k0.length / 2; i++) {
           const [x, y] = at(Math.min(Math.max(0, s), p.live), i);
+          if (s < p.live) f.pull(x, y, p.r, surge({ v: 0, dv: 0, x: 0 }, t, p.tele, p.tele + p.live, -p.g / GRAVITY.drag), 0, clamp01(t / p.tele));
           if (s < 0) {
             f.circle(x, y, p.core, Tele, t / p.tele, 'core');
-            f.mark('swirl', { x, y, r: p.r * 0.6, p: t / p.tele, v: 0, x2: -1 });
             const pid = e.d.tg?.[i];
             if (pid) f.mark('reticle', { x, y, r: p.core + 4, p: t / p.tele, pid });
           } else if (s < p.live) {
             f.circle(x, y, p.core, Live, s, 'core');
-            f.radial(x, y, -p.g, p.r);
-            f.mark('swirl', { x, y, r: p.r, p: 1, v: 0, x2: -1 });
           } else f.circle(x, y, p.core, Fade, (s - p.live) / 0.3, 'core');
         }
       },
@@ -276,16 +264,9 @@ define('gc_pulse', {
       dur: p.tele + count * p.pulse + 0.2,
       sample(t, f) {
         const b = p.at ? { x: W / 2, y: H / 2 } : ctx.boss(e.bi, e.t + t);
-        const s = t - p.tele;
-        const i = clamp(Math.floor(s / p.pulse), 0, count - 1);
-        const sign = p.alt ? first * (i % 2 ? -1 : 1) : first;
-        if (s < 0) f.mark('swirl', { x: b.x, y: b.y, r: 60, p: t / p.tele, v: 0, x2: first });
-        else if (s < count * p.pulse) {
-          const u = s / p.pulse - i;
-          const k = Math.sin(Math.PI * u);
-          f.radial(b.x, b.y, sign * p.g * (0.35 + 0.65 * k), p.r);
-          f.mark('swirl', { x: b.x, y: b.y, r: 150, p: u, v: 0, x2: sign });
-        }
+        const c = { v: 0, dv: 0, x: 0 };
+        for (let i = 0; i < count; i++) surge(c, t, p.tele + i * p.pulse, p.tele + (i + 1) * p.pulse, ((p.alt && i % 2 ? -first : first) * p.g) / GRAVITY.drag);
+        if (t < p.tele + count * p.pulse) f.pull(b.x, b.y, p.r, c, 0, clamp01((t / p.tele) * 2));
         strike(t, p.tele, count * p.pulse, 0.2, (q, k) => f.circle(b.x, b.y, p.core, q, k, 'core'));
       },
     };
@@ -340,10 +321,11 @@ define('gc_leak', {
         // The leak: the core and the field grow by `grow` px a second up to `max`, the pull grows with them.
         const core = Math.min(p.max, p.core + p.grow * q), m = core / p.core;
         f.circle(x, y, core, t < p.tele ? Tele : Live, t < p.tele ? k : 9, 'core').drain = true;
-        f.mark('swirl', { x, y, r: p.r * Math.sqrt(m), p: (t * 0.5) % 1, v: d, x2: -1 });
-        if (t < p.tele) return;
-        f.radial(x, y, -p.pull * Math.sqrt(m), p.r * Math.sqrt(m));
-        f.radial(x, y, p.spin * d, p.r * Math.sqrt(m), true);
+        // The pull grows with the core: so does its speed, and the distance it has travelled is the sum of that (the core grows evenly, then stops).
+        const top = -p.pull / GRAVITY.drag, c = surge({ v: 0, dv: 0, x: 0 }, t, p.tele, Infinity, top), w = Math.sqrt(m), rate = p.grow / p.core;
+        const grown = rate > 0 ? (2 / (3 * rate)) * (w * w * w - 1) + Math.max(0, q - (m - 1) / rate) * w : q;
+        c.v *= w; c.dv *= w; c.x += top * (grown - q);
+        f.pull(x, y, p.r * w, c, (-p.spin * d) / (p.pull * w), k);
       },
     };
   },

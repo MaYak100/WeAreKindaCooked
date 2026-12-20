@@ -1,4 +1,5 @@
 import type { BossId } from '../core/types';
+import { T } from '../text';
 import type { HudPlayer, LayoutInfo } from './api';
 import { bossAvatar, virusAvatar, type Avatar } from './avatar';
 import { clamp01, h, setPlayerVars, txt } from './dom';
@@ -45,7 +46,7 @@ export function createHud(layer: HTMLElement) {
   const bossName = h('span', 'tb-name');
   let iconId: BossId | null = null;
 
-  const hp = h('div', 'bhp', { role: 'progressbar', 'aria-label': 'Boss HP', 'aria-valuemin': '0', 'aria-valuemax': '100' });
+  const hp = h('div', 'bhp', { role: 'progressbar', 'aria-label': T().bossHp, 'aria-valuemin': '0', 'aria-valuemax': '100' });
   const hpTrail = h('span', 'bhp-trail');
   const hpFill = h('span', 'bhp-fill');
   const notch1 = h('span', 'bhp-notch', { style: 'left: 33.333%' });
@@ -54,7 +55,8 @@ export function createHud(layer: HTMLElement) {
 
   const tier = slip({ paper: 'yellow', tilt: 3, cls: 'tier-badge', cut: 3, sticker: true });
   const tierText = h('b');
-  tier.face.append(h('span', 'tier-k', null, 'tier'), tierText);
+  const tierK = h('span', 'tier-k', null, T().tier);
+  tier.face.append(tierK, tierText);
   let tierVal = -1;
   title.append(iconSpot, bossName, hp, tier.root);
 
@@ -165,7 +167,7 @@ export function createHud(layer: HTMLElement) {
       c.hp = hpF;
     } else if (p.state === 'dead') {
       c.av.setMood('hurt');
-      txt(c.statusText, revF > 0 ? 'restoring' : 'deleting');
+      txt(c.statusText, revF > 0 ? T().restoring : T().deleting);
       c.statusBar.style.transform = `scaleX(${revF > 0 ? revF : fadeF})`;
       r.style.setProperty('--fade', fadeF.toFixed(2));
       c.hp = 0;
@@ -174,7 +176,7 @@ export function createHud(layer: HTMLElement) {
       setChips(c.fills, 0);
     } else {
       c.av.setMood('ok');
-      txt(c.statusText, 'back next boss');
+      txt(c.statusText, T().backNextBoss);
       c.hp = -1;
     }
     if (p.state !== 'dead') r.style.removeProperty('--fade');
@@ -199,6 +201,12 @@ export function createHud(layer: HTMLElement) {
     },
     layout(l: LayoutInfo) {
       px = l.px;
+    },
+    /** The language changed: the few words that stay on the HUD. */
+    relabel() {
+      txt(tierK, T().tier);
+      hp.setAttribute('aria-label', T().bossHp);
+      for (const c of cards.values()) c.last = '';
     },
     setBoss(b: { id: BossId; name: string; title: string } | null) {
       // The window belongs to a process: the bar shows its name, like a terminal would. The human name is on the intro strip.

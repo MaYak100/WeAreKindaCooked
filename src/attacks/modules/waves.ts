@@ -1,7 +1,7 @@
 import { WAYS } from '../../config/game';
 import { define } from '../engine';
 import { Fade, Live, Tele } from '../frame';
-import { H, TAU, W, axRect, clamp, clamp01, dots, farCorner, fold, gapRing, solidParts, strike } from '../util';
+import { H, TAU, W, axRect, clamp, clamp01, dots, farCorner, fold, gapRing, solidParts, strike, wide } from '../util';
 
 define('ring', {
   make(e, p, rng, ctx) {
@@ -53,9 +53,6 @@ define('ring', {
     };
   },
 });
-
-/** Gaps in lying walls are wider than in upright ones, as much as the arena is wider than high. */
-const wide = (gap: number, ax: number) => (ax === 0 ? gap : (gap * W) / H);
 
 define('walls', {
   make(_e, p, rng) {

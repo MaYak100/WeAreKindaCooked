@@ -157,9 +157,12 @@ export class Host {
   /**
    * Attack lab (solo). Alone: one move of one boss in a loop, the boss cannot be hurt.
    * `fight`: a real fight of this tier from `phase` on, against a boss that always keeps this move in this size on the screen.
+   * `fight` without a move: the fight as it is in the game, the director is left alone. A dead boss starts again in both.
    */
-  lab: { id: BossId; move: Unique; intensity: number; at: number; cut: number; fight: boolean; size: Size } | null = null;
-  labPlay(o: { id: BossId; move: Unique; size: Size; intensity: number; fight: boolean; phase?: number }, now: number) {
+  lab: { id: BossId; move: Unique | null; intensity: number; at: number; cut: number; fight: boolean; size: Size } | null = null;
+  /** Lab: how many times the boss of the fight was deleted, and the seconds the last time took. */
+  labKills = { n: 0, time: 0 };
+  labPlay(o: { id: BossId; move: Unique | null; size: Size; intensity: number; fight: boolean; phase?: number }, now: number) {
     this.now = now;
     const { id, phase = 0 } = o, bodies = BOSSES[id].bodies ?? 1, again = this.boss?.id === id && this.phase === 'fight' && !o.fight && !this.lab?.fight;
     this.clearAll([]);
@@ -180,7 +183,7 @@ export class Host {
       if (phase) this.emit({ m: 'phase', i: phase, name: BOSS_TEXT[id].uniques[phase] });
     }
     this.director = new Director(id, this.tier, bodies);
-    if (o.fight) { this.director.rehearse(o.move, o.size); this.director.setPhase(phase, now, 0.8); }
+    if (o.fight) { if (o.move) this.director.rehearse(o.move, o.size); this.director.setPhase(phase, now, 0.8); }
   }
   /** What the lab shows: the knobs of the rated attack, the budget, and everything that runs. */
   labInfo() {
@@ -286,10 +289,11 @@ export class Host {
       // Over and over: wait for the end (endless ones are cut after a while), a short breath, again.
       if (!this.running.length && !lab.at) lab.at = now + 0.9;
       if (this.running.length && now > lab.cut) { this.clearAll([]); lab.at = now + 0.6; }
-      if (lab.at && now >= lab.at) { lab.at = 0; lab.cut = now + 22; this.director!.castOnly(dh, lab.move, lab.intensity, lab.size); }
+      if (lab.at && now >= lab.at) { lab.at = 0; lab.cut = now + 22; this.director!.castOnly(dh, lab.move!, lab.intensity, lab.size); }
     } else if (lab && this.hp <= 0) {
       // The boss is dead: the same fight from the beginning.
       const { focusFree, window } = this.director!;
+      this.labKills = { n: this.labKills.n + 1, time: now - boss.startedAt };
       this.labPlay({ ...lab, phase: 0 }, now);
       Object.assign(this.director!, { focusFree, window });
       return;

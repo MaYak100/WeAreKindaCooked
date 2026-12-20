@@ -3,6 +3,7 @@
  * Name and description come in a paper tooltip on hover or focus. Texts and colours: src/config/tags.ts.
  */
 import { TAGS, type TagId } from '../config/tags';
+import { tagText } from '../text';
 import { h } from './dom';
 import { slip } from './slip';
 import './summary.css';
@@ -71,8 +72,9 @@ export function tagTooltip(host: HTMLElement) {
   host.append(wrap);
   let cur: HTMLElement | null = null;
   const show = (el: HTMLElement) => {
-    const t = TAGS[el.dataset.tag as TagId];
-    if (!t) return;
+    const id = el.dataset.tag as TagId;
+    if (!TAGS[id]) return;
+    const t = tagText(id);
     cur = el;
     name.textContent = t.name; desc.textContent = t.desc;
     wrap.hidden = false;
@@ -100,7 +102,7 @@ export function tagSticker(id: TagId, i: number): HTMLElement {
   const right = i % 2 === 1;
   const tilt = (right ? -1 : 1) * (13 + ((i * 7) % 4) * 4);
   const el = h('span', 'tag' + (right ? ' tag--right' : '') + (id === 'absolute' ? ' tag--gold' : ''), {
-    tabindex: 0, role: 'img', 'aria-label': `${t.name}: ${t.desc}`, 'data-tag': id,
+    tabindex: 0, role: 'img', 'aria-label': `${tagText(id).name}: ${tagText(id).desc}`, 'data-tag': id,
     style: `--tp: ${t.paper}; --ti: ${t.ink}; --tilt: ${tilt}deg; --sway-ms: ${2600 + ((i * 370) % 900)}ms; --sway-delay: ${-((i * 530) % 1700)}ms`,
   }, h('span', 'tag-face', null, pictogram(id)), h('span', 'tag-pin'));
   return el;

@@ -1,31 +1,30 @@
 import './lab.css';
-import { BOSSES, BOSS_IDS, type Unique } from '../config/bosses';
 import { BOSS_TEXT } from '../config/bossText';
 import { Live } from '../attacks';
 import { ARENA, DIFFICULTY, SIZES, type Size, type Window } from '../config/game';
 import { freeOf, moduleDef, sizesOf } from '../config/modules';
-import { DRAFTS } from '../config/drafts';
 import { OUTSIDE } from '../sim/client';
-import { moveName } from '../sim/director';
-import type { BossId } from '../core/types';
 import type { Session } from '../app/session';
 import { reserved, type GameScene } from '../render/scene';
+import { Catalog, type Badge } from './catalog';
+import { QUALITY, SHARED, buildItems, type Item } from './items';
 
-/** One thing to rate. A shared attack is one item, however many bosses throw it; `variants` are their versions of it. */
-interface Item { id: string; name: string; group: string; kind: string; phase: number; variants: { boss: BossId; move: Unique }[] }
 type Mode = 'solo' | 'layered';
+const isFight = (it: Item) => it.cat === 'fight';
 /** One verdict: how an attack played in one mode, at one tier, in one size. */
 interface Mark {
   /** 1 too easy .. 5 impossible; 0 = not rated. */ difficulty: number;
   /** 1 redesign .. 4 excellent; 0 = not rated. */ quality: number;
   /** Hits and HP lost to this attack, and HP lost to everything else. */ hits: number; damage: number; damageOther: number;
   outsideSec: number; seconds: number;
-  /** Attacks that overlapped with it, and how often. */ with?: Record<string, number>;
+  /** Attacks that overlapped with it, and how often. In a whole fight: everything the boss cast. */ with?: Record<string, number>;
+  /** A whole fight: hits by attack, times HP ran out, times the boss was deleted and the seconds the last time took. */
+  hitsBy?: Record<string, number>; deaths?: number; kills?: number; killSec?: number;
   /** Whose version of a shared attack it was. */ boss: string;
   /** Where the window dial stood, in a fight. */ window?: Window;
   knobs: unknown; at: string;
 }
-/** What ends up in feedback/attacks.json. Marks are kept per mode, tier and size: "solo-1-normal", "layered-4-back". */
+/** What ends up in feedback/attacks.json. Marks are kept per mode, tier and size: "solo-1-normal", "layered-4-back"; of a whole fight per tier: "fight-5". */
 interface Entry {
   attack: string; kind: string; module: string; note: string; at: string; marks: Record<string, Mark>;
   /** Sizes the attack should come in, when that differs from the config. */ sizes?: Size[];
@@ -39,10 +38,10 @@ const WINDOW = 'window';
 const IN_HISTORY = '2026-12-17T16:00:00Z';
 
 const LEVELS = ['слишком легко', 'легко', 'в самый раз', 'тяжело', 'непроходимо'];
-const QUALITY = ['редизайн', 'слабо', 'хорошо', 'отлично'];
 const QUALITY_KEYS = ['KeyZ', 'KeyX', 'KeyC', 'KeyV'];
 const SIZE_NAMES: Record<Size, string> = { back: 'Фон', normal: 'Обычная', heavy: 'Тяжёлая' };
 const TIERS = [1, 4, 8, 12];
+const TIER_MAX = 30;
 const WIDTH = 340;
 const KEY = 'wakc-lab';
 const MAX = Math.max(...DIFFICULTY.budgets.map((q) => q.max));
@@ -53,7 +52,7 @@ const windowText = (w: Window) => `×${w.mul.toFixed(2)} ${signed(w.shift)} с`;
 function lines(d: Entry): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [k, m] of Object.entries(d.marks)) if (m.difficulty || m.quality) {
-    out[k] = `${k}: сложность ${m.difficulty ? `${m.difficulty} ${LEVELS[m.difficulty - 1]}` : 'нет'}, атака ${QUALITY[m.quality - 1] ?? 'без оценки'}, ударов ${m.hits} за ${m.seconds} с${m.window ? `, окно ${windowText(m.window)}` : ''}`;
+    out[k] = `${k}: сложность ${m.difficulty ? `${m.difficulty} ${LEVELS[m.difficulty - 1]}` : 'нет'}, атака ${QUALITY[m.quality - 1] ?? 'без оценки'}, ударов ${m.hits} за ${m.seconds} с${m.window ? `, окно ${windowText(m.window)}` : ''}${m.deaths !== undefined ? `, HP кончалось: ${m.deaths}, босс удалён: ${m.kills ?? 0}${m.killSec ? ` (последний раз за ${m.killSec} с)` : ''}` : ''}`;
   }
   if (d.sizes) out.sizes = `размеры: ${d.sizes.map((z) => SIZE_NAMES[z]).join(', ')}`;
   if (d.free !== undefined) out.free = `поправка окна: ${signed(-d.free)} с`;
@@ -62,27 +61,6 @@ function lines(d: Entry): Record<string, string> {
   return out;
 }
 
-/** Candidates only (/?lab=1&drafts=1): every one is an item of its own, grouped by boss. */
-function draftItems(): Item[] {
-  return DRAFTS.map((d) => ({ id: `draft/${d.boss}/${d.id}`, name: d.name, group: d.group ?? `${BOSS_TEXT[d.boss].name}: ${d.kind === 'new' ? 'новые' : 'вариации'}`, kind: `${d.cls}. ${d.idea}`, phase: 0, variants: [{ boss: d.boss, move: d.move }] }));
-}
-
-function buildItems(): Item[] {
-  const shared = new Map<string, Item>(), own: Item[] = [];
-  for (const boss of BOSS_IDS) {
-    for (const move of BOSSES[boss].shared) {
-      let it = shared.get(move.mod);
-      if (!it) { it = { id: `shared/${move.mod}`, name: moveName({ mod: move.mod }), group: 'Общие', kind: '', phase: 0, variants: [] }; shared.set(move.mod, it); }
-      it.variants.push({ boss, move });
-    }
-    BOSSES[boss].uniques.forEach((move, i) => {
-      const name = BOSS_TEXT[boss].uniques[i];
-      own.push({ id: `${boss}/${name}`, name, group: BOSS_TEXT[boss].name, kind: `уникальная, фаза ${i + 1}`, phase: i, variants: [{ boss, move }] });
-    });
-  }
-  for (const it of shared.values()) it.kind = `общая, боссов: ${it.variants.length}`;
-  return [...shared.values(), ...own];
-}
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = '') => {
   const e = document.createElement(tag);
@@ -91,17 +69,10 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = '') 
   return e;
 };
 
-export function labButton(open: () => void) {
-  const b = el('button', 'lab-open', 'Attack lab');
-  b.title = 'Все атаки всех боссов по очереди, с оценкой и заметками';
-  b.addEventListener('click', open);
-  document.body.append(b);
-  return b;
-}
-
 export class Lab {
   tier = 1;
   private items: Item[];
+  private catalog: Catalog;
   private i = 0;
   private mode: Mode = 'solo';
   private size: Size = 'normal';
@@ -135,11 +106,18 @@ export class Lab {
   private stats = el('p', 'lab-stats');
   private state = el('p', 'lab-state');
   private count = el('span', 'lab-count');
-  private list = el('select', 'lab-list');
+  private count2 = el('span', 'lab-count');
   private rate: HTMLButtonElement[] = [];
+  private qualityCap = el('p', 'lab-cap', 'Сама атака');
   private quality: HTMLButtonElement[] = [];
   private tiers: HTMLButtonElement[] = [];
+  private tierText = el('span', 'lab-label');
   private modes: HTMLButtonElement[] = [];
+  /** Rows that make sense for one attack and not for a whole fight, and the other way round. */
+  private attackOnly: HTMLElement[] = [];
+  private fightOnly: HTMLElement[] = [];
+  private hitters = el('p', 'lab-stats');
+  private hitsBy = new Map<string, number>();
   private meter = el('div', 'lab-meter');
   private live = { hits: 0, damage: 0, damageOther: 0 };
   private met = new Map<number, string>();
@@ -147,8 +125,12 @@ export class Lab {
   private outside = 0;
   private saveTimer = 0;
 
-  constructor(private s: Session, private scene: GameScene, private ping: () => void, private close: () => void, drafts = false) {
-    this.items = drafts ? draftItems() : buildItems();
+  constructor(private s: Session, private scene: GameScene, private ping: () => void, private close: () => void) {
+    this.items = buildItems();
+    this.catalog = new Catalog({
+      items: this.items, current: () => this.i, badge: (i) => this.badge(i), slot: () => this.slotText(), pick: (i) => this.go(i),
+      shown: (open) => { this.s.paused = open; },
+    });
     try { this.take(JSON.parse(localStorage.getItem(KEY) ?? '{}')); } catch { /* a broken store starts empty */ }
     this.build();
     reserved.right = WIDTH;
@@ -157,21 +139,30 @@ export class Lab {
     s.client.immortal = true;
     s.client.onDamage = (src, amount) => {
       if (src === OUTSIDE) return; // has its own counter
+      if (isFight(this.cur)) {
+        this.live.damage += amount;
+        if (amount > 5) { this.live.hits++; const name = this.met.get(src) ?? '?'; this.hitsBy.set(name, (this.hitsBy.get(name) ?? 0) + 1); }
+        return;
+      }
       const own = s.host!.labInfo().own(src);
       if (own) this.live.damage += amount; else this.live.damageOther += amount;
       if (own && amount > 5) this.live.hits++;
     };
   }
 
+  /** Opens on the entry it was left on, with the catalogue on the screen. */
   start() {
-    this.go(this.firstOpen(0));
+    const resume = () => { const last = this.items.findIndex((q) => q.id === localStorage.getItem(KEY + '-last')); this.go(last >= 0 ? last : this.firstOpen(0)); };
+    resume();
+    this.catalog.open();
     // Notes from the file win over an empty browser (another browser, cleared storage); the newer one wins otherwise.
     fetch('/__lab').then((r) => (r.ok ? r.json() : {})).then((f: Record<string, Entry>) => {
       this.take(f);
-      this.go(this.firstOpen(0));
+      resume();
+      this.catalog.refresh();
       // Whatever was written while the dev server was down reaches the file now.
       if (Object.keys(this.data).length) { this.saveTimer = 1; this.flush(); }
-    }).catch(() => { /* not the dev server: the browser keeps the notes */ });
+    }).catch(() => { /* the dev server is not there: the browser keeps the notes */ });
   }
 
   /** Adds stored entries; of two versions of one the newer stays. */
@@ -192,9 +183,13 @@ export class Lab {
       return b;
     };
     const head = el('div', 'lab-row lab-head');
-    head.append(el('strong', '', 'Разбор атак'), this.count, btn('Выйти', 'lab-x', () => this.close()));
-    this.list.addEventListener('change', () => { this.go(Number(this.list.value)); this.list.blur(); });
-    this.fillList();
+    head.append(el('strong', '', 'Разбор атак'), btn('Выйти', 'lab-x', () => this.close()));
+    const open = btn('Каталог атак и боссов', 'lab-cat', () => this.catalog.toggle());
+    open.append(el('kbd', '', 'M'));
+    open.title = 'Все записи с картинками: бои с боссами, общие атаки, атаки и кандидаты каждого босса';
+    const counts = el('div', 'lab-row lab-counts');
+    counts.append(this.count, this.count2);
+    this.root.dataset.items = String(this.items.length);
 
     const modes = el('div', 'lab-row lab-modes');
     for (const [m, t, hint] of [['solo', 'Отдельно', 'Только эта атака, по кругу'], ['layered', 'Как в бою', 'Настоящий бой этого тира с первой фазы: босс теряет HP, а эту атаку в выбранном размере держит всегда']] as const) {
@@ -203,8 +198,10 @@ export class Lab {
       this.modes.push(b); modes.append(b);
     }
     const tiers = el('div', 'lab-row');
-    tiers.append(el('span', 'lab-label', 'Сложность как на тире'));
-    for (const t of TIERS) { const b = btn(String(t), 'lab-tier', () => { this.tier = t; this.fillList(); this.go(this.i); }); this.tiers.push(b); tiers.append(b); }
+    tiers.append(this.tierText);
+    for (const t of TIERS) { const b = btn(String(t), 'lab-tier', () => this.setTier(t)); this.tiers.push(b); tiers.append(b); }
+    // A whole fight can be played on any tier, attacks are rated on four.
+    for (const d of [-1, 1]) { const b = btn(d < 0 ? '−' : '+', 'lab-step', () => this.setTier(this.tier + d)); b.title = 'Любой тир, по одному'; this.fightOnly.push(b); tiers.append(b); }
 
     this.phaseRow = el('div', 'lab-row');
     this.phaseRow.append(el('span', 'lab-label', 'Фаза босса'));
@@ -261,32 +258,32 @@ export class Lab {
     nav.append(btn('Назад', '', () => this.step(-1)), btn('Заново', '', () => this.go(this.i)), btn('Дальше', 'lab-next', () => this.step(1)));
     const out = el('div', 'lab-row');
     out.append(btn('К неоценённой', '', () => this.go(this.firstOpen(this.i + 1))), btn('Скопировать новое', 'lab-copy', () => this.copy()));
-    const help = el('p', 'lab-help', '1-5: сложность. Z X C V: качество. L: отдельно или как в бою. T: размер. B: версия другого босса. Минус и равно: сдвиг окна. 9 и 0: множитель окна. Запятая и точка: поправка этой атаки. [ и ]: назад и дальше. N: заметка, игра встаёт на паузу. Ctrl+Enter: сохранить и дальше. R: заново. Оценки хранятся отдельно для каждого режима, тира и размера, заметка общая. Галочка «в игру»: в каких размерах босс может брать эту атаку. Крутилки окна свои на каждом тире и работают в режиме «Как в бою». «Скопировать новое» берёт всё, что изменилось с прошлого копирования.');
-    this.root.append(head, this.list, this.title, this.sub, this.version, modes, tiers, this.phaseRow, sizes, this.meter, dials, this.stats, el('p', 'lab-cap', 'Сложность'), rate, el('p', 'lab-cap', 'Сама атака'), quality, this.note, this.state, nav, out, help);
+    const help = el('p', 'lab-help', 'M: каталог всех записей с картинками, игра в это время стоит. «Бои с боссами» в каталоге: целый бой как в игре, на любом тире, фазы идут сами, директор и числа из игры; умереть нельзя, HP восполняется и счётчик растёт. 1-5: сложность. Z X C V: качество. L: отдельно или как в бою. T: размер. B: версия другого босса. Минус и равно: сдвиг окна. 9 и 0: множитель окна. Запятая и точка: поправка этой атаки. [ и ]: назад и дальше. N: заметка, игра встаёт на паузу. Ctrl+Enter: сохранить и дальше. R: заново. Оценки хранятся отдельно для каждого режима, тира и размера (у боя: для каждого тира), заметка общая. Галочка «в игру»: в каких размерах босс может брать эту атаку. Крутилки окна свои на каждом тире и работают в режиме «Как в бою». «Скопировать новое» берёт всё, что изменилось с прошлого копирования.');
+    this.attackOnly.push(modes, sizes, dials);
+    this.fightOnly.push(this.hitters);
+    this.root.append(head, open, counts, this.title, this.sub, this.version, modes, tiers, this.phaseRow, sizes, this.meter, dials, this.stats, this.hitters, el('p', 'lab-cap', 'Сложность'), rate, this.qualityCap, quality, this.note, this.state, nav, out, help);
     document.body.append(this.root);
   }
 
-  private fillList() {
-    const keep = this.list.value;
-    this.list.replaceChildren();
-    for (const group of new Set(this.items.map((it) => it.group))) {
-      const g = el('optgroup');
-      g.label = group;
-      this.items.forEach((it, i) => {
-        if (it.group !== group) return;
-        const d = this.mark(i), o = el('option', '', `${d?.difficulty || d?.quality ? `${d.difficulty || '?'} ${QUALITY[d.quality - 1] ?? '?'}:  ` : this.data[it.id]?.note ? '+  ' : '·  '}${it.name}`);
-        o.value = String(i);
-        g.append(o);
-      });
-      this.list.append(g);
-    }
-    this.list.value = keep || '0';
+  /** Marks, the mode, the tier or the size have changed: the cards of the catalogue show other marks. */
+  private listChanged() { this.catalog.refresh(); }
+  private badge(i: number): Badge {
+    const d = this.data[this.items[i].id], m = this.mark(i);
+    return { difficulty: m?.difficulty ?? 0, quality: m?.quality ?? 0, note: !!d?.note, other: !!d && Object.values(d.marks).some((q) => q.difficulty || q.quality) };
   }
+  private slotText() { return `${this.mode === 'solo' ? 'отдельно' : 'как в бою'}, тир ${this.attackTier}, ${SIZE_NAMES[this.size].toLowerCase()}; у боёв тир ${this.tier}`; }
 
   private onKey = (e: KeyboardEvent) => {
     if (/^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement).tagName)) return;
+    if (this.catalog.isOpen) { if (e.code === 'Escape' || e.code === 'KeyM') this.catalog.close(); return; } // nothing is rated from behind the catalogue
+    if (e.code === 'KeyM') { e.preventDefault(); this.catalog.open(); return; } // or the letter lands in the search field
     if (/^Digit[1-5]$/.test(e.code)) this.setMark('difficulty', Number(e.code[5]));
     else if (QUALITY_KEYS.includes(e.code)) this.setMark('quality', QUALITY_KEYS.indexOf(e.code) + 1);
+    else if (e.code === 'BracketLeft') this.step(-1);
+    else if (e.code === 'BracketRight') this.step(1);
+    else if (e.code === 'KeyR') this.go(this.i);
+    else if (e.code === 'KeyN') { e.preventDefault(); this.note.focus(); }
+    else if (isFight(this.cur)) return; // the rest tunes one attack
     else if (e.code === 'KeyL') this.setMode(this.mode === 'solo' ? 'layered' : 'solo');
     else if (e.code === 'KeyT') this.setSize(SIZES[(SIZES.indexOf(this.size) + 1) % SIZES.length]);
     else if (e.code === 'Comma') this.setFree(this.free + 0.2);
@@ -296,21 +293,23 @@ export class Lab {
     else if (e.code === 'Digit9') this.turn('mul', -0.05);
     else if (e.code === 'Digit0') this.turn('mul', 0.05);
     else if (e.code === 'KeyB') this.nextVersion();
-    else if (e.code === 'BracketLeft') this.step(-1);
-    else if (e.code === 'BracketRight') this.step(1);
-    else if (e.code === 'KeyR') this.go(this.i);
-    else if (e.code === 'KeyN') { e.preventDefault(); this.note.focus(); }
   };
 
-  private mark(i: number): Mark | undefined { return this.data[this.items[i].id]?.marks[this.slot]; }
-  private get slot() { return `${this.mode}-${this.tier}-${this.size}`; }
+  private mark(i: number): Mark | undefined { return this.data[this.items[i].id]?.marks[this.slotOf(this.items[i])]; }
+  private get cur() { return this.items[this.i]; }
+  /** Attacks are rated on four tiers, a fight is played on any. */
+  private get attackTier() { return TIERS.includes(this.tier) ? this.tier : TIERS.findLast((t) => t < this.tier) ?? TIERS[0]; }
+  private slotOf(it: Item) { return isFight(it) ? `fight-${this.tier}` : `${this.mode}-${this.attackTier}-${this.size}`; }
+  private get slot() { return this.slotOf(this.cur); }
   private get played() { const q = this.items[this.i].variants; return q[this.v % q.length]; }
-  private done(i: number) { const m = this.mark(i); return !!m?.difficulty && !!m.quality; }
-  private setMode(m: Mode) { if (m === this.mode) return; this.mode = m; this.fillList(); this.go(this.i); }
+  /** Fights are there to be played, not to be worked through: the queue of unrated entries skips them. */
+  private done(i: number) { const m = this.mark(i); return isFight(this.items[i]) || (!!m?.difficulty && !!m.quality); }
+  private setTier(t: number) { this.tier = Math.max(1, Math.min(TIER_MAX, t)); this.listChanged(); this.go(this.i); }
+  private setMode(m: Mode) { if (m === this.mode) return; this.mode = m; this.listChanged(); this.go(this.i); }
 
-  private setSize(z: Size) { if (z === this.size) return; this.size = z; this.fillList(); this.go(this.i, this.v); }
+  private setSize(z: Size) { if (z === this.size) return; this.size = z; this.listChanged(); this.go(this.i, this.v); }
   private nextVersion() { this.go(this.i, (this.v + 1) % this.items[this.i].variants.length); }
-  private configFree(it: Item) { const m = it.variants[0].move; return 'meta' in m ? DIFFICULTY.free : freeOf(it.group === 'Общие' ? { mod: m.mod } : m); }
+  private configFree(it: Item) { const m = it.variants[0].move; return 'meta' in m ? DIFFICULTY.free : freeOf(it.group === SHARED ? { mod: m.mod } : m); }
   private setFree(v: number) {
     this.free = Math.round(Math.max(-1, Math.min(8, v)) * 10) / 10;
     this.s.host?.labFree(this.free);
@@ -344,7 +343,7 @@ export class Lab {
     this.live = { hits: 0, damage: 0, damageOther: 0 };
     if (this.mode === 'solo') this.setMode('layered'); else { this.s.host?.labWindow(w); this.paintFree(); }
   }
-  private configSizes(it: Item): Size[] { const m = it.variants[0].move; return 'meta' in m ? ['normal'] : sizesOf(it.group === 'Общие' ? { mod: m.mod } : m); }
+  private configSizes(it: Item): Size[] { const m = it.variants[0].move; return 'meta' in m ? ['normal'] : sizesOf(it.group === SHARED ? { mod: m.mod } : m); }
   private saveSizes() {
     this.save();
     const it = this.items[this.i], want = SIZES.filter((_, i) => this.sizeBoxes[i].checked), same = want.join() === this.configSizes(it).join();
@@ -357,39 +356,54 @@ export class Lab {
     for (let k = 0; k < n; k++) { const i = (from + k) % n; if (!this.done(i)) return i; }
     return Math.min(from, n - 1);
   }
-  private step(d: number) { this.go((this.i + d + this.items.length) % this.items.length); }
+  /** The next attack in the order of the catalogue. Fights are not in the queue: they are picked. */
+  private step(d: number) {
+    const n = this.items.length;
+    let i = this.i;
+    do i = (i + d + n) % n; while (isFight(this.items[i]) && i !== this.i);
+    this.go(i);
+  }
 
   private go(i: number, version = i === this.i ? this.v : 0) {
     this.flush();
     this.i = i;
     this.v = version;
-    const it = this.items[i], d = this.data[it.id], { boss, move } = this.played;
+    const it = this.items[i], d = this.data[it.id], { boss, move } = this.played, fight = isFight(it), layered = fight || this.mode === 'layered';
+    if (!fight) this.tier = this.attackTier;
+    localStorage.setItem(KEY + '-last', it.id);
     this.live = { hits: 0, damage: 0, damageOther: 0 };
     this.met.clear();
+    this.hitsBy.clear();
     this.time = this.outside = this.calm = this.over = 0;
     const c = this.s.client;
     c.hp = c.stats.maxHp;
+    c.spared = 0;
     this.free = d?.free ?? this.configFree(it);
     this.dur = this.freed = 0;
     this.window = this.data[WINDOW]?.windows?.[this.tier] ?? DIFFICULTY.window(this.tier);
     const h = this.s.host;
     if (h) {
       h.tier = this.tier;
-      h.labPlay({ id: boss, move, size: this.size, intensity: DIFFICULTY.intensity(this.tier, it.phase), fight: this.mode === 'layered', phase: this.mode === 'layered' ? this.phase : 0 }, this.s.clock.now());
-      h.labFree(this.free);
-      if (this.mode === 'layered') h.labWindow(this.window);
+      h.labKills = { n: 0, time: 0 };
+      // A whole fight: no attack is held on the screen, the window and every number are the game's own.
+      h.labPlay({ id: boss, move: fight ? null : move, size: fight ? 'normal' : this.size, intensity: DIFFICULTY.intensity(this.tier, it.phase), fight: layered, phase: fight || !layered ? 0 : this.phase }, this.s.clock.now());
+      if (!fight) { h.labFree(this.free); if (layered) h.labWindow(this.window); }
     }
-    this.phaseRow.hidden = this.mode === 'solo';
+    this.phaseRow.hidden = !layered || fight;
+    for (const e of this.attackOnly) e.hidden = fight;
+    for (const e of this.fightOnly) e.hidden = !fight;
+    this.hitters.textContent = '';
+    this.tierText.textContent = fight ? `Тир ${this.tier}` : 'Сложность как на тире';
+    this.qualityCap.textContent = fight ? 'Сам бой' : 'Сама атака';
     this.signal.hidden = true;
     this.paintFree();
     this.title.textContent = it.name;
-    this.sub.textContent = it.group === 'Общие' ? it.kind : `${it.group}, ${it.kind}`;
+    this.sub.textContent = fight ? 'Весь бой как в игре: директор сам выбирает атаки, фазы идут по HP босса. Умереть нельзя, удалённый босс приходит снова' : it.group === SHARED ? it.kind : `${it.group}, ${it.kind}`;
     this.version.hidden = it.variants.length < 2;
     this.version.textContent = `Версия: ${BOSS_TEXT[boss].name} (${this.v + 1} из ${it.variants.length})`;
     const use = d?.sizes ?? this.configSizes(it);
     this.sizeBoxes.forEach((b, k) => { b.checked = use.includes(SIZES[k]); b.disabled = 'meta' in move; });
     this.note.value = d?.note ?? '';
-    this.list.value = String(i);
     this.state.textContent = '';
     this.paint();
   }
@@ -400,30 +414,33 @@ export class Lab {
     this.modes.forEach((b, i) => b.classList.toggle('is-on', (i === 1) === (this.mode === 'layered')));
     this.sizeBtns.forEach((b, i) => b.classList.toggle('is-on', SIZES[i] === this.size));
     this.tiers.forEach((b, i) => b.classList.toggle('is-on', TIERS[i] === this.tier));
-    this.count.textContent = `${this.items.filter((_, i) => this.done(i)).length} из ${this.items.length}`;
+    const count = (name: string, own: (it: Item) => boolean) => { const q = this.items.map((it, i) => (own(it) ? i : -1)).filter((i) => i >= 0); return `${name}: ${q.filter((i) => this.done(i)).length} из ${q.length}`; };
+    this.count.textContent = count('В игре', (it) => it.cat === 'game');
+    this.count2.textContent = count('Кандидаты', (it) => it.cat === 'new' || it.cat === 'variant');
   }
 
   /** The same button again takes the mark back. */
   private setMark(k: 'difficulty' | 'quality', n: number) {
     this.save({ [k]: this.mark(this.i)?.[k] === n ? 0 : n });
-    this.fillList();
-    this.list.value = String(this.i);
+    this.listChanged();
   }
 
   private save(verdict?: Partial<Pick<Mark, 'difficulty' | 'quality'>>) {
     const it = this.items[this.i], { boss, move } = this.played, old = this.data[it.id], at = new Date().toISOString(), r = Math.round;
-    const module = 'mod' in move ? move.mod : move.meta, marks = { ...old?.marks };
+    const module = isFight(it) ? 'fight' : 'mod' in move ? move.mod : move.meta, marks = { ...old?.marks }, layered = isFight(it) || this.mode === 'layered';
     if (verdict) {
       const was = this.mark(this.i), seen: Record<string, number> = {};
       for (const name of this.met.values()) seen[name] = (seen[name] ?? 0) + 1;
       const m: Mark = {
         difficulty: was?.difficulty ?? 0, quality: was?.quality ?? 0, ...verdict,
         hits: this.live.hits, damage: r(this.live.damage), damageOther: r(this.live.damageOther), outsideSec: r(this.outside), seconds: r(this.time),
-        ...(this.mode === 'layered' ? { with: seen, window: this.window } : {}), boss: BOSS_TEXT[boss].name, knobs: this.s.host?.labInfo().p ?? was?.knobs ?? null, at,
+        ...(layered ? { with: seen, window: isFight(it) ? DIFFICULTY.window(this.tier) : this.window } : {}),
+        ...(isFight(it) ? { hitsBy: Object.fromEntries(this.hitsBy), deaths: this.s.client.spared, kills: this.s.host?.labKills.n ?? 0, killSec: r(this.s.host?.labKills.time ?? 0) } : {}),
+        boss: BOSS_TEXT[boss].name, knobs: isFight(it) ? null : this.s.host?.labInfo().p ?? was?.knobs ?? null, at,
       };
       marks[this.slot] = m;
     }
-    this.data[it.id] = { ...old, attack: it.group === 'Общие' ? it.name : `${it.group}: ${it.name}`, kind: it.kind, module, note: this.note.value.trim(), at, marks };
+    this.data[it.id] = { ...old, attack: it.group === SHARED ? it.name : `${it.group}: ${it.name}`, kind: it.kind, module, note: this.note.value.trim(), at, marks };
     this.store();
     this.paint();
   }
@@ -473,13 +490,18 @@ export class Lab {
     const info = this.s.host!.labInfo(), share = (v: number) => `${Math.round((v / Math.max(this.time, 0.1)) * 100)}%`;
     if (!this.s.client.frame.haz.some((h) => h.s === Live)) this.calm += dt;
     if (info.seen > info.budget) this.over += dt;
-    this.stats.textContent = `Ударов: ${this.live.hits}. Время: ${Math.floor(this.time)} с. За окном: ${this.outside.toFixed(1)} с${this.mode === 'layered' ? `. Без угрозы: ${share(this.calm)}. Сверх бюджета: ${share(this.over)}` : ''}`;
+    const fight = isFight(this.cur), c = this.s.client;
+    this.stats.textContent = `Ударов: ${this.live.hits}. Время: ${Math.floor(this.time)} с. За окном: ${this.outside.toFixed(1)} с${fight || this.mode === 'layered' ? `. Без угрозы: ${share(this.calm)}. Сверх бюджета: ${share(this.over)}` : ''}`;
     for (const l of [...info.layers, ...info.tails]) if (!info.own(l.id)) this.met.set(l.id, l.name);
+    if (fight) {
+      const k = this.s.host!.labKills, top = [...this.hitsBy].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([name, n]) => `${name} ${n}`).join(', ');
+      this.hitters.textContent = `Фаза ${c.phaseIdx + 1}, у босса ${Math.ceil((Math.max(0, c.bossHp) / (c.boss?.hpMax || 1)) * 100)}% HP. HP кончалось: ${c.spared}. Босс удалён: ${k.n}${k.n ? ` (последний раз за ${Math.round(k.time)} с)` : ''}.${top ? ` Чаще били: ${top}.` : ''}`;
+    }
     const mine = info.layers.find((l) => info.own(l.id));
     if (mine && mine.dur !== this.dur) { this.dur = mine.dur; this.paintFree(); }
     if (info.freed && info.freed !== this.freed) this.release();
     this.freed = info.freed;
-    if (this.mode === 'layered') this.phases.forEach((b, i) => b.classList.toggle('is-on', i === this.s.client.phaseIdx));
+    if (!fight && this.mode === 'layered') this.phases.forEach((b, i) => b.classList.toggle('is-on', i === this.s.client.phaseIdx));
     this.drawMeter(info);
   }
 
@@ -498,7 +520,7 @@ export class Lab {
   private shown = '';
   /** The layering budget as a bar of four places; the ones this tier does not open are closed. */
   private drawMeter(info: ReturnType<NonNullable<Session['host']>['labInfo']>) {
-    const solo = this.mode === 'solo', used = info.layers.reduce((s, l) => s + l.cost, 0), open = solo ? MAX : info.budget;
+    const solo = this.mode === 'solo' && !isFight(this.cur), used = info.layers.reduce((s, l) => s + l.cost, 0), open = solo ? MAX : info.budget;
     const key = [solo, open, ...info.layers.map((l) => l.id), 'tails', ...info.tails.map((l) => l.id)].join();
     if (key === this.shown) return;
     this.shown = key;
@@ -514,6 +536,8 @@ export class Lab {
   }
 
   destroy() {
+    this.catalog.destroy();
+    this.s.paused = false;
     this.flush();
     this.s.client.onDamage = null;
     removeEventListener('keydown', this.onKey);

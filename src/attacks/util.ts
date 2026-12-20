@@ -1,10 +1,13 @@
-import { ARENA, STRIKE } from '../config/game';
+import { ARENA, GRAVITY, LYING, STRIKE } from '../config/game';
 import { TAU, clamp, clamp01, hypot } from '../core/math';
-import { Fade, Frame, Live, Tele } from './frame';
+import { Fade, Frame, Live, Tele, type Surge } from './frame';
 import type { Atk, HostApi, Target } from './engine';
 import type { Rng } from '../core/rng';
 
 export const W = ARENA.w, H = ARENA.h;
+
+/** The opening of a wall that crosses the arena: axis 0 = an upright wall (it moves along x), 1 = a lying one, which gets it wider (LYING in config/game.ts). */
+export const wide = (gap: number, ax: number) => LYING.gap(gap, ax !== 0);
 
 /** Telegraph -> live -> fade timeline. Calls `cb(state, progress)` when something is visible. */
 export function strike(t: number, tele: number, live: number, fade: number, cb: (s: number, p: number) => void) {
@@ -12,6 +15,26 @@ export function strike(t: number, tele: number, live: number, fade: number, cb: 
   if (t < tele) cb(Tele, t / tele);
   else if (t < tele + live) cb(Live, t - tele);
   else { fade = Math.min(fade, STRIKE.fade); if (t < tele + live + fade) cb(Fade, (t - tele - live) / fade); } // a sheet that struck is gone at once
+}
+
+/**
+ * One push of a gravity, and the only way its speed may change. From zero at `t0` it grows smoothly to `v` px/s in `up` seconds, holds,
+ * and brakes just as smoothly for `down` seconds to be at exactly zero at `t1` (Infinity: it never stops). So a gravity never starts at
+ * full speed and never turns while it moves: the next push begins where this one ended, at zero. A push shorter than `up` + `down`
+ * splits its time between the two. Adds to `out`, so that pushes in a row give one speed and one distance, and returns it.
+ */
+export function surge(out: Surge, t: number, t0: number, t1: number, v: number, up = GRAVITY.ramp, down = up): Surge {
+  const s = t - t0, half = (t1 - t0) / 2;
+  if (s <= 0 || half <= 0) return out;
+  up = Math.min(up, half); down = Math.min(down, half);
+  // Smoothstep, its slope and its area from 0 to x.
+  const ease = (x: number) => x * x * (3 - 2 * x), slope = (x: number) => 6 * x * (1 - x), area = (x: number) => x * x * x * (1 - x / 2);
+  if (s < up) { const x = s / up; out.v += v * ease(x); out.dv += (v * slope(x)) / up; out.x += v * up * area(x); return out; }
+  if (t < t1 - down) { out.v += v; out.x += v * (s - up / 2); return out; }
+  const all = v * (t1 - t0 - up / 2 - down / 2);
+  if (t < t1) { const y = (t1 - t) / down; out.v += v * ease(y); out.dv -= (v * slope(y)) / down; out.x += all - v * down * area(y); return out; }
+  out.x += all;
+  return out;
 }
 
 /** Distance from a point to the farthest arena corner. */
@@ -48,11 +71,14 @@ export function axRect(f: Frame, axis: number, along: number, across: number, ha
   return axis === 0 ? f.rect(along, across, ha, hc, 0, s, p, st, v) : f.rect(across, along, hc, ha, 0, s, p, st, v);
 }
 
-/** Dotted guide that shows a future path. */
-export function dots(f: Frame, n: number, p: number, at: (u: number) => [number, number]) {
+/**
+ * Dotted guide that shows a future path. The dots never move: what travels the path passes `from` (0..1) of it
+ * and the dots behind are gone one by one, the rest stay where they were.
+ */
+export function dots(f: Frame, n: number, p: number, at: (u: number) => [number, number], from = 0) {
   const pts: number[] = [];
-  for (let i = 0; i < n; i++) { const q = at((i + 0.5) / n); pts.push(q[0], q[1]); }
-  f.mark('dots', { pts, p });
+  for (let i = 0; i < n; i++) { const u = (i + 0.5) / n; if (u >= from) { const q = at(u); pts.push(q[0], q[1]); } }
+  if (pts.length) f.mark('dots', { pts, p });
 }
 
 /** Bullet flight: optional acceleration, curve, sine, return, bounces. All closed-form. */

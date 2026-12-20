@@ -2,11 +2,9 @@
 import { draft, draftModule } from '../../config/drafts';
 import { define } from '../engine';
 import { Fade, Live, Tele } from '../frame';
-import { H, TAU, W, ahead, axRect, chase, clamp, clamp01, dots, everyone, exitDist, fold, hypot, round1, solidParts, strike } from '../util';
+import { H, TAU, W, ahead, axRect, chase, clamp, clamp01, dots, everyone, exitDist, fold, hypot, round1, solidParts, strike, wide } from '../util';
 
 const boss = 'firewall' as const;
-/** Gaps in lying walls are wider than in upright ones (the same rule as in modules/waves.ts). */
-const wide = (gap: number, ax: number) => (ax === 0 ? gap : (gap * W) / H);
 
 // =====================================================================================================================
 // New attacks

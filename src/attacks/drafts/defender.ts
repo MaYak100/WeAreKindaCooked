@@ -4,7 +4,7 @@ import { draft, draftModule } from '../../config/drafts';
 import { MODULES } from '../../config/modules';
 import { define, type ModuleCode, type Params } from '../engine';
 import { Live, Tele } from '../frame';
-import { H, TAU, W, ahead, axRect, chase, clamp, clamp01, dots, farCorner, fold, hypot, pickTarget, round1, solidParts, strike } from '../util';
+import { H, TAU, W, ahead, axRect, chase, clamp, clamp01, dots, farCorner, fold, hypot, pickTarget, round1, solidParts, strike, wide } from '../util';
 
 const boss = 'defender' as const;
 
@@ -147,7 +147,7 @@ draft({
 });
 
 /** Pincer: walls come in pairs from opposite sides at the same moment and meet in the middle. A copy of `walls` with one change: the start time. */
-const wideGap = (gap: number, ax: number) => (ax === 0 ? gap : (gap * W) / H);
+const wideGap = wide;
 define('defender_pincer', {
   make(_e, p, rng) {
     const count = Math.round(p.count), gaps = Math.max(1, Math.round(p.gaps));

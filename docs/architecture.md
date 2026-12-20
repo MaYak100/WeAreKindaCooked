@@ -35,8 +35,8 @@
   of a fight, a pure function of the step: it has **no tune on purpose** (a looping tune is what tires the ears), the boss phase adds layers,
   the tier changes the key. `sfx.ts` the effects, all tuned to the chords of the groove; a lap and an attack warning wait for the next
   sixteenth note (at most 0.13 s), everything that answers the player's own hands sounds at once. Rule of loudness: what is heard all the
-  time is short and low, only rare events are bright. Levels, tempo and keys are data in `src/config/audio.ts`. One volume slider (menu and
-  lobby, `localStorage` key `wakc-volume`, the middle is the default) scales the game and the intro alike.
+  time is short and low, only rare events are bright. Levels, tempo and keys are data in `src/config/audio.ts`. One volume slider (in the settings,
+  `src/ui/settings.ts`, `localStorage` key `wakc-volume`, the middle is the default) scales the game and the intro alike.
   Listen to the groove, every effect and the intro at `/music-preview.html`.
 - **A boss arrives** as a sticker on its backing sheet. `bossIntro` in `src/ui/moments.ts` lays a DOM strip over the arena with the icon
   exactly where the boss stands (`bossSpawn` in `src/config/game.ts`, the same rule the host starts the path with), and `drawBoss` in
@@ -50,6 +50,12 @@
 - **Summary:** the host counts per player the boss HP really taken (`damage`), the HP lost (`hurt`) and the upgrades taken (`taken`, also
   sent with every `run` message so the HUD cards can show the builds). `src/core/awards.ts` turns the summary into award tags, a pure
   function; names, texts and colours are data in `src/config/tags.ts`, the stickers are in `src/ui/tags.ts`.
+- **Language:** `src/text/`. Russian by default (`wakc-lang`, `?lang=en`), English beside it; the settings slip under the cog switches it
+  live: the menu or the lobby is slapped down again, the rest reads `T()` when it is shown. Only the interface and the descriptions are
+  translated. Names stay English in both: the bosses with their lines and attacks, upgrades and abilities, award tags, skins, colours,
+  the default nickname `virus`, `The desktop`; so do the intro and the desktop (Recycle Bin). `en.ts` holds the lines of the interface,
+  `ru.ts` the same keys (the compiler checks them) plus the Russian descriptions of upgrades and awards (`test/text.test.ts`).
+  Nothing Russian is drawn on the canvas: if that changes, load the Cyrillic half of Rubik first (`document.fonts.load(font, 'Aя')`).
 - **Menu:** `src/ui/guide.ts` is the guide with looped paper scenes; the first click on Solo, Host or Join opens it once
   (`localStorage` key `wakc-guide`). `src/app/best.ts` keeps the best run (`wakc-best`), `src/app/tab.ts` the tab title and the favicon.
 - **Look:** the rules are in `styles/STYLE.md` (cut paper, danger is always a red sheet with area). Previews while `npm run dev` runs:

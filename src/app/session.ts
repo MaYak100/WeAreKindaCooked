@@ -1,3 +1,4 @@
+import { T } from '../text';
 import { NET } from '../config/game';
 import { BUILD } from '../config/net';
 import type { SkinId } from '../config/skins';
@@ -111,8 +112,8 @@ export class Session {
     switch (m.m) {
       case 'hello': case 'prof': case 'ping': case 'pick': case 'died': case 'wipe': case 'dmg': case 'net': return; // meant for the host
       case 'deny':
-        if (m.why === 'version') { this.reportFail('version'); this.finish('The host has a newer version of the game. Reload the page and join again.'); }
-        else this.finish('That room is full. Four viruses is a pandemic, five is a crowd.');
+        if (m.why === 'version') { this.reportFail('version'); this.finish(T().newerHost); }
+        else this.finish(T().roomFull);
         return;
       case 'bye': if (from === this.hostId) this.left(from); return;
       case 'pong': this.clock.pong(m.c, m.h); return;
@@ -124,7 +125,7 @@ export class Session {
   private left(id: string) {
     this.lastSeen.delete(id);
     if (this.host) this.host.removePlayer(id);
-    else if (id === this.hostId) this.finish('The host closed the laptop. The run is over for everyone.');
+    else if (id === this.hostId) this.finish(T().hostLeft);
   }
 
   setProfile(name: string, color: number, skin: SkinId) { Object.assign(this.o, { name, color, skin }); this.fromClient({ m: 'prof', name, color, skin }, 'host'); }
@@ -150,9 +151,9 @@ export class Session {
       if (!this.hostId && local >= this.helloAt) { this.helloAt = local + 2; this.net.send(this.hello()); }
       if (!this.hostId && local - this.createdAt > 25) {
         this.reportFail('nobody');
-        return this.finish(`Nobody answered in room ${this.o.code}. Check the code, or ask the host to keep the tab open.`);
+        return this.finish(T().noAnswer(this.o.code));
       }
-      if (this.hostId && this.lastHost && local - this.lastHost > NET.timeout) { this.reportFail('timeout'); return this.finish('Lost the host. The connection timed out.'); }
+      if (this.hostId && this.lastHost && local - this.lastHost > NET.timeout) { this.reportFail('timeout'); return this.finish(T().hostLost); }
       if (!this.clock.synced) return;
       if (!this.netSent) this.reportPath();
     } else {

@@ -1,6 +1,6 @@
 import { define } from '../engine';
-import { Live, Tele } from '../frame';
-import { H, TAU, W, chase, clamp, clamp01, everyone, hypot, round1, slot, strike } from '../util';
+import { Live, Tele, type Frame } from '../frame';
+import { H, TAU, W, chase, clamp, clamp01, dots, everyone, fold, hypot, round1, slot, strike } from '../util';
 
 define('beams', {
   make(e, p, rng, ctx) {
@@ -175,6 +175,44 @@ define('radar', {
           f.sector(b.x, b.y, 540, a + p.safe / 2, TAU - p.safe, s, k).drain = true;
           if (s !== Live || k < 1) f.mark('swirl', { x: b.x + Math.cos(a) * 60, y: b.y + Math.sin(a) * 60, r: 16, p: clamp(k, 0, 1), v: dir });
         });
+      },
+    };
+  },
+});
+
+/**
+ * Drive Wiper (CCleaner): a thick bar pivots in an arena corner and sweeps the whole quarter-plane (that is the whole arena) from one wall
+ * to the other, and back if `count` > 1. Its only hole is a gap at radius R from the corner, shown as a dotted arc: be on that arc when
+ * the bar passes. Every pass the gap moves to another radius, reachable in the time of one pass.
+ */
+define('wiper', {
+  make(_e, p, rng) {
+    const corner = rng.int(0, 3), cx = corner & 1 ? W : 0, cy = corner & 2 ? H : 0;
+    const ax = cx ? Math.PI : 0, ay = cy ? (cx ? Math.PI * 1.5 : -Math.PI / 2) : Math.PI / 2;
+    const [a0, a1] = rng.chance(0.5) ? [ax, ay] : [ay, ax];
+    const n = Math.round(p.count), T = Math.PI / 2 / p.om;
+    const R: number[] = [rng.range(100, 220)];
+    for (let i = 1; i < n; i++) R.push(fold(R[i - 1] + rng.sign() * rng.range(60, 100), 90, 230));
+    const start = (i: number) => p.tele + i * (T + p.rest);
+    const end = start(n - 1) + T;
+    const arc = (f: Frame, r: number, k: number) =>
+      dots(f, 14, k, (u) => { const a = ax + (ay - ax) * u; return [cx + Math.cos(a) * r, cy + Math.sin(a) * r]; });
+    return {
+      dur: end + 0.25,
+      sample(t, f) {
+        // Which pass: the bar rests at the wall before each one (the telegraph before the first).
+        let i = 0;
+        while (i < n - 1 && t > start(i) + T) i++;
+        const u = clamp01((t - start(i)) / T);
+        const from = i % 2 ? a1 : a0, to = i % 2 ? a0 : a1;
+        const a = from + (to - from) * u, r = R[i], g = p.gap / 2;
+        strike(t, p.tele, end - p.tele, 0.25, (s, k) => {
+          f.ray(cx, cy, a, 0, r - g, p.w, s, k);
+          f.ray(cx, cy, a, r + g, 600, p.w, s, k);
+        });
+        if (t > end) return;
+        arc(f, r, 1);
+        if (i < n - 1 && u > 0.5) arc(f, R[i + 1], 0.4); // where the next gap will be
       },
     };
   },

@@ -7,7 +7,7 @@ import { ARENA, DIFFICULTY, SIZES } from '../src/config/game';
 import { moduleDef, sizesOf } from '../src/config/modules';
 import { Rng } from '../src/core/rng';
 
-/** Candidate attacks (/?lab=1&drafts=1). Run one boss: npx vitest run test/drafts.test.ts -t claude */
+/** Candidate attacks (played only in the attack lab, /?lab=1). Run one boss: npx vitest run test/drafts.test.ts -t claude */
 const ctx: SampleCtx = { boss: (i, t) => ({ x: 200 + i * 60 + Math.sin(t) * 20, y: 120 }), bodies: () => 2, player: () => ({ x: 100, y: 100 }) };
 /** A plain check: `expect` is far too slow for something that runs on every shape of every frame. */
 const must = (ok: boolean, why: string) => { if (!ok) throw new Error(why); };

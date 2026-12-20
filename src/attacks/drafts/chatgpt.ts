@@ -1,7 +1,8 @@
 // Candidate attacks of ChatGPT: see config/drafts.ts and docs/drafts/chatgpt.md. Nothing here is in the game.
+import { GRAVITY } from '../../config/game';
 import { define } from '../engine';
 import { Fade, Live, Tele, type Frame } from '../frame';
-import { H, TAU, W, ahead, chase, clamp, dots, everyone, exitDist, farCorner, gapRing, hypot, pickTarget, round1, slot, strike } from '../util';
+import { H, TAU, W, ahead, chase, clamp, dots, everyone, exitDist, farCorner, gapRing, hypot, pickTarget, round1, slot, strike, surge, clamp01 } from '../util';
 import { TOKEN } from '../modules/special';
 import { MODULES } from '../../config/modules';
 import { draft, draftModule } from '../../config/drafts';
@@ -195,13 +196,8 @@ define('chatgpt_think', {
           for (let i = 0; i < n; i++) f.ray(b.x, b.y, a0 + dir * p.om * q + (i * TAU) / n, 22, p.len, p.w, s, k);
           if (s === Tele) f.mark('swirl', { x: b.x, y: b.y, r: p.field * 0.6, p: k, v: dir });
         });
-        const s = t - p.tele;
-        if (s > 0 && s < p.live) {
-          // The field spins up and down softly, so nobody is thrown at once.
-          const u = Math.min(1, s / 0.6, (p.live - s) / 0.4);
-          f.radial(b.x, b.y, dir * p.spin * u, p.field, true);
-          f.mark('swirl', { x: b.x, y: b.y, r: p.field, p: (t * 0.5) % 1, v: dir, x2: -1 });
-        }
+        // The field spins up from zero and stops before it is gone, so nobody is thrown at once.
+        if (t < p.tele + p.live) f.whirl(b.x, b.y, p.field, surge({ v: 0, dv: 0, x: 0 }, t, p.tele, p.tele + p.live, (dir * p.spin) / GRAVITY.drag), clamp01(t / p.tele));
       },
     };
   },

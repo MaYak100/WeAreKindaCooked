@@ -1,7 +1,8 @@
 // Candidate attacks of this boss: see config/drafts.ts. Nothing here is in the game. Notes for the author: docs/drafts/update.md.
+import { GRAVITY } from '../../config/game';
 import { define, type Atk, type Target } from '../engine';
 import { Fade, Live, Tele, type Frame } from '../frame';
-import { H, TAU, W, chase, clamp, clamp01, dots, exitDist, farCorner, flyTo, gapRing, hypot, round1, strike } from '../util';
+import { H, TAU, W, chase, clamp, clamp01, dots, exitDist, farCorner, flyTo, gapRing, hypot, round1, strike, surge } from '../util';
 import { draft, draftModule } from '../../config/drafts';
 
 const boss = 'update' as const;
@@ -215,13 +216,8 @@ define('update_tilt', {
               : f.rect(W / 2, dy < 0 ? p.band / 2 : H - p.band / 2, W / 2, p.band / 2, 0, q, k, 'zone');
             h.drain = true;
           });
-          if (s >= 0 && s < p.period) {
-            // A far-away centre makes the pull nearly even over the arena, a little stronger near the low wall.
-            const k = clamp01(s / 0.6) * clamp01((p.period - s) / 0.3);
-            f.radial(W / 2 + dx * 900, H / 2 + dy * 900, -p.g * k, 2400);
-          }
-          if (s < p.period) for (let a = 0; a < 3; a++) for (let c = 0; c < 2; c++)
-            f.mark('flow', { x: (W * (a + 0.5)) / 3, y: (H * (c + 0.5)) / 2, x2: dx, y2: dy, p: s < 0 ? s0 / p.tele : 0.5, r: 2 });
+          // Each tilt starts from zero and stands still again before the next one begins. The arrows of the next one stand while they appear.
+          if (s < p.period) f.wind(dx, dy, surge({ v: 0, dv: 0, x: 0 }, s, 0, p.period, p.g / GRAVITY.drag), 0.5 * (s < 0 ? s0 / p.tele : 1));
         });
       },
     };
@@ -229,7 +225,7 @@ define('update_tilt', {
 });
 draftModule('update_tilt', {
   sizes: ['back', 'normal'], excl: ['force', 'bounds'], noMirror: true, cd: 6,
-  knobs: { tele: [1.4, 1.1], g: [40, 58], period: [3.4, 2.8], count: { size: [1, 2, 3] }, band: 30, turn: 1 },
+  knobs: { tele: [1.4, 1.1], g: [55, 80], period: [3.4, 2.8], count: { size: [1, 2, 3] }, band: 30, turn: 1 },
 });
 draft({
   boss, id: 'tilt', name: 'Display Driver', kind: 'new', cls: 'force',

@@ -1,10 +1,5 @@
 /* A plain developer tool: readable, out of the way, independent of the game's art style. */
-.lab, .lab button, .lab select, .lab textarea, .lab-open { font: 14px/1.4 system-ui, 'Segoe UI', sans-serif; box-sizing: border-box; }
-.lab-open { position: fixed; z-index: 40; right: 18px; bottom: 52px; padding: 9px 14px; color: #e8ebf5; background: #20243a; border: 1px solid #4a5278; border-radius: 8px; cursor: pointer; }
-.lab-open:hover { background: #2b3150; }
-.lab-open[hidden] { display: none; }
-/* The button lives outside the UI root, above everything: it must not hang over the open guide. */
-:root:has(.guide) .lab-open { display: none; }
+.lab, .lab button, .lab select, .lab textarea { font: 14px/1.4 system-ui, 'Segoe UI', sans-serif; box-sizing: border-box; }
 .lab { position: fixed; z-index: 40; top: 0; right: 0; bottom: 0; width: 340px; padding: 14px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 11px; color: #e8ebf5; background: #171a2b; border-left: 1px solid #343b5c; }
 .lab h2 { margin: 2px 0 0; font-size: 22px; line-height: 1.15; }
 .lab p { margin: 0; }
@@ -57,3 +52,58 @@
 .lab-dials .lab-sub { margin-top: 0 !important; font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .lab-tails { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lab-copy { flex: 1; }
+.lab [hidden] { display: none !important; }
+.lab .lab-step { min-width: 34px; }
+.lab-cat { display: flex; justify-content: space-between; align-items: center; width: 100%; padding: 10px 12px !important; font-weight: 600 !important; background: #2b3357 !important; border-color: #56619a !important; }
+.lab-cat kbd, .cat kbd { padding: 1px 7px; font: 12px/1.4 ui-monospace, Consolas, monospace; color: #a9b1cf; background: #171a2b; border: 1px solid #3b4367; border-radius: 5px; }
+.lab-counts { justify-content: space-between; margin-top: -5px; font-size: 12.5px; }
+.lab-counts .lab-count { margin: 0; }
+
+/* The catalogue: everything the lab can play, over the game, to the left of the panel. */
+.cat, .cat button, .cat input { font: 14px/1.4 system-ui, 'Segoe UI', sans-serif; box-sizing: border-box; }
+.cat { position: fixed; z-index: 41; inset: 0 340px 0 0; display: flex; flex-direction: column; color: #e8ebf5; background: #12152499; backdrop-filter: blur(9px); }
+.cat[hidden] { display: none; }
+.cat-head { display: flex; gap: 10px; align-items: center; padding: 12px 16px; background: #171a2b; border-bottom: 1px solid #343b5c; }
+.cat-search { flex: 1 1 260px; min-width: 160px; padding: 9px 12px; color: #f4f6ff; background: #0f1220; border: 1px solid #3b4367; border-radius: 7px; }
+.cat-search:focus { outline: 2px solid #8fb7ff; outline-offset: 1px; }
+.cat-filters { display: flex; gap: 5px; }
+.cat button { color: inherit; background: #262c47; border: 1px solid #3b4367; border-radius: 7px; cursor: pointer; }
+.cat button:hover { background: #323a5c; }
+.cat-filters button, .cat-x { padding: 7px 11px; white-space: nowrap; }
+.cat button.is-on, .cat-nav button.is-on:hover { color: #10131f; background: #ffd84a; border-color: #ffd84a; }
+.cat-where { flex: 0 1 auto; color: #a9b1cf; font-size: 12.5px; }
+.cat-body { flex: 1; min-height: 0; display: flex; }
+.cat-nav { flex: 0 0 236px; display: flex; flex-direction: column; gap: 4px; padding: 12px 10px; overflow-y: auto; background: #171a2bee; border-right: 1px solid #343b5c; }
+.cat-nav button { display: flex; align-items: center; gap: 9px; min-height: 40px; padding: 5px 10px; text-align: left; background: transparent; border-color: transparent; }
+.cat-nav button:hover { background: #262c47; }
+.cat-nav button:nth-child(2) { margin-bottom: 8px; }
+.cat-nav-name { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.cat-nav-n { color: #a9b1cf; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cat-nav button.is-on .cat-nav-n { color: #4b4420; }
+.cat .av { --av-sx: 1px; --av-sy: 2px; }
+.cat-nav .av { width: 28px; height: 28px; }
+.cat-main { flex: 1; min-width: 0; padding: 4px 18px 28px; overflow-y: auto; }
+.cat-main h3 { margin: 18px 0 9px; font-size: 13px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: #a9b1cf; }
+.cat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); gap: 10px; }
+.cat-card { display: flex; flex-direction: column; gap: 5px; padding: 7px 7px 8px; text-align: left; background: #1d2136 !important; }
+.cat-card:hover, .cat-chip:hover { border-color: #8fb7ff !important; }
+.cat .is-cur { border-color: #ffd84a !important; box-shadow: 0 0 0 1px #ffd84a; }
+.cat-pic { display: grid; place-items: center; aspect-ratio: 448 / 252; overflow: hidden; background: #1b1836; border-radius: 5px; }
+.cat-thumb { display: block; width: 100%; height: 100%; }
+.cat-thumb.is-wait { opacity: 0.45; }
+.cat-pic .av { width: 78px; height: 78px; }
+.cat-fight .cat-pic { background: #2a2f52; }
+.cat-name { font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.cat-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 22px; }
+.cat-line { color: #a9b1cf; font-size: 12.5px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.cat-marks { display: flex; align-items: center; gap: 5px; flex: none; font-size: 12px; }
+.cat-marks i { font-style: normal; padding: 1px 6px; border-radius: 9px; background: #2f3658; color: #cfd5ee; white-space: nowrap; }
+.cat-d { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; color: #10131f; font-variant-numeric: tabular-nums; }
+.cat-d1 { background: #7fc8ff; } .cat-d2 { background: #7ee2a8; } .cat-d3 { background: #e8ebf5; } .cat-d4 { background: #ffb35c; } .cat-d5 { background: #ff6a66; }
+.cat-marks .cat-q1 { background: #6b2a3c; color: #ffd9d0; } .cat-marks .cat-q2 { background: #5a4a2a; color: #ffe7b0; } .cat-marks .cat-q3 { background: #27503f; color: #c8f5dd; } .cat-marks .cat-q4 { background: #1f6b4c; color: #e6fff2; }
+.cat-marks .cat-other { background: transparent; border: 1px dashed #56619a; color: #a9b1cf; }
+.cat-marks .cat-note { background: transparent; border: 1px solid #56619a; color: #a9b1cf; }
+.cat-chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(232px, 1fr)); gap: 6px; }
+.cat-chip { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; text-align: left; background: #1d2136 !important; }
+.cat-chip .cat-name { font-weight: 400; }
+.cat-empty { margin: 30px 0; color: #a9b1cf; }

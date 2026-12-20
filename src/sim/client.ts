@@ -89,6 +89,8 @@ export class Client {
   god = false;
   /** Attack lab: damage is counted, but HP refills instead of running out. */
   immortal = false;
+  /** Attack lab: how many times HP ran out and was refilled. */
+  spared = 0;
   /** Who hit us, by attack id (balance statistics). */
   onDamage: ((src: number, amount: number) => void) | null = null;
   /** HP losses not yet sent to the host (balance statistics), sent once a second. */
@@ -425,7 +427,7 @@ export class Client {
   }
 
   private die(by: number) {
-    if (this.immortal) { this.hp = this.stats.maxHp; this.invuln = Math.max(this.invuln, 1); return; }
+    if (this.immortal) { this.spared++; this.hp = this.stats.maxHp; this.invuln = Math.max(this.invuln, 1); return; }
     this.hp = 0;
     this.state = 'dead';
     this.send({ m: 'died', x: this.car.x, y: this.car.y, by }, 'host');

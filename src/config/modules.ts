@@ -51,7 +51,7 @@ export const MODULES: Record<string, ModuleDef> = {
     reversible: true,
     knobs: { tele: [1.3, 0.9], v: [34, 58], acc: [0, 6], w: 7.2, n: 3, gap: { size: [97, 81, 73.5] }, rot: 0, count: { size: [1, 2, 3] }, every: [3, 2.1], dir: 1, from: 250, ways: 1, anyGap: { size: [1, 1.055, 1.1] } },
   },
-  /** Walls that cross the arena. axis 0 = moves along x, 1 = along y, -1 = random. opp: 0 = all from one side, 1 = from opposite sides in turn, 2 = each from a random side of the four. `cross`: upright and lying walls in turn. Random sides make the openings `anyGap` times wider (a third of a size step on normal, half a step on heavy), opposite or crossing sides two thirds of that (`WAYS` in game.ts). `gap` is for upright walls; lying ones get it wider, as the arena is wider than high. */
+  /** Walls that cross the arena. axis 0 = moves along x, 1 = along y, -1 = random. opp: 0 = all from one side, 1 = from opposite sides in turn, 2 = each from a random side of the four. `cross`: upright and lying walls in turn. Random sides make the openings `anyGap` times wider (a third of a size step on normal, half a step on heavy), opposite or crossing sides two thirds of that (`WAYS` in game.ts). `gap` is not what is on the screen: an upright wall opens x1.09 of it, a lying one x1.69 (LYING in game.ts). */
   walls: {
     sizes: ['normal', 'heavy'], excl: ['lane'], reversible: true,
     knobs: { tele: [1.5, 1.15], v: [36, 60], th: 8, gap: { size: [91, 78, 65] }, gaps: 2, count: { size: [2, 4, 6] }, every: [2.4, 1.7], axis: -1, opp: { pick: [0, 1, 2] }, anyGap: { size: [1, 1.055, 1.1] }, cross: 0, sway: 0, swayF: 2, st: 'wall' },
@@ -205,7 +205,7 @@ export const MODULES: Record<string, ModuleDef> = {
     steady: true, sizes: ['back', 'normal'], excl: ['bounds', 'safe'], noMirror: true, cd: 10,
     knobs: { tele: [1.4, 1.1], move: 1.6, live: { size: [3.7, 5, 6.2] }, x: { size: [50, 65, 74] }, y: { size: [21, 28, 32] } },
   },
-  /** Pull / push pulses around the boss. `g` is an acceleration, px/s2 (see GRAVITY in game.ts): a steady pull ends up as a drift of about g / 1.1 px/s. core = deadly radius around the boss. */
+  /** Pull / push pulses around the boss. `g` is an acceleration, px/s2 (see GRAVITY in game.ts): every pulse grows from zero to a speed of g / 1.4 px/s in its middle and is back at zero when the next one begins, the other way. core = deadly radius around the boss. */
   gravity: {
     steady: true, sizes: ['back', 'normal'], excl: ['force', 'dash'], noMirror: true, cd: 5,
     knobs: { tele: 1, g: [60, 95], r: 330, pulse: [1.7, 1.5], count: { size: [2, 3, 4] }, core: { size: [22, 25, 29] } },
@@ -242,7 +242,7 @@ export const UNIQUE_MODULES: Record<string, ModuleDef> = {
   history: { sizes: ['normal', 'heavy'], excl: ['lane', 'safe', 'grid'], noMirror: true, noBorrow: true, cd: 8, knobs: { tele: [1.6, 1.2], v: [30, 46], live: 6, cell: 14, open: { size: [150, 140, 110] }, roof: { size: [0, 1, 1] } } },
   /** A ring of cursors locks around a player and slices inward. No boss has it now: Behavior Monitor took its place; its variations are among the candidates. */
   quarantine: { sizes: ['normal'], noMirror: true, noBorrow: true, knobs: { track: [1.1, 0.8], lock: [0.8, 0.62], n: 11, r: 59.6, every: [0.07, 0.05], slice: 0.32, gap: 1.6 } },
-  /** A slow vortex that stays until the boss dies. */
+  /** A slow vortex that stays until the boss dies. `pull`, `spin`: accelerations inwards and around, px/s2; the drift they end up as is 1.4 times less (GRAVITY). */
   vortex: { sizes: ['back'], noMirror: true, noBorrow: true, cd: 999, knobs: { tele: 1.6, pull: [32, 50], spin: [37, 56], r: 127, core: 15, sp: [0.12, 0.2] } },
   /** Hunts pixel clouds; with no clouds it hunts the living. */
   collect: { sizes: ['normal'], excl: ['chase'], noMirror: true, noBorrow: true, cd: 6, knobs: { tele: 1, v: [40, 56], r: 18.6, live: 8.8 } },
@@ -256,6 +256,10 @@ export const UNIQUE_MODULES: Record<string, ModuleDef> = {
   tether: { steady: true, sizes: ['back', 'normal'], excl: ['beam', 'dash'], noMirror: true, noBorrow: true, cd: 1, knobs: { tele: [1.0, 0.75], on: 2.72, off: [1.6, 1.0], count: 3, w: 8, through: { size: [0, 1, 1] } } },
   /** The arena is cut in two and the halves slide apart. */
   split: { steady: true, sizes: ['back', 'normal'], excl: ['force', 'bounds', 'lane', 'beam'], noMirror: true, noBorrow: true, cd: 7, knobs: { tele: [1.4, 1], hw: { size: [22, 26, 26] }, push: [30, 46], live: { size: [4.7, 5.8, 5.8] } } },
+  /** Drive Wiper. A bar from an arena corner sweeps the whole arena; its only hole, `gap` wide, is at a distance from the corner shown as a dotted arc. count = passes, there and back with `rest` between them. In the game it is one pass: a back cast has the wider hole. */
+  wiper: { steady: true, sizes: ['back', 'normal'], excl: ['beam', 'lane'], noMirror: true, noBorrow: true, cd: 4, knobs: { tele: [1.6, 1.2], om: [0.3, 0.42], w: 9, gap: { size: [87.4, 76, 76] }, count: 1, rest: 0.7 } },
+  /** Empty Bin. The floor tips towards one wall, `count` times in a row: `g` is an acceleration (as in Gravity): the floor slides at up to g / 1.4 px/s, from zero when the bin goes live and back to zero before the next one does. The strip `bin` px wide along that wall is deadly. A background only. */
+  tilt: { steady: true, sizes: ['back'], excl: ['force', 'bounds'], noMirror: true, noBorrow: true, cd: 5, knobs: { tele: [1.3, 1.0], g: [62, 84], live: 2.6, bin: 40, count: 2 } },
   /** Lights out. Hazards glow. */
   dark: { sizes: ['back'], noMirror: true, noBorrow: true, cd: 7, knobs: { tele: 1.1, live: 10.2, a: 0.93 } },
 };

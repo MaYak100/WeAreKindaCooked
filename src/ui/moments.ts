@@ -1,4 +1,5 @@
 import type { BossId } from '../core/types';
+import { T } from '../text';
 import { BOSS_AV_UNITS, bossAvatar, bossMask } from './avatar';
 import { fmtTime, h, txt } from './dom';
 import { rand, reduced, sign } from './motion';
@@ -66,7 +67,7 @@ export function createMoments(layer: HTMLElement, toastLayer: HTMLElement) {
       });
       const left = Math.min(...local.map((p) => p.x)) - S / 2 - STRIP.gap, right = Math.max(...local.map((p) => p.x)) + S / 2 + STRIP.gap;
       const name = h('span', 'mo-strip-name', null, o.name);
-      const side = h('span', 'mo-strip-side', null, h('span', 'mo-strip-quip', null, o.quip), h('span', 'mo-strip-tier', null, `tier ${o.tier}`));
+      const side = h('span', 'mo-strip-side', null, h('span', 'mo-strip-quip', null, o.quip), h('span', 'mo-strip-tier', null, T().tierN(o.tier)));
       name.style.left = u(STRIP.pad); name.style.width = u(Math.max(20, left - STRIP.pad));
       side.style.left = u(right); side.style.width = u(Math.max(20, W - STRIP.pad - right));
       s.face.append(name, side, ...icons);
@@ -99,7 +100,7 @@ export function createMoments(layer: HTMLElement, toastLayer: HTMLElement) {
       clearTimeout(phaseTimer);
       phase?.flick({ x: sign() * 300, y: -80 });
       const s = slip({ paper: 'ink', tilt: rand(-2.5, 2.5), cls: 'mo-phase', cut: 6, sticker: true });
-      s.face.append(h('span', 'mo-phase-k', null, `phase ${o.phase + 1}`), h('span', 'mo-phase-name', null, o.attack));
+      s.face.append(h('span', 'mo-phase-k', null, T().phaseN(o.phase + 1)), h('span', 'mo-phase-name', null, o.attack));
       top.append(s.root);
       phase = s;
       s.slap(0, { from: 1.35 });
@@ -114,7 +115,7 @@ export function createMoments(layer: HTMLElement, toastLayer: HTMLElement) {
       dropIntro();
       const s = slip({ paper: 'mint', tilt: rand(-2.5, 2.5), cls: 'mo-deleted', cut: 9, sticker: true });
       const name = h('span', 'mo-del-name', null, o.name);
-      s.face.append(name, h('span', 'mo-del-time', null, `deleted in ${fmtTime(o.time)}`));
+      s.face.append(name, h('span', 'mo-del-time', null, T().deletedIn(fmtTime(o.time))));
       upper.append(s.root);
       deleted = s;
       s.slap(0);

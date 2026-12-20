@@ -1,4 +1,5 @@
 import { joinRoom } from 'trystero';
+import { T } from '../text';
 import { NET } from '../config/game';
 import { ICE } from '../config/net';
 import type { Msg, NetPath } from './messages';
@@ -53,8 +54,8 @@ export async function createWebRtc(code: string): Promise<Transport> {
   setTimeout(() => room.onPeerJoin(({ peerId: id }) => t.onPeerJoin(id), { replay: true }), 0);
   room.onError((e) => {
     console.warn('[net]', e.code, e.message);
-    if (e.code === 'peer-connect-failed') t.onProblem('A strict network is blocking the connection. The host may need to set up TURN.', e.code);
-    if (e.code === 'relay-failed') t.onProblem('Cannot reach the matchmaking relays.', e.code);
+    if (e.code === 'peer-connect-failed') t.onProblem(T().strictNet, e.code);
+    if (e.code === 'relay-failed') t.onProblem(T().noRelays, e.code);
   });
   return t;
 }

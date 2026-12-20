@@ -1,4 +1,5 @@
 import type { UiCallbacks } from './api';
+import { T } from '../text';
 import { h, txt } from './dom';
 import type { Screen } from './screen';
 import { slip, slipButton } from './slip';
@@ -13,7 +14,7 @@ export function createConnecting(cb: UiCallbacks): Screen<string> {
   const card = slip({ paper: 'white', tilt: -1.5, cls: 'connect-card', cut: 9 });
   const text = h('span', 'connect-text', { role: 'status' });
   card.face.append(loader(), text);
-  const cancel = slipButton('Cancel', { paper: 'white', size: 'small', tilt: 2.5 });
+  const cancel = slipButton(T().cancel, { paper: 'white', size: 'small', tilt: 2.5 });
   cancel.root.addEventListener('click', () => cb.onLeave());
   el.append(card.root, cancel.root);
   return {

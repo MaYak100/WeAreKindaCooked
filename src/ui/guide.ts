@@ -5,6 +5,7 @@
  */
 import './guide.css';
 import { SKINS, type SkinId } from '../config/skins';
+import { T } from '../text';
 import { bossAvatar, virusAvatar } from './avatar';
 import { h, setPlayerVars } from './dom';
 import { reduced } from './motion';
@@ -222,21 +223,19 @@ function dangerScene(color: number, skin: SkinId): Scene {
 // --------------------------------------------------------------------------- the sheet
 const key = (k: string) => h('kbd', 'key', null, k);
 
-const CONTROLS: [string, string, string][] = [
-  ['Steer', 'A D, arrows', 'stick, d-pad'],
-  ['Drift', 'Space, Shift, S', 'A, RB, RT'],
-  ['Ability', 'E, Enter, Q, W', 'X, B, LB, LT'],
-  ['Upgrade', '1 2 3, mouse', 'stick + A'],
-];
+const controls = (): [string, string[]][] => {
+  const t = T();
+  return [[t.steer, t.keysSteer], [t.drift, t.keysDrift], [t.ability, t.keysAbility], [t.upgrade, t.keysUpgrade]];
+};
 
 export function openGuide(root: HTMLElement, o: GuideOpts): Guide {
-  const el = h('div', 'guide', { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'How to play' });
+  const el = h('div', 'guide', { role: 'dialog', 'aria-modal': 'true', 'aria-label': T().guideTitle });
   setPlayerVars(el, o.color);
   const sheet = h('div', 'guide-sheet');
 
   const title = slip({ paper: 'yellow', tilt: -2, cls: 'guide-title', cut: 8 });
-  title.face.textContent = 'How to play';
-  const done = slipButton('Got it', { paper: 'white', size: 'mid', tilt: 2, cls: 'guide-close' });
+  title.face.textContent = T().guideTitle;
+  const done = slipButton(T().gotIt, { paper: 'white', size: 'mid', tilt: 2, cls: 'guide-close' });
 
   const cards: Slip[] = [];
   const scenes: Scene[] = [];
@@ -250,18 +249,19 @@ export function openGuide(root: HTMLElement, o: GuideOpts): Guide {
     return c.root;
   };
 
-  const kA = key('A'), kD = key('D'), kSpace = key('Space');
+  const kA = key('A'), kD = key('D'), kSpace = key(T().space);
   const table = h('table', 'gd-keys', null,
-    h('thead', null, null, h('tr', null, null, h('th'), h('th', null, null, 'Keyboard'), h('th', null, null, 'Gamepad'))),
-    h('tbody', null, null, ...CONTROLS.map(([what, kb, pad]) => h('tr', null, null, h('th', null, null, what), h('td', null, null, kb), h('td', null, null, pad)))));
+    h('thead', null, null, h('tr', null, null, h('th'), h('th', null, null, T().keyboard), h('th', null, null, T().gamepad))),
+    h('tbody', null, null, ...controls().map(([what, [kb, pad]]) => h('tr', null, null, h('th', null, null, what), h('td', null, null, kb), h('td', null, null, pad)))));
 
+  const t = T();
   const grid = h('div', 'guide-grid', null,
-    card([kA, kD, h('b', null, null, 'Steer')], steerScene(o.color, o.skin, { a: kA, d: kD }), 'You never stop. The distance your team drives is the damage.'),
-    card([kSpace, h('b', null, null, 'Drift')], driftScene(o.color, o.skin, kSpace), 'Hold to drift, let go to boost.'),
-    card([h('b', null, null, 'Laps')], lapScene(o.color, o.skin), 'A full circle around the boss is bonus damage.'),
-    card([h('b', null, null, 'Revive')], reviveScene(o.color, o.skin), 'A dead friend is a pile of scraps. Drive a full circle around it.'),
-    card([h('b', null, null, 'Danger')], dangerScene(o.color, o.skin), 'Red paper hurts. Dashed outline first, solid sheet when it hits. Outside the window you lose HP.'),
-    card([h('b', null, null, 'Controls')], null, table, 'guide-card--keys'),
+    card([kA, kD, h('b', null, null, t.steer)], steerScene(o.color, o.skin, { a: kA, d: kD }), t.guideSteer),
+    card([kSpace, h('b', null, null, t.drift)], driftScene(o.color, o.skin, kSpace), t.guideDrift),
+    card([h('b', null, null, t.laps)], lapScene(o.color, o.skin), t.guideLaps),
+    card([h('b', null, null, t.revive)], reviveScene(o.color, o.skin), t.guideRevive),
+    card([h('b', null, null, t.danger)], dangerScene(o.color, o.skin), t.guideDanger),
+    card([h('b', null, null, t.controls)], null, table, 'guide-card--keys'),
   );
   const inner = h('div', 'guide-in', null, h('div', 'guide-top', null, title.root, done.root), grid);
   el.append(sheet, inner);

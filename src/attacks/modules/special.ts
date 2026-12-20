@@ -1,7 +1,7 @@
-import { WAYS } from '../../config/game';
+import { GRAVITY, WAYS } from '../../config/game';
 import { define, type EntType } from '../engine';
 import { Fade, Live, Tele } from '../frame';
-import { H, TAU, W, ahead, axRect, chase, clamp, clamp01, hypot, pickTarget, round1, strike } from '../util';
+import { H, TAU, W, ahead, axRect, chase, clamp, clamp01, hypot, pickTarget, round1, strike, surge } from '../util';
 
 // ---- host-simulated things: the module only spawns them; bodies are streamed (see sim/ents.ts)
 /** Missiles on the same player turn differently, so they never fly as one. */
@@ -157,10 +157,8 @@ define('vortex', {
         const x = W / 2 + Math.cos(a + q * p.sp * d) * W * 0.3, y = H / 2 + Math.sin(b + q * p.sp * 1.6) * H * 0.28;
         const k = clamp01(t / p.tele);
         f.circle(x, y, p.core, t < p.tele ? Tele : Live, t < p.tele ? k : 9, 'core').drain = true;
-        f.mark('swirl', { x, y, r: p.r, p: (t * 0.5) % 1, v: d, x2: -1 });
-        if (t < p.tele) return;
-        f.radial(x, y, -p.pull, p.r);
-        f.radial(x, y, p.spin * d, p.r, true);
+        // It starts to pull when the warning is over and never stops; it turns `spin` px for every `pull` px inwards.
+        f.pull(x, y, p.r, surge({ v: 0, dv: 0, x: 0 }, t, p.tele, Infinity, -p.pull / GRAVITY.drag), (-p.spin * d) / p.pull, k);
       },
     };
   },
@@ -313,7 +311,9 @@ define('split', {
         for (const side of [-1, 1]) {
           const x = side < 0 ? W / 4 : (W * 3) / 4;
           if (s > 0 && s < p.live) f.strip(x, H / 2, W / 4, H / 2, 0, side * d * p.push * u);
-          for (let i = 0; i < 4; i++) f.mark('flow', { x: x + ((i % 2) * 2 - 1) * 40, y: ((((H * (i + 0.5)) / 4 + (s > 0 ? side * d * s * p.push : 0)) % H) + H) % H, x2: 0, y2: side * d, p: s < 0 ? t / p.tele : 0.5 * u, r: 2 });
+          // The arrows ride on the half: as far as it has carried a car so far.
+          const q = Math.min(Math.max(s, 0), p.live), far = side * d * p.push * (q < 1.2 ? (q * q) / 2.4 : q - 0.6);
+          for (let i = 0; i < 4; i++) f.mark('flow', { x: x + ((i % 2) * 2 - 1) * 40, y: ((((H * (i + 0.5)) / 4 + far) % H) + H) % H, x2: 0, y2: side * d, p: s < 0 ? t / p.tele : 0.5 * u, r: 2, v: 'carried' });
         }
       },
     };

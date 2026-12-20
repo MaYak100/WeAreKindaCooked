@@ -22,7 +22,7 @@ interface Active {
   /** Its budget is given back. It may still be on the screen: then it is on top of the budget. */ out: boolean;
   /** Runs until the boss dies: scenery, not counted. */ persistent: boolean;
 }
-interface Pick { m: Unique; unique: boolean; size: Size }
+interface Pick { m: Unique; unique: boolean; size: Size; /** One of the boss's own attacks that opens no phase (BossDef.extra). */ extra?: boolean }
 const costOf = (s: Size) => DIFFICULTY.sizes[s].cost;
 
 const MODULE_NAMES: Record<string, string> = {
@@ -171,13 +171,15 @@ export class Director {
     const pair = this.lead(now) && budget === costOf('normal') * 2 && !this.active.some((a) => a.size === 'heavy' && !a.out), want = this.company;
     if (pair && want === 'normal' && this.load > costOf('normal')) return null; // wait until the old background is gone
     const pool: (Pick & { w: number })[] = [];
-    const add = (m: Unique, unique: boolean, w: number) => {
+    const add = (m: Unique, unique: boolean, w: number, extra = false) => {
       if ('mod' in m && (m.mod === not || moduleDef(m.mod).excl?.some((g) => avoid.includes(g)))) return;
       const all = this.sizes(m, unique, now, budget), wanted = pair ? all.filter((q) => q.size === want) : all, can = wanted.length ? wanted : all;
-      if (can.length) pool.push({ m, unique, w, size: rng.weighted(can, (q) => q.w).size });
+      if (can.length) pool.push({ m, unique, w, extra, size: rng.weighted(can, (q) => q.w).size });
     };
     // Uniques become more likely the longer they have not been seen.
     for (let i = 0; i <= this.phase; i++) add(def.uniques[i], true, 1.3 + this.sinceUnique * 0.8);
+    // The boss's other own attacks weigh like shared ones, so that however many it has, the three that open the phases come as often as ever.
+    for (const m of def.extra ?? []) if (m.mod !== this.last) add(m, true, m.w ?? 1, true);
     for (const m of def.shared) if (m.mod !== this.last) add(m, false, m.w ?? 1);
     if (rng.chance(WILDCARD_CHANCE)) add(rng.pick(WILDCARDS), false, 99);
     const picked = pair ? pool.filter((p) => p.size === want) : pool, from = picked.length ? picked : pool;
@@ -204,7 +206,7 @@ export class Director {
 
   private cast(h: DirectorHost, pick: Pick, rage: number, fixed?: number) {
     const { rng } = h;
-    this.sinceUnique = pick.unique ? 0 : this.sinceUnique + 1;
+    this.sinceUnique = pick.unique && !pick.extra ? 0 : this.sinceUnique + 1;
     let intensity = DIFFICULTY.intensity(this.tier, this.phase) + rage * 0.08 + rng.range(-0.06, 0.06);
     if (fixed !== undefined) intensity = fixed;
     let mx = 0, m: Move, name: string;

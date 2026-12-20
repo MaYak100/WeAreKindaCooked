@@ -50,7 +50,7 @@ define('claude_scroll', {
         strike(t, p.tele, p.live, 0.15, (q, k) => { f.rect(W / 2, p.edge / 2, W / 2, p.edge / 2, 0, q, k, 'spike', 1).drain = true; });
         if (s > 0 && !end) f.strip(W / 2, H / 2, W / 2 + 40, H / 2 + 40, 0, -p.v * clamp01(s / ramp));
         if (!end) for (let i = 0; i < 5; i++) for (let j = 0; j < 3; j++)
-          f.mark('flow', { x: (W * (i + 0.5)) / 5, y: ((((H * (j + 0.5)) / 3 - d) % H) + H) % H, x2: 0, y2: -1, p: s < 0 ? t / p.tele : 0.5, r: 2 });
+          f.mark('flow', { x: (W * (i + 0.5)) / 5, y: ((((H * (j + 0.5)) / 3 - d) % H) + H) % H, x2: 0, y2: -1, p: s < 0 ? t / p.tele : 0.5, r: 2, v: 'carried' });
       },
     };
   },

@@ -10,6 +10,7 @@ import { PAL } from './config/palette';
 import { BOSS_TEXT } from './config/bossText';
 import { skinOf } from './config/skins';
 import { ABILITIES, UPGRADES } from './config/upgrades';
+import { T, upgradeText } from './text';
 import type { BossId } from './core/types';
 import { cleanCode, newRoomCode, type TransportKind } from './net/transport';
 import { GameScene, computeLayout, type Layout } from './render/scene';
@@ -17,7 +18,7 @@ import { Bot } from './sim/bot';
 import type { GameEvent } from './sim/client';
 import { Intro } from './intro';
 import { Backdrop } from './intro/backdrop';
-import { Lab, labButton } from './lab/lab';
+import type { Lab } from './lab/lab';
 import { createUi } from './ui';
 import type { HudPlayer } from './ui/api';
 import { reduced } from './ui/motion';
@@ -25,8 +26,8 @@ import { reduced } from './ui/motion';
 /**
  * URL parameters:  ?room=ABCD  join link   |  ?net=local  BroadcastChannel instead of WebRTC (several tabs, no network)
  *                  ?intro  show the intro even if it was seen
- * Testing:         ?lab=1 attack lab (every attack in turn, ratings and notes)  |  ?lab=1&drafts=1 the same for candidate attacks only  |
- *                 ?bot=1 autopilot  ?god=1 no damage  ?boss=claude  ?tier=5  ?auto=solo|host|join
+ * Testing:         ?bot=1 autopilot  ?god=1 no damage  ?boss=claude  ?tier=5  ?auto=solo|host|join
+ * Dev server only: ?lab=1 attack lab (a catalogue of every attack and candidate, ratings and notes, a whole fight with a chosen boss)
  */
 const q = new URLSearchParams(location.search);
 const net: TransportKind = q.get('net') === 'local' ? 'local' : 'webrtc';
@@ -84,7 +85,7 @@ function showMenu(notice?: string) {
   backdrop.show();
   ui.showMenu({ ...profile, joinCode: roomParam || undefined, notice, best: loadBest() });
   tabTitle(); tabIcon(profile.color, profile.skin);
-  labBtn.hidden = false;
+  showLabBtn(true);
 }
 
 // ------------------------------------------------------------------ intro
@@ -92,7 +93,7 @@ const INTRO_SEEN = 'wakc-intro';
 let intro: Intro | null = null;
 /** `gate`: waits for a click first, because browsers allow sound only after one. */
 function playIntro(gate: boolean) {
-  labBtn.hidden = true;
+  showLabBtn(false);
   audio.music(0);
   const me: Intro = (intro = new Intro({
     color: profile.color,
@@ -113,28 +114,33 @@ function playIntro(gate: boolean) {
 /** Once per browser, and never in the way: not on an invite link, in tests, or when motion is reduced. */
 const wantsIntro = () => q.has('intro') || (!localStorage.getItem(INTRO_SEEN) && !['room', 'auto', 'lab', 'net', 'bot', 'boss'].some((k) => q.has(k)) && !navigator.webdriver && !reduced());
 
-/** Attack lab: every attack of every boss in turn, with ratings and notes. */
+/**
+ * Attack lab: every attack of every boss in turn, with ratings and notes, and a whole fight with a chosen boss.
+ * A tool of the dev server: a production build has neither the button nor the code (the lab and the candidates it loads).
+ */
+let labBtn: HTMLButtonElement | null = null;
+let labBtnOn = false;
+function showLabBtn(on: boolean) { labBtnOn = on; if (labBtn) labBtn.hidden = !on; }
 async function openLab() {
-  await open('solo', true, '', false);
-  if (!session) return;
-  // Candidates are not part of the game: their code is loaded only here.
-  const drafts = q.has('drafts');
-  if (drafts) await import('./attacks/drafts');
-  if (!session) return;
-  lab = new Lab(session, scene, () => audio.play('free'), () => { lab = null; leave(); }, drafts);
-  ui.hideScreens(); ui.showHud(true); hudOn = true;
-  lab.start();
+  if (import.meta.env.DEV) {
+    const { Lab } = await import('./lab/lab');
+    await open('solo', true, '', false);
+    if (!session) return;
+    lab = new Lab(session, scene, () => audio.play('free'), () => leave());
+    ui.hideScreens(); ui.showHud(true); hudOn = true;
+    lab.start();
+  }
 }
-const labBtn = labButton(() => void openLab());
+if (import.meta.env.DEV) void import('./lab/button').then((m) => { labBtn = m.labButton(() => void openLab()); labBtn.hidden = !labBtnOn; });
 
 async function open(kind: TransportKind, host: boolean, roomCode: string, run = true) {
   leave(false);
-  labBtn.hidden = true;
+  showLabBtn(false);
   backdrop.hide();
   const id = ++opening;
   solo = kind === 'solo';
   code = roomCode;
-  if (!solo) ui.showConnecting(host ? 'Opening a port...' : `Looking for room ${roomCode}...`);
+  if (!solo) ui.showConnecting(host ? T().opening : T().looking(roomCode));
   try {
     let own: Session | null = null;
     const s = await Session.open({
@@ -157,7 +163,7 @@ async function open(kind: TransportKind, host: boolean, roomCode: string, run = 
     if (solo) { if (run) s.startRun(); } else if (host) lobby();
   } catch (e) {
     console.error(e);
-    if (id === opening) showMenu('Could not open the connection: ' + (e instanceof Error ? e.message : String(e)));
+    if (id === opening) showMenu(T().cannotOpen(e instanceof Error ? e.message : String(e)));
   }
 }
 
@@ -192,7 +198,7 @@ function pick(i: number) {
   if (!offers || !session) return;
   session.client.pick(i, offers);
   const u = UPGRADES.find((x) => x.id === offers![i]);
-  if (u?.ability) ui.toast(`${u.name}: press ${abilityKey()}`, 'good');
+  if (u?.ability) ui.toast(T().pressKey(u.name, abilityKey()), 'good');
   offers = null;
 }
 const abilityKey = () => (input.device === 'pad' ? 'X' : 'E');
@@ -209,38 +215,38 @@ function onEvent(e: GameEvent) {
     case 'attack': audio.play('tele'); break;
     case 'strike': audio.play(e.big ? 'strikeBig' : 'strike'); break;
     case 'hit': audio.play(e.shield ? 'shield' : 'hit'); break;
-    case 'drain': audio.play('drain'); break;
+    case 'drain': if (!lab) audio.play('drain'); break; // the lab is quiet: no hum of a zone that is stood in for minutes, no music
     case 'boost': audio.play('boost', e.id === s.selfId ? e.power : e.power * 0.4); break;
     case 'bump': audio.play('bump', Math.min(1, 0.3 + e.power / 150)); break;
     case 'wall': audio.play('wall'); break;
     case 'shove': audio.play('bump', 0.35); break;
     case 'lap': if (e.id === s.selfId) { audio.play('lap'); localStorage.setItem('wakc-lapped', '1'); } break;
     case 'ability': audio.play('ability'); break;
-    case 'clear': if (e.by) { audio.play('tear'); if (e.by !== s.selfId) ui.toast(`${nameOf(e.by)} wiped the screen`, 'good'); } break;
+    case 'clear': if (e.by) { audio.play('tear'); if (e.by !== s.selfId) ui.toast(T().wiped(nameOf(e.by)), 'good'); } break;
     case 'phase': {
-      audio.play('phase'); audio.music(e.i + 1, c.tier);
+      audio.play('phase'); if (!lab) audio.music(e.i + 1, c.tier);
       ui.phaseCall({ attack: e.name, phase: e.i });
       break;
     }
     case 'dead':
       audio.play('death');
-      if (e.id === s.selfId && c.roster.length > 1) ui.setDeadNote('You are a pile of paper. A friend has to drive a full circle around you.');
-      else if (e.id !== s.selfId) ui.toast(`${nameOf(e.id)} is in pieces. Circle the scraps to restore them!`, 'bad');
+      if (e.id === s.selfId && c.roster.length > 1) ui.setDeadNote(T().deadSelf);
+      else if (e.id !== s.selfId) ui.toast(T().deadOther(nameOf(e.id)), 'bad');
       break;
     case 'out':
       if (c.phase !== 'fight') break;
-      if (e.id === s.selfId) ui.setDeadNote('File deleted. You are back after this boss.');
-      else ui.toast(`${nameOf(e.id)} was permanently deleted (until the next boss).`, 'bad');
+      if (e.id === s.selfId) ui.setDeadNote(T().outSelf);
+      else ui.toast(T().outOther(nameOf(e.id)), 'bad');
       break;
     case 'alive':
       if (e.id === s.selfId) ui.setDeadNote(null);
-      if (e.by) { audio.play('revive'); ui.toast(`${nameOf(e.by)} restored ${e.id === s.selfId ? 'you' : nameOf(e.id)}`, 'good'); }
+      if (e.by) { audio.play('revive'); ui.toast(T().restored(nameOf(e.by), e.id === s.selfId ? T().restoredYou : nameOf(e.id)), 'good'); }
       break;
     case 'picked': ui.setPickStatus(e.n, e.of); break;
     case 'deny': break;
   }
 }
-const nameOf = (id: string) => session?.client.roster.find((p) => p.id === id)?.name ?? 'Somebody';
+const nameOf = (id: string) => session?.client.roster.find((p) => p.id === id)?.name ?? T().somebody;
 
 function onRun(e: Extract<GameEvent, { e: 'run' }>) {
   const s = session!, c = s.client;
@@ -269,14 +275,14 @@ function onRun(e: Extract<GameEvent, { e: 'run' }>) {
       hudOn = true; ui.hideScreens(); ui.showHud(true);
       if (text) { ui.setBoss({ id: e.boss!.id, name: text.name, title: text.title }); ui.phaseCall({ attack: text.uniques[0], phase: 0 }); }
       ui.setTier(e.tier, false);
-      if (!localStorage.getItem('wakc-lapped')) ui.toast('Drive circles around the boss: every full lap is bonus damage.', 'good');
+      if (!localStorage.getItem('wakc-lapped')) ui.toast(T().lapHint, 'good');
       break;
     case 'outro': audio.play('bossOut'); audio.music(0); ui.bossDeleted({ name: text!.name, time: e.time }); ui.setDeadNote(null); break;
     case 'upgrade': {
       if (!e.offers) break;
       offers = e.offers;
       offersUntil = e.until;
-      ui.showUpgrades(offers.map((id) => { const u = UPGRADES.find((x) => x.id === id)!; return { id, name: u.name, desc: u.desc, tag: u.tag, glyph: u.glyph }; }), Math.max(1, e.until - s.clock.now() - 1.5));
+      ui.showUpgrades(offers.map((id) => { const u = UPGRADES.find((x) => x.id === id)!; return { id, name: u.name, desc: upgradeText(id).desc, tag: u.tag, glyph: u.glyph }; }), Math.max(1, e.until - s.clock.now() - 1.5));
       break;
     }
     case 'over':

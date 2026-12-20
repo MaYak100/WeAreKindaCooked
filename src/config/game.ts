@@ -110,8 +110,13 @@ export const bossSpawn = (i: number, n: number) => ({ x: ARENA.w / 2 + (n > 1 ? 
  * the pull is gone. `drag` (1/s) is how fast that drift fades, so a steady pull of g px/s2 ends up as g / drag px/s.
  * `near`: how much stronger the pull is at the very centre than at the edge of the field (0.6 = 1.6 times).
  * `edge`: the outer part of the radius where it fades in. `soft`: px around the centre where it fades out, so nobody is slung through it.
+ *
+ * A gravity has a speed of its own, the drift of a car that has been in it all along: g / drag px/s at its fullest. That speed never
+ * jumps: it grows from zero and is back at zero before the gravity turns another way (`surge` in attacks/util.ts), taking `ramp`
+ * seconds each way unless the attack leaves it less. 2 / drag: a car carried that way travels as far as one that was simply let go
+ * into a steady pull. What shows a gravity rides on that speed: arrows where it is the same everywhere, rings where it has a source.
  */
-export const GRAVITY = { drag: 1.4, near: 0.6, edge: 0.35, soft: 26 };
+export const GRAVITY = { drag: 1.4, near: 0.6, edge: 0.35, soft: 26, ramp: 1.4 };
 
 /**
  * A strike is a moment: the sheet that struck is dangerous for `live` seconds and gone `fade` seconds later. The big flashes (Comb,
@@ -133,6 +138,22 @@ export const WAYS = {
   level: (ways: number) => (1 - WAYS.amount[ways]) / (1 - WAYS.amount[4]),
   /** How much wider the openings of variant `ways` are than those of `base`; `any` = how much wider they are with random sides than with one. */
   gap: (ways: number, base: number, any = 1) => (1 + (any - 1) * WAYS.level(ways)) / (1 + (any - 1) * WAYS.level(base)),
+};
+
+/**
+ * Openings of walls that cross the arena (Walls, Tidal Wave and the candidates built like them). The arena is wider than high
+ * (448 / 252 = 1.78), so a lying wall is longer than an upright one and its openings are wider, but only by `share` of that
+ * proportion: x1.54, not x1.78 (the author, 20.12.2026: the proportion is fair only in part). The mean of the two openings stays where
+ * the full proportion had it, so the difficulty is the same and a `gap` in config reads: upright x1.09, lying x1.69.
+ * share 1 = the full proportion (upright x1, lying x1.78), 0 = the same opening both ways (x1.39).
+ */
+export const LYING = {
+  share: 0.7,
+  /** The opening of a wall for a `gap` from config. */
+  gap(gap: number, lying: boolean): number {
+    const full = ARENA.w / ARENA.h, k = 1 + (full - 1) * LYING.share;
+    return ((gap * (1 + full)) / (1 + k)) * (lying ? k : 1);
+  },
 };
 
 /** Full laps around the boss deal bonus damage, at any distance. A tight lap takes ~2.5 s, one along the edges ~10 s, and both pay the same: being close is worth it. */

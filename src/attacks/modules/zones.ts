@@ -1,7 +1,7 @@
-import { WAYS } from '../../config/game';
+import { GRAVITY, WAYS } from '../../config/game';
 import { define } from '../engine';
 import { Fade, Live, Tele, type Frame } from '../frame';
-import { H, TAU, W, ahead, axRect, chase, clamp, clamp01, hypot, pickTarget, round1, share, slot, strike } from '../util';
+import { H, TAU, W, ahead, axRect, chase, clamp, clamp01, hypot, pickTarget, round1, share, slot, strike, surge } from '../util';
 
 define('select', {
   tick(h, e, p, t) {
@@ -230,16 +230,10 @@ define('gravity', {
       dur: p.tele + count * p.pulse + 0.2,
       sample(t, f) {
         const b = ctx.boss(e.bi, e.t + t);
-        const s = t - p.tele;
-        const i = clamp(Math.floor(s / p.pulse), 0, count - 1);
-        const sign = first * (i % 2 ? -1 : 1);
-        if (s < 0) f.mark('swirl', { x: b.x, y: b.y, r: 60, p: t / p.tele, v: 0, x2: first });
-        else if (s < count * p.pulse) {
-          const u = s / p.pulse - i;
-          const k = Math.sin(Math.PI * u);
-          f.radial(b.x, b.y, sign * p.g * (0.35 + 0.65 * k), p.r);
-          f.mark('swirl', { x: b.x, y: b.y, r: 150, p: u, v: 0, x2: sign });
-        }
+        // Every pulse starts from zero, is at its fastest (g / drag) in its middle and is back at zero before the next one goes the other way.
+        const c = { v: 0, dv: 0, x: 0 };
+        for (let i = 0; i < count; i++) surge(c, t, p.tele + i * p.pulse, p.tele + (i + 1) * p.pulse, (first * (i % 2 ? -1 : 1) * p.g) / GRAVITY.drag);
+        if (t < p.tele + count * p.pulse) f.pull(b.x, b.y, p.r, c, 0, clamp01((t / p.tele) * 2));
         strike(t, p.tele, count * p.pulse, 0.2, (q, k) => f.circle(b.x, b.y, p.core, q, k, 'core'));
       },
     };
@@ -378,6 +372,38 @@ define('charge', {
             f.circle(b.x, b.y, 21, Live, 9, 'dash');
           }
           if (p.trail && s > k[5] * 0.5) strike(s - k[5], 0.75, 0.22, 0.25, (q, z) => f.beam(k[0], k[1], ex, ey, 13, q, z, 'lane'));
+        }
+      },
+    };
+  },
+});
+
+/**
+ * Empty Bin (CCleaner): the floor tips towards one wall (a steady acceleration, like gravity) and the strip along that wall is the bin.
+ * Drive uphill. Then it tips towards another wall.
+ */
+define('tilt', {
+  make(_e, p, rng) {
+    const n = Math.round(p.count), sides = [rng.int(0, 3)];
+    for (let i = 1; i < n; i++) sides.push((sides[i - 1] + (rng.chance(0.5) ? 2 : rng.pick([1, 3]))) % 4);
+    const cycle = p.tele + p.live, top = p.g / GRAVITY.drag;
+    const DIR = [[-1, 0], [0, -1], [1, 0], [0, 1]];
+    // The floor starts to slide when its bin goes live and brakes when the bin is gone: it stands still again before the next bin goes live.
+    const brake = (i: number) => (i < n - 1 ? Math.min(GRAVITY.ramp, p.tele) : GRAVITY.ramp);
+    return {
+      dur: n * cycle + brake(n - 1),
+      sample(t, f) {
+        const b = p.bin / 2;
+        for (let i = 0; i < n; i++) {
+          const s = t - i * cycle, [dx, dy] = DIR[sides[i]], end = p.tele + p.live + brake(i);
+          if (s < 0 || s > end) continue;
+          strike(s, p.tele, p.live, 0.2, (st, k) => {
+            if (dx) f.rect(dx < 0 ? b : W - b, H / 2, b, H / 2, 0, st, k, 'zone');
+            else f.rect(W / 2, dy < 0 ? b : H - b, W / 2, b, 0, st, k, 'zone');
+          });
+          const c = surge({ v: 0, dv: 0, x: 0 }, s, p.tele, end, top, GRAVITY.ramp, brake(i));
+          // The arrows of the next tilt stand still while they appear; those of this one fade as it slows down.
+          f.wind(dx, dy, c, 0.6 * (s < p.tele ? s / p.tele : s < p.tele + p.live ? 1 : c.v / top));
         }
       },
     };

@@ -1,7 +1,7 @@
 // Candidate attacks of this boss: see config/drafts.ts. Nothing here is in the game.
 import { define } from '../engine';
 import { Live, Tele, type Frame } from '../frame';
-import { H, TAU, W, axRect, chase, clamp, clamp01, dots, everyone, fold, hypot, round1, strike } from '../util';
+import { H, TAU, W, axRect, chase, clamp, clamp01, everyone, hypot, round1, strike } from '../util';
 import { BOSSES, type Move } from '../../config/bosses';
 import { MODULES } from '../../config/modules';
 import { draft, draftModule } from '../../config/drafts';
@@ -9,96 +9,11 @@ import { draft, draftModule } from '../../config/drafts';
 const boss = 'ccleaner' as const;
 /** Knobs of this boss's own version of a module, read live from bosses.ts, so a variant keeps whatever numbers the main config has now. */
 const own = (mod: string) =>
-  ([...BOSSES.ccleaner.uniques, ...BOSSES.ccleaner.shared].find((m) => 'mod' in m && m.mod === mod) as Move | undefined)?.knobs ?? {};
+  ([...BOSSES.ccleaner.uniques, ...BOSSES.ccleaner.shared, ...(BOSSES.ccleaner.extra ?? [])].find((m) => 'mod' in m && m.mod === mod) as Move | undefined)?.knobs ?? {};
 
 // =====================================================================================================================
 // New attacks
 // =====================================================================================================================
-
-/**
- * Wiper: a thick bar pivots in an arena corner and sweeps the whole quarter-plane (that is the whole arena) from one wall to the
- * other and back. Its only hole is a gap at radius R from the corner, shown as a dotted arc: be on that arc when the bar passes.
- * Every pass the gap moves to another radius, reachable in the time of one pass.
- */
-define('ccleaner_wiper', {
-  make(_e, p, rng) {
-    const corner = rng.int(0, 3), cx = corner & 1 ? W : 0, cy = corner & 2 ? H : 0;
-    const ax = cx ? Math.PI : 0, ay = cy ? (cx ? Math.PI * 1.5 : -Math.PI / 2) : Math.PI / 2;
-    const [a0, a1] = rng.chance(0.5) ? [ax, ay] : [ay, ax];
-    const n = Math.round(p.count), T = Math.PI / 2 / p.om;
-    const R: number[] = [rng.range(100, 220)];
-    for (let i = 1; i < n; i++) R.push(fold(R[i - 1] + rng.sign() * rng.range(60, 100), 90, 230));
-    const start = (i: number) => p.tele + i * (T + p.rest);
-    const end = start(n - 1) + T;
-    const arc = (f: Frame, r: number, k: number) =>
-      dots(f, 14, k, (u) => { const a = ax + (ay - ax) * u; return [cx + Math.cos(a) * r, cy + Math.sin(a) * r]; });
-    return {
-      dur: end + 0.25,
-      sample(t, f) {
-        // Which pass: the bar rests at the wall before each one (the telegraph before the first).
-        let i = 0;
-        while (i < n - 1 && t > start(i) + T) i++;
-        const u = clamp01((t - start(i)) / T);
-        const from = i % 2 ? a1 : a0, to = i % 2 ? a0 : a1;
-        const a = from + (to - from) * u, r = R[i], g = p.gap / 2;
-        strike(t, p.tele, end - p.tele, 0.25, (s, k) => {
-          f.ray(cx, cy, a, 0, r - g, p.w, s, k);
-          f.ray(cx, cy, a, r + g, 600, p.w, s, k);
-        });
-        if (t > end) return;
-        arc(f, r, 1);
-        if (i < n - 1 && u > 0.5) arc(f, R[i + 1], 0.4); // where the next gap will be
-      },
-    };
-  },
-});
-draftModule('ccleaner_wiper', {
-  sizes: ['normal', 'heavy'], excl: ['beam', 'lane'], noMirror: true, cd: 4,
-  knobs: { tele: [1.6, 1.2], om: [0.3, 0.42], w: 9, gap: 76, count: { size: [1, 2, 3] }, rest: 0.7 },
-});
-draft({
-  boss, id: 'wiper', name: 'Drive Wiper', kind: 'new', cls: 'bands', move: { mod: 'ccleaner_wiper' },
-  idea: 'Толстая планка вращается из угла арены и метёт всю арену туда и обратно, единственная дырка в ней на радиусе, показанном пунктирной дугой. Ответ один: встать на дугу; ни одна атака не прячет проход в расстоянии от точки, а не в угле.',
-});
-
-/**
- * Empty Bin: the floor tips towards one wall (a steady acceleration, like gravity) and the strip along that wall is the bin.
- * Drive uphill. Then it tips towards another wall.
- */
-define('ccleaner_tilt', {
-  make(_e, p, rng) {
-    const n = Math.round(p.count), sides = [rng.int(0, 3)];
-    for (let i = 1; i < n; i++) sides.push((sides[i - 1] + (rng.chance(0.5) ? 2 : rng.pick([1, 3]))) % 4);
-    const cycle = p.tele + p.live;
-    const DIR = [[-1, 0], [0, -1], [1, 0], [0, 1]];
-    return {
-      dur: n * cycle + 0.2,
-      sample(t, f) {
-        const i = Math.min(Math.floor(t / cycle), n - 1), s = t - i * cycle, side = sides[i], [dx, dy] = DIR[side];
-        const b = p.bin / 2;
-        strike(s, p.tele, p.live, 0.2, (st, k) => {
-          if (dx) f.rect(dx < 0 ? b : W - b, H / 2, b, H / 2, 0, st, k, 'zone');
-          else f.rect(W / 2, dy < 0 ? b : H - b, W / 2, b, 0, st, k, 'zone');
-        });
-        if (s > p.tele + p.live) return;
-        const live = s >= p.tele, ramp = live ? clamp01((s - p.tele) / 0.4) : 0;
-        // A point far behind the wall: its pull is nearly uniform over the arena. 1.34 undoes the "stronger when nearer" factor.
-        if (live) f.radial(W / 2 + dx * (W / 2 + 1500), H / 2 + dy * (H / 2 + 1500), (-p.g / 1.34) * ramp, 4000);
-        for (let x = 0; x < 5; x++) for (let y = 0; y < 3; y++)
-          f.mark('flow', { x: (W * (x + 0.5)) / 5, y: (H * (y + 0.5)) / 3, x2: dx, y2: dy, p: live ? 0.6 : s / p.tele, r: 2 });
-      },
-    };
-  },
-});
-draftModule('ccleaner_tilt', {
-  sizes: ['back', 'normal'], excl: ['force', 'bounds'], noMirror: true, cd: 5,
-  knobs: { tele: [1.3, 1.0], g: [62, 84], live: 2.6, bin: 40, count: { size: [1, 2, 3] } },
-});
-draft({
-  boss, id: 'tilt', name: 'Empty Bin', kind: 'new', cls: 'force',
-  move: { mod: 'ccleaner_tilt' },
-  idea: 'Пол арены наклоняется к одной стене (ровное ускорение, как гравитация), вдоль этой стены корзина. Надо всё время ехать в гору, потом пол наклоняется к другой стене. Гравитация тянет к боссу, а эта сила одинакова везде и сдвигает всё, что наслоено сверху.',
-});
 
 /**
  * Registry Scan: the whole arena is a table of cells, 8 columns by 5 rows. The full map of bad cells is shown at once,

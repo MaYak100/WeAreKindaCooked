@@ -11,6 +11,7 @@ This file is only the short version. Details live in one place each: change them
 | [docs/attacks.md](docs/attacks.md) | **before touching any attack or number**: knobs, sizes, budget, house rules, lab, `sim` and `solve` |
 | [docs/architecture.md](docs/architecture.md) | before touching the code in `src/sim`, `src/net`, `src/attacks`, `src/render` |
 | [styles/STYLE.md](styles/STYLE.md) | before drawing anything |
+| [src/text/](src/text/en.ts) | any interface line a player reads: English and Russian, never a literal in the code; names stay English (Language in docs/architecture.md) |
 | [feedback/history.md](feedback/history.md) | the author's notes on attacks word for word and what was done; add every new batch |
 
 ## Commands
