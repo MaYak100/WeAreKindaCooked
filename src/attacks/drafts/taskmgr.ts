@@ -136,64 +136,6 @@ draft({
   move: { mod: 'taskmgr_slice' },
 });
 
-// ---- Pipeline: packets flow along a pipe that snakes across the arena; you cross the pipe between packets.
-function pipePath(rng: Rng): number[] {
-  const y0 = rng.range(40, H - 40), x1 = rng.range(W * 0.25, W * 0.4), x2 = rng.range(W * 0.6, W * 0.75);
-  const y1 = y0 < H / 2 ? rng.range(H * 0.62, H - 30) : rng.range(30, H * 0.38);
-  const y2 = y1 < H / 2 ? rng.range(H * 0.62, H - 30) : rng.range(30, H * 0.38);
-  const pts = [-24, y0, x1, y0, x1, y1, x2, y1, x2, y2, W + 24, y2];
-  if (rng.chance(0.5)) for (let i = 0; i < pts.length; i += 2) pts[i] = W - pts[i];
-  return pts;
-}
-define('taskmgr_pipe', {
-  make(_e, p, rng) {
-    const pipes = Array.from({ length: Math.round(p.pipes) }, () => {
-      const pts = pipePath(rng), seg: number[] = [];
-      let len = 0;
-      for (let i = 2; i < pts.length; i += 2) { const l = hypot(pts[i] - pts[i - 2], pts[i + 1] - pts[i - 1]); seg.push(l); len += l; }
-      return { pts, seg, len, off: rng.range(0, p.gap) };
-    });
-    const at = (q: (typeof pipes)[0], d: number): [number, number] => {
-      for (let i = 0; i < q.seg.length; i++) {
-        if (d <= q.seg[i] || i === q.seg.length - 1) {
-          const u = clamp01(d / q.seg[i]), a = i * 2;
-          return [q.pts[a] + (q.pts[a + 2] - q.pts[a]) * u, q.pts[a + 1] + (q.pts[a + 3] - q.pts[a + 1]) * u];
-        }
-        d -= q.seg[i];
-      }
-      return [0, 0];
-    };
-    return {
-      dur: p.tele + p.live + 0.15,
-      sample(t, f) {
-        for (const q of pipes) {
-          const m = Math.ceil(q.len / p.gap) + 1, loop = m * p.gap;
-          strike(t, p.tele, p.live, 0.15, (s, k) => {
-            const run = s === Tele ? 0 : p.v * (s === Live ? k : p.live);
-            if (s !== Fade) dots(f, Math.round(q.len / 16), s === Tele ? k : 1, (u) => at(q, u * q.len));
-            for (let i = 0; i < m; i++) {
-              const d = (i * p.gap + q.off + run) % loop;
-              if (d > q.len) continue;
-              const [x, y] = at(q, d);
-              if (x < -p.r || x > W + p.r || y < -p.r || y > H + p.r) continue;
-              f.circle(x, y, p.r, s, k, 'bullet');
-            }
-          });
-        }
-      },
-    };
-  },
-});
-draftModule('taskmgr_pipe', {
-  sizes: ['back', 'normal'], excl: ['lane'], cd: 4,
-  knobs: { tele: [1.4, 1.0], v: [36, 54], live: 5.5, pipes: 1, r: { size: [7, 7.5, 8] }, gap: { size: [84, 66, 54] } },
-});
-draft({
-  boss: 'taskmgr', id: 'pipe', name: 'Pipeline', kind: 'new', cls: 'small',
-  idea: 'Через арену ломаной змейкой проложена труба (видна заранее пунктиром), по ней ровным потоком идут пакеты. Пока кружишь вокруг босса, трубу приходится пересекать несколько раз, ловя промежуток между пакетами. Мелочь, но в отличие от пуль путь каждой известен до секунды.',
-  move: { mod: 'taskmgr_pipe' },
-});
-
 // =====================================================================================================================
 // B. Variations
 // =====================================================================================================================

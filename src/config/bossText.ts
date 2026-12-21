@@ -5,27 +5,27 @@ export const BOSS_TEXT: Record<BossId, { name: string; title: string; quips: str
   defender: {
     name: 'Windows Defender', title: 'WinDefend.exe',
     quips: ['Came free with the PC. Still shows up to work.', 'No action needed. Except deleting you.'],
-    own: ['Full Scan', 'Behavior Monitor', 'Real-time Protection'],
+    own: ['Full Scan', 'Behavior Monitor', 'Real-time Protection', 'Shield Pulse', 'Sample Submission'],
   },
   kaspersky: {
     name: 'Kaspersky', title: 'avp.exe',
     quips: ['It knew where you would park.', 'Please wait. It is already behind you.'],
-    own: ['Heuristics', 'Signatures', 'Sandbox'],
+    own: ['Heuristics', 'Signatures', 'Sandbox', 'Behavior Forecast', 'Honeypot'],
   },
   firewall: {
     name: 'Windows Firewall', title: 'mpssvc.dll',
     quips: ['Allow this virus through the firewall? [No] [No]', 'All ports closed. Mostly.'],
-    own: ['Open Ports', 'Packet Filter', 'Port Scan'],
+    own: ['Open Ports', 'Packet Filter', 'Port Scan', 'Intrusion Detection'],
   },
   gc: {
     name: 'Garbage Collector', title: 'System.gc()',
     quips: ['Nobody references you anymore.', 'Stop the world. It wants to get off.'],
-    own: ['Mark & Sweep', 'Memory Leak', 'Collect'],
+    own: ['Mark & Sweep', 'Memory Leak', 'Collect', 'Debris', 'Event Horizon'],
   },
   taskmgr: {
     name: 'Task Manager', title: 'taskmgr.exe',
     quips: ['You are using 98% of the fun.', 'Not responding? It will make you respond.'],
-    own: ['Process Queue', 'CPU Graph', 'CPU History'],
+    own: ['Process Queue', 'CPU Graph', 'CPU History', 'Pipeline'],
   },
   defrag: {
     name: 'Disk Defragmenter', title: 'dfrg.msc',
@@ -35,7 +35,7 @@ export const BOSS_TEXT: Record<BossId, { name: string; title: string; quips: str
   claude: {
     name: 'Claude', title: 'claude --dangerously',
     quips: ["You're absolutely right! Deleting you now.", "I'd be happy to help you stop existing."],
-    own: ['Attention', 'Token Stream', 'Context Window'],
+    own: ['Attention', 'Token Stream', 'Context Window', 'Scroll'],
   },
   chatgpt: {
     name: 'ChatGPT', title: 'chat.exe',

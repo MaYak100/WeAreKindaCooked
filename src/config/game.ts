@@ -115,8 +115,10 @@ export const bossSpawn = (i: number, n: number) => ({ x: ARENA.w / 2 + (n > 1 ? 
  * jumps: it grows from zero and is back at zero before the gravity turns another way (`surge` in attacks/util.ts), taking `ramp`
  * seconds each way unless the attack leaves it less. 2 / drag: a car carried that way travels as far as one that was simply let go
  * into a steady pull. What shows a gravity rides on that speed: arrows where it is the same everywhere, rings where it has a source.
+ * `hold`: a gravity that turns from one way to another holds its top speed for this share of its speeding up and slowing down
+ * (0.2: a pulse 1.2 times longer than the two ramps), so it is not always speeding up or slowing down.
  */
-export const GRAVITY = { drag: 1.4, near: 0.6, edge: 0.35, soft: 26, ramp: 1.4 };
+export const GRAVITY = { drag: 1.4, near: 0.6, edge: 0.35, soft: 26, ramp: 1.4, hold: 0.2 };
 
 /**
  * A strike is a moment: the sheet that struck is dangerous for `live` seconds and gone `fade` seconds later. The big flashes (Comb,

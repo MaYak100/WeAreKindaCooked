@@ -1,6 +1,8 @@
 import { define } from '../engine';
 import { Live, Tele, type Frame } from '../frame';
-import { H, TAU, W, chase, clamp, clamp01, dots, everyone, fold, hypot, round1, slot, strike } from '../util';
+import { H, TAU, W, chase, clamp, clamp01, dots, everyone, fold, heading, hypot, inTurn, pickTarget, round1, slot, strike } from '../util';
+
+const r2 = (v: number) => Math.round(v * 100) / 100;
 
 define('beams', {
   make(e, p, rng, ctx) {
@@ -102,7 +104,8 @@ define('cone', {
 });
 
 define('sniper', {
-  plan(h, e, _p, rng) { everyone(h, e, rng); },
+  // one: a single player at random instead of everybody.
+  plan(h, e, p, rng) { if (p.one) { const q = pickTarget(h, rng); e.d.tg = q ? [q.id] : []; } else everyone(h, e, rng); },
   tick(h, e, p, t) {
     for (let i = 0; i < Math.round(p.count); i++) e.d.tg!.forEach((id, j) => {
       if (e.d.k[slot(i, j)] || t < i * p.every + j * p.stagger + p.track) return;
@@ -213,6 +216,34 @@ define('wiper', {
         if (t > end) return;
         arc(f, r, 1);
         if (i < n - 1 && u > 0.5) arc(f, R[i + 1], 0.4); // where the next gap will be
+      },
+    };
+  },
+});
+
+/** Behavior Forecast: a huge sector opens from just in front of a car along its heading. Only a sharp turn or a U-turn gets out. */
+define('forecast', {
+  plan(h, e, _p, rng) { everyone(h, e, rng); },
+  tick(h, e, p, t) {
+    for (let i = 0; i < Math.round(p.count); i++) {
+      if (e.d.k[i] || t < i * p.every) continue;
+      const q = inTurn(h, e, i), a = q ? heading(q) : h.rng.angle();
+      const x = q ? q.x : h.rng.range(90, W - 90), y = q ? q.y : h.rng.range(60, H - 60);
+      h.patch(e, i, [round1(x + Math.cos(a) * p.off), round1(y + Math.sin(a) * p.off), r2(a)]);
+    }
+  },
+  make(e, p) {
+    const count = Math.round(p.count);
+    return {
+      dur: (count - 1) * p.every + p.tele + p.live + 0.15,
+      sample(t, f) {
+        for (let i = 0; i < count; i++) {
+          const v = e.d.k[i];
+          if (v) strike(t - i * p.every, p.tele, p.live, 0.15, (s, k) => {
+            f.sector(v[0], v[1], 540, v[2] - p.span / 2, p.span, s, k);
+            if (s === Tele) f.mark('line', { x: v[0] - Math.cos(v[2]) * p.off, y: v[1] - Math.sin(v[2]) * p.off, x2: v[0] + Math.cos(v[2]) * 60, y2: v[1] + Math.sin(v[2]) * 60, p: 1 - k });
+          });
+        }
       },
     };
   },

@@ -76,18 +76,33 @@ player for the whole cast (`chase`: select, cone). What grows out of the boss st
   from zero to `g` / 1.4 px/s and is back at exactly zero before the gravity turns another way, 1.4 s each way (`GRAVITY.ramp`) unless
   the attack leaves it less. A car that has been in it drifts at exactly that speed; one that has just entered it, or left a wall, catches
   up in about 0.7 s. Example, Empty Bin on tier 1: `g` 63 means 45 px/s (the car drives 106); half of it 0.7 s after the bin goes live.
+- A gravity that turns from one way to another also holds its top speed for a while (`GRAVITY.hold` 0.2 of its two ramps), so it is
+  not always speeding up or slowing down: Gravity pulses are 1.2 times longer than their ramps, Empty Bin is live 3.3 s.
 - What shows a gravity rides on that speed and has no motion of its own. One without a source (`wind`) is the same all over the arena
   and is shown by arrows, which float with the cars and stand still during the warning. One with a source (`pull`, `whirl`) is shown by
   rings, which move along the radius as fast as a car drifts at that distance: up to 1.6 times faster near the source, slower at the
   edge of the field; a field that turns (the vortex) shows arcs instead of whole rings.
 
-**Shared and own.** Each boss has its own attacks (`own` in `bosses.ts`, names in `bossText.ts`; 3 for most, CCleaner 5, Gemini 2 and the
-Mirror mode) and 6-8 picks from 30 shared modules, re-tuned with knobs (Ring Wave is used by 10 bosses out of 12). All the own attacks are
-in the pool from the start. Together they weigh `(OWN.base + OWN.grow x casts since the last own one) x OWN.share`, split evenly between
-them, so however many a boss has, they come as often together. A phase (a third of the HP) opens with the own attack that was not seen the
-longest, as big as the budget allows, and the phase call names it; the fight opens with the first one in the list. Phases also raise the
-tempo (+0.06 intensity each) and the boss's speed, add music layers and wear the boss art. Mirror is not an attack: from `BossDef.mirror`
-on, the whole Gemini fight is mirrored, and that phase call says Mirror.
+**Shared and own.** Each boss has its own attacks (`own` in `bosses.ts`, names in `bossText.ts`; 3 to 5, Gemini 2 and the Mirror mode)
+and 6-8 picks from 30 shared modules, re-tuned with knobs (Ring Wave is used by 10 bosses out of 12). All the own attacks are in the pool
+from the start. Together they weigh `(OWN.base + OWN.grow x casts since the last own one) x OWN.share`, split between them in proportion to
+their `w`, so however many a boss has, they come as often together.
+
+**Rare attacks.** `w` on a move is its relative chance: shared moves weigh it against each other, own ones share their weight by it.
+`w: 1 / 3` makes an attack three times rarer than its neighbours (Event Horizon, Scroll). How often it really comes also depends on how
+often it fits into the budget.
+
+**Phases.** A phase (a third of the HP) opens with the own attack that was not seen the longest (casts since, times its `w`, so a rare
+one does not open every phase), as big as the budget allows, and the phase call names it; the fight opens with the first one in the list.
+Phases also raise the tempo (+0.06 intensity each) and the boss's speed, add music layers and wear the boss art. Mirror is not an attack:
+from `BossDef.mirror` on, the whole Gemini fight is mirrored, and that phase call says Mirror.
+
+**Faces.** A move may list `faces`: variations of it, one taken at random for every cast on top of its knobs (Mark & Sweep: a coin,
+Suck, Push First, Pull First, Tremor, Tide, Close Range).
+
+**Attacks that stay.** A module with `stays` remains on the screen until the players clear it (its `dur` is Infinity until then); for the
+director it is gone `stays` seconds after its warning: it gives the budget back and blocks nothing (the candidates Bad Sectors, Locked File
+of Defrag: a lap around them, counted like the lap around a fallen friend, clears them).
 
 **Design rule: big and slow beats small and fast.** Show a maze early and let the player plan the line through it.
 

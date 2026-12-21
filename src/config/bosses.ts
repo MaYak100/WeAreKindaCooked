@@ -5,7 +5,8 @@ import type { BossId } from '../core/types';
 /** One line of a moveset: a module, how often it is chosen, and knob overrides that give the boss its own style. */
 export interface Move {
   mod: string;
-  /** Relative chance. Default 1. */ w?: number;
+  /** Relative chance. Default 1. A boss's own attacks share their weight in proportion to it: 1/3 = three times rarer than the others. */ w?: number;
+  /** Variations of the move: every cast takes one of them at random, on top of `knobs`. */ faces?: Knobs[];
   knobs?: Knobs;
   /** Display name of a shared move ("killed by"). A boss's own attacks are named in bossText.ts. */ name?: string;
   /** Sizes of this move, if not the module's own. */ sizes?: Size[];
@@ -14,7 +15,7 @@ export interface Move {
 }
 
 /** Meta attacks have no module of their own: the director handles them. Mirror is never cast: it is a mode of the fight (BossDef.mirror). */
-export type Unique = Move | { meta: 'regenerate' | 'plugins' | 'mirror' };
+export type Unique = Move | { meta: 'regenerate' | 'plugins' | 'mirror'; w?: number };
 
 export interface BossDef {
   id: BossId;
@@ -48,6 +49,8 @@ export const BOSSES: Record<BossId, BossDef> = {
       { mod: 'fullscan' },
       { mod: 'monitor', back: true },
       { mod: 'leash' },
+      { mod: 'pulse' },
+      { mod: 'samples', back: true },
     ],
     shared: [
       { mod: 'walls', knobs: { st: 'scan', gaps: 1, th: 6, v: [40, 66], gap: { size: [98, 84, 70] }, every: [2.3, 1.7], opp: { pick: [0, 1, 2] } } }, // what used to be Quick Scan
@@ -66,6 +69,8 @@ export const BOSSES: Record<BossId, BossDef> = {
       { mod: 'mark', sizes: ['normal', 'heavy'], knobs: { every: [0.8, 0.5], r: { size: [20, 23, 26] } } }, // two circles a wave, 1 / 2 / 3 waves, closer together than the shared one
       { mod: 'sniper', sizes: ['normal'], knobs: { count: 2 } },
       { mod: 'vise', sizes: ['normal', 'heavy'], knobs: { every: [1.4, 1.15] } },
+      { mod: 'forecast' },
+      { mod: 'honeypot', back: true },
     ],
     shared: [
       { mod: 'homing', w: 0.6 },
@@ -85,6 +90,7 @@ export const BOSSES: Record<BossId, BossDef> = {
       { mod: 'portwall' },
       { mod: 'comb', knobs: { scroll: { pick: [0, 22] }, every: [1.9, 1.35] } },
       { mod: 'rain' },
+      { mod: 'ids', back: true },
     ],
     shared: [
       { mod: 'walls', knobs: { th: 9, v: [34, 52], every: [3.2, 2.4] } },
@@ -98,9 +104,23 @@ export const BOSSES: Record<BossId, BossDef> = {
     id: 'gc',
     move: { speed: 26, center: 0.55, rest: [0.5, 1.4] },
     own: [
-      { mod: 'gravity', knobs: { count: { size: [3, 4, 5] }, g: [85, 132] } },
+      // Mark & Sweep: every cast is one of its variations. g x0.92 of what it was.
+      {
+        mod: 'gravity', knobs: { count: { size: [3, 4, 5] }, g: [78.2, 121.4] },
+        faces: [
+          {}, // a coin for the first pulse, then in turn
+          { first: -1, alt: 0 }, // Suck: every pulse pulls
+          { first: 1 }, // Push First
+          { first: -1 }, // Pull First
+          { count: { size: [5, 7, 9] }, pulse: [1.02, 0.84] }, // Tremor: many short pulses
+          { count: { size: [2, 3, 3] }, pulse: [3.84, 3.12] }, // Tide: two or three long ones
+          { r: 130, g: [101.2, 138] }, // Close Range: strong, near the boss only
+        ],
+      },
       { mod: 'vortex' },
       { mod: 'collect' },
+      { mod: 'debris', back: true },
+      { mod: 'horizon', w: 1 / 3 }, // three times rarer than the others
     ],
     shared: [
       { mod: 'ring', knobs: { dir: -1, n: 3, v: [34, 56], every: [3, 2.2], rot: { pick: [0, 0.12, -0.12] } } }, // swallows inward
@@ -119,6 +139,7 @@ export const BOSSES: Record<BossId, BossDef> = {
       { mod: 'queue', back: true, knobs: { n: { size: [11, 14, 14] }, r: { size: [23, 26, 26] }, snakes: { size: [1, 2, 2] } } }, // what used to be normal and heavy, one size down
       { mod: 'tidal', knobs: { graph: 1 } },
       { mod: 'history' },
+      { mod: 'pipe', back: true },
     ],
     shared: [
       { mod: 'select', knobs: { every: [0.85, 0.55] } },
@@ -151,9 +172,10 @@ export const BOSSES: Record<BossId, BossDef> = {
     id: 'claude',
     move: { speed: 18, center: 0.75, rest: [0.8, 1.8] },
     own: [
-      { mod: 'sniper', sizes: ['normal'], knobs: { side: 1, sideA: 0.5, track: [1.2, 0.9] } }, // multi-head
+      { mod: 'sniper', sizes: ['normal'], knobs: { side: 1, sideA: 0.5, track: [1.2, 0.9], one: 1 } }, // multi-head, at one player
       { mod: 'tokens' },
       { mod: 'context' },
+      { mod: 'scroll', w: 1 / 3 }, // three times rarer than the others
     ],
     shared: [
       { mod: 'star', knobs: { n: { size: [4, 5, 6] }, tele: [1.47, 0.87] } }, // more beams, so 1.4 times more warning
@@ -259,8 +281,8 @@ export const BOSSES: Record<BossId, BossDef> = {
 };
 
 /**
- * How often a boss throws its own attacks. Each weighs (base + grow x casts since the last own one) x share / how many it has, so however
- * many a boss has, together they come as often; shared moves weigh their `w` (1 by default).
+ * How often a boss throws its own attacks. Together they weigh (base + grow x casts since the last own one) x share, split between them
+ * in proportion to their `w`, so however many a boss has, together they come as often; shared moves weigh their `w` (1 by default).
  */
 export const OWN = { base: 1.3, grow: 0.8, share: 1.7 };
 

@@ -26,6 +26,8 @@ import { DRAFT_MODULES } from './drafts';
  * reversible : may be replayed backwards by "Regenerate".
  * noMirror   : is never duplicated across the centre.
  * noBorrow   : is never picked by "Plugins".
+ * stays      : stays on the screen until the players clear it (its `dur` is Infinity until then); for the director it is gone this many
+ *              seconds after its warning: it gives the budget back and blocks nothing after that.
  *
  * Times are seconds, sizes are game pixels (arena 448 x 252, virus ~19 px across at 106 px/s), angles are radians.
  */
@@ -39,6 +41,7 @@ export interface ModuleDef {
   reversible?: boolean;
   noMirror?: boolean;
   noBorrow?: boolean;
+  stays?: number;
   /** Extra seconds before the same module can be cast again. */
   cd?: number;
   knobs: Knobs;
@@ -100,7 +103,7 @@ export const MODULES: Record<string, ModuleDef> = {
   /** One shot at every player, `stagger` seconds apart: a tracer, a lock, a beam that keeps moving with the boss. side = extra beams next to it. */
   sniper: {
     sizes: ['back', 'normal'], excl: ['sniper'],
-    knobs: { track: [1.0, 0.7], lock: [0.62, 0.5], live: 0.22, w: { size: [8, 11, 14] }, count: 1, every: [1.5, 0.95], stagger: 0.33, side: 0, sideA: 0.4 },
+    knobs: { track: [1.0, 0.7], lock: [0.62, 0.5], live: 0.22, w: { size: [8, 11, 14] }, count: 1, every: [1.5, 0.95], stagger: 0.33, side: 0, sideA: 0.4, one: 0 },
   },
   // ---------------------------------------------------------------- bullets
   /**
@@ -205,10 +208,14 @@ export const MODULES: Record<string, ModuleDef> = {
     steady: true, sizes: ['back', 'normal'], excl: ['bounds', 'safe'], noMirror: true, cd: 10,
     knobs: { tele: [1.4, 1.1], move: 1.6, live: { size: [3.7, 5, 6.2] }, x: { size: [50, 65, 74] }, y: { size: [21, 28, 32] } },
   },
-  /** Pull / push pulses around the boss. `g` is an acceleration, px/s2 (see GRAVITY in game.ts): every pulse grows from zero to a speed of g / 1.4 px/s in its middle and is back at zero when the next one begins, the other way. core = deadly radius around the boss. */
+  /**
+   * Pull / push pulses around the boss. `g` is an acceleration, px/s2 (see GRAVITY in game.ts): every pulse grows from zero to a speed
+   * of g / 1.4 px/s, holds it (GRAVITY.hold) and is back at zero when the next one begins. core = deadly radius around the boss.
+   * first: -1 pull first, 1 push first, 0 a coin; alt: 1 the pulses take turns, 0 all go the way of the first.
+   */
   gravity: {
     steady: true, sizes: ['back', 'normal'], excl: ['force', 'dash'], noMirror: true, cd: 5,
-    knobs: { tele: 1, g: [60, 95], r: 330, pulse: [1.7, 1.5], count: { size: [2, 3, 4] }, core: { size: [22, 25, 29] } },
+    knobs: { tele: 1, g: [60, 95], r: 330, pulse: [2.04, 1.8], count: { size: [2, 3, 4] }, core: { size: [22, 25, 29] }, first: 0, alt: 1 },
   },
   /** Solid windows land, block the way for a while, disappear. They never hurt: they are only in the way, so there is no heavy one. */
   popups: {
@@ -259,7 +266,25 @@ export const UNIQUE_MODULES: Record<string, ModuleDef> = {
   /** Drive Wiper. A bar from an arena corner sweeps the whole arena; its only hole, `gap` wide, is at a distance from the corner shown as a dotted arc. count = passes, there and back with `rest` between them. In the game it is one pass: a back cast has the wider hole. */
   wiper: { steady: true, sizes: ['back', 'normal'], excl: ['beam', 'lane'], noMirror: true, noBorrow: true, cd: 4, knobs: { tele: [1.6, 1.2], om: [0.3, 0.42], w: 9, gap: { size: [87.4, 76, 76] }, count: 1, rest: 0.7 } },
   /** Empty Bin. The floor tips towards one wall, `count` times in a row: `g` is an acceleration (as in Gravity): the floor slides at up to g / 1.4 px/s, from zero when the bin goes live and back to zero before the next one does. The strip `bin` px wide along that wall is deadly. A background only. */
-  tilt: { steady: true, sizes: ['back'], excl: ['force', 'bounds'], noMirror: true, noBorrow: true, cd: 5, knobs: { tele: [1.3, 1.0], g: [62, 84], live: 2.6, bin: 40, count: 2 } },
+  tilt: { steady: true, sizes: ['back'], excl: ['force', 'bounds'], noMirror: true, noBorrow: true, cd: 5, knobs: { tele: [1.3, 1.0], g: [62, 84], live: 3.3, bin: 40, count: 2 } },
+  /** Pipeline (Task Manager). A pipe snakes across the arena (dotted from the start), packets flow along it `gap` px apart at `v`. */
+  pipe: { sizes: ['back', 'normal'], excl: ['lane'], noBorrow: true, cd: 4, knobs: { tele: [1.4, 1.0], v: [36, 54], live: 5.5, pipes: 1, r: { size: [7, 7.5, 8] }, gap: { size: [84, 66, 54] } } },
+  /** Shield Pulse (Defender). Lanes `band` px wide around the boss strike by turns, the even ones, then the odd ones; the ring in a lane is `w` wide. */
+  pulse: { sizes: ['normal', 'heavy'], pace: 'every', excl: ['safe'], noMirror: true, noBorrow: true, knobs: { tele: [1.3, 0.95], live: 0.3, count: { size: [3, 3, 4] }, every: [1.55, 1.15], band: { size: [52, 52, 40] }, w: { size: [29, 29, 32] }, r0: 30 } },
+  /** Sample Submission (Defender). The boss sheds mines `near`..`far` px around itself, one every `gap` s for `lay` s; each stays `hold` s. */
+  samples: { sizes: ['back', 'normal'], excl: ['dash'], noMirror: true, noBorrow: true, knobs: { tele: [0.9, 0.7], lay: 5, gap: { size: [0.5, 0.36, 0.27] }, hold: 3.2, r: { size: [8, 9, 10] }, near: 36, far: 72 } },
+  /** Behavior Forecast (Kaspersky). A sector `span` rad wide opens `off` px in front of a car along its heading. */
+  forecast: { sizes: ['normal', 'heavy'], excl: ['safe'], noMirror: true, noBorrow: true, cd: 4, knobs: { tele: [1.6, 1.3], live: 0.2, span: { size: [1.3, 1.3, 1.82] }, off: 30, count: { size: [1, 1, 2] }, every: [2.1, 1.6] } },
+  /** Honeypot (Kaspersky). A small well `lead` s ahead of a car pulls it in (`g`, as in Gravity, within `reach`); its core is deadly. A background only. */
+  honeypot: { sizes: ['back'], pace: 'every', excl: ['force'], noMirror: true, noBorrow: true, cd: 4, knobs: { tele: [1.1, 0.8], hold: 2.2, g: [80, 110], reach: 110, core: { size: [20, 24, 28] }, lead: 1.0, count: { size: [1, 2, 3] }, every: [1.5, 1.1] } },
+  /** Intrusion Detection (Firewall). `m` sensors; one blows `arm` s after somebody drives within `det`, the rest at the end; the blast is `br`. */
+  ids: { sizes: ['back', 'normal', 'heavy'], noMirror: true, noBorrow: true, cd: 5, knobs: { tele: [1.1, 0.8], m: { size: [4, 6, 8] }, live: 6, det: 34, br: { size: [44, 46, 48] }, arm: [0.8, 0.6] } },
+  /** Debris (Garbage Collector). `n` pieces a wave fly in from every edge towards the boss, speeding up; the boss pulls the cars a little (`g`). */
+  debris: { sizes: ['back', 'normal'], pace: 'every', excl: ['force'], noMirror: true, noBorrow: true, cd: 3, knobs: { tele: [1.1, 0.8], n: { size: [8, 11, 16] }, count: { size: [1, 2, 3] }, every: [1.9, 1.4], v: [52, 68], acc: [24, 34], r: 6, eat: 20, g: [24, 34] } },
+  /** Event Horizon (Garbage Collector). A draining disc `R` around the boss, at its full size from the moment it is live, and everything is pulled in. */
+  horizon: { sizes: ['normal', 'heavy'], steady: true, excl: ['safe', 'dash', 'force'], noMirror: true, noBorrow: true, cd: 6, knobs: { tele: [1.8, 1.4], g: [42, 60], R: { size: [84, 102, 120] }, live: 4.6 } },
+  /** Scroll (Claude). The arena carries cars up at `v` with rows of words; the top `edge` px drain. Words are the sizes of the size below. */
+  scroll: { sizes: ['normal', 'heavy'], excl: ['force', 'lane', 'bounds'], noMirror: true, noBorrow: true, cd: 6, knobs: { tele: [1.5, 1.1], v: [26, 36], live: 7.5, row: { size: [80, 80, 70] }, gap: { size: [70, 70, 64] }, edge: 24 } },
   /** Lights out. Hazards glow. */
   dark: { sizes: ['back'], noMirror: true, noBorrow: true, cd: 7, knobs: { tele: 1.1, live: 10.2, a: 0.93 } },
 };

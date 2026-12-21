@@ -172,62 +172,6 @@ draft({
   move: { mod: 'firewall_allow' },
 });
 
-/** Intrusion Detection: sensors on the arena blow up when somebody drives into their radius; the rest blow at the end. */
-define('firewall_ids', {
-  plan(h, e, p, rng) {
-    const pts: number[] = [], ts = h.targets(), b = h.boss(e.bi, h.now);
-    for (let i = 0; i < Math.round(p.m); i++) {
-      let best = [W / 2, H / 2], bs = -1;
-      for (let q = 0; q < 16; q++) {
-        const x = rng.range(30, W - 30), y = rng.range(30, H - 30);
-        let d = hypot(x - b.x, y - b.y) * 0.8;
-        for (const g of ts) d = Math.min(d, hypot(x - g.x, y - g.y));
-        for (let z = 0; z < pts.length; z += 2) d = Math.min(d, hypot(x - pts[z], y - pts[z + 1]) * 0.7);
-        if (d > bs) { bs = d; best = [x, y]; }
-      }
-      pts.push(round1(best[0]), round1(best[1]));
-    }
-    e.d.k[0] = pts;
-  },
-  tick(h, e, p, t) {
-    if (t < p.tele || t >= p.tele + p.live) return;
-    const pts = e.d.k[0] || [];
-    for (let i = 0; i < pts.length / 2; i++) {
-      if (e.d.k[1 + i]) continue;
-      if (h.targets().some((g) => hypot(g.x - pts[i * 2], g.y - pts[i * 2 + 1]) < p.det)) h.patch(e, 1 + i, [Math.round(t * 1000) / 1000]);
-    }
-  },
-  make(e, p) {
-    const pts = e.d.k[0] || [], m = pts.length / 2, end = p.tele + p.live;
-    return {
-      dur: end + p.arm + 0.25 + 0.15,
-      sample(t, f) {
-        for (let i = 0; i < m; i++) {
-          const x = pts[i * 2], y = pts[i * 2 + 1], ft = Math.min(e.d.k[1 + i]?.[0] ?? end, end);
-          if (t < ft + p.arm) {
-            f.circle(x, y, 7, t < p.tele ? Tele : Live, t < p.tele ? t / p.tele : t - p.tele, 'node');
-            if (t < ft) {
-              const ring: number[] = [];
-              for (let j = 0; j < 16; j++) ring.push(x + Math.cos((j * TAU) / 16) * p.det, y + Math.sin((j * TAU) / 16) * p.det);
-              f.mark('dots', { pts: ring, p: clamp01(t / p.tele) });
-            }
-          }
-          strike(t - ft, p.arm, 0.25, 0.15, (s, k) => f.circle(x, y, p.br, s, k, 'zone'));
-        }
-      },
-    };
-  },
-});
-draftModule('firewall_ids', {
-  sizes: ['normal', 'heavy'], noMirror: true, cd: 5,
-  knobs: { tele: [1.1, 0.8], m: { size: [3, 5, 7] }, live: 6, det: 34, br: { size: [40, 44, 48] }, arm: [0.8, 0.6] },
-});
-draft({
-  boss, id: 'ids', name: 'Intrusion Detection', kind: 'new', cls: 'flash',
-  idea: 'По арене расставлены датчики с видимым радиусом. Въехал в радиус: датчик взрывается через 0,6–0,8 с кругом шире радиуса; кто не тронут, взрываются все разом в конце. Единственная атака, которую запускает сам игрок.',
-  move: { mod: 'firewall_ids' },
-});
-
 // =====================================================================================================================
 // Variations: knobs of existing modules
 // =====================================================================================================================

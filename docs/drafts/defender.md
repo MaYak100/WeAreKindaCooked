@@ -2,6 +2,8 @@
 
 > 19.12.2026: Full Scan и Behavior Monitor приняты автором и перенесены в игру вместо Quick Scan и Quarantine (`fullscan`, `monitor` в `config/modules.ts`). Стены Quick Scan остались у босса общим Walls. Ниже они описаны как были кандидатами.
 
+Взяты в игру 21.12.2026 как свои атаки босса (`own` в `bosses.ts`, раздел 19 в `feedback/history.md`): Shield Pulse (`pulse`), Sample Submission (`samples`, фон и обычная). Описания ниже оставлены как история.
+
 Код: `src/attacks/drafts/defender.ts`. Всё играется в лаборатории `/?lab=1&drafts=1`, в игре ничего нет.
 Quick Scan и Quarantine автор забраковал; замены им: Full Scan (скан), Lockdown (карантин), Behavior Monitor (защита в реальном времени).
 

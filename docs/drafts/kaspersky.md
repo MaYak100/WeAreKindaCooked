@@ -5,6 +5,8 @@
 Пять новых задуманы так, чтобы три из них могли заменить нынешние уникальные, которые сейчас перенастроенные общие:
 Heuristics → Behavior Forecast, Signatures → Signature Trace, Sandbox → Sandbox.
 
+Взяты в игру 21.12.2026 как свои атаки босса (`own` в `bosses.ts`, раздел 19 в `feedback/history.md`): Behavior Forecast (`forecast`, предупреждение на 0,3 с дольше), Honeypot (`honeypot`, только фон). Описания ниже оставлены как история.
+
 ## Новые
 
 **Behavior Forecast** (`forecast`, screen; обычная / тяжёлая). В 30 px перед носом машины раскрывается сектор на всю арену по её курсу: 74° на обычной,

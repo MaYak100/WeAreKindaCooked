@@ -4,7 +4,7 @@
 
 Все три уникальные, открывающие фазы, это общие модули с другими числами. Новые задуманы так, чтобы заменить их: Registry Scan вместо Registry, Cross-Cut вместо Shredder.
 
-Drive Wiper и Empty Bin уже в игре (20.12.2026) как свои атаки CCleaner вне фаз: `extra` в `bosses.ts`, модули `wiper` и `tilt`.
+Drive Wiper и Empty Bin уже в игре (20.12.2026) как свои атаки CCleaner: `own` в `bosses.ts`, модули `wiper` и `tilt`.
 
 ## Новые
 

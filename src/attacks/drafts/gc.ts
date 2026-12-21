@@ -47,63 +47,6 @@ draft({
   move: { mod: 'gc_wells' },
 });
 
-// ---- Debris: junk flies in from every edge towards the boss, speeding up, and the boss pulls the cars a little too.
-/** A point on the arena's edge, `u` from 0 to the perimeter, clockwise from the top left corner, 6 px inside. */
-const edgePt = (u: number): [number, number] => {
-  if (u < W) return [u, 6];
-  if (u < W + H) return [W - 6, u - W];
-  if (u < 2 * W + H) return [W - (u - W - H), H - 6];
-  return [6, H - (u - 2 * W - H)];
-};
-define('gc_debris', {
-  make(e, p, rng, ctx) {
-    const n = Math.round(p.n), count = Math.round(p.count), per = 2 * (W + H);
-    const v0 = p.v * 0.25, t1 = (p.v - v0) / p.acc, d1 = ((v0 + p.v) / 2) * t1;
-    const dist = (q: number) => (q < t1 ? v0 * q + 0.5 * p.acc * q * q : d1 + p.v * (q - t1));
-    const time = (L: number) => (L <= d1 ? (-v0 + Math.sqrt(v0 * v0 + 2 * p.acc * L)) / p.acc : t1 + (L - d1) / p.v);
-    const list: { t0: number; x: number; y: number; c: number; s: number; L: number }[] = [];
-    let end = 0;
-    for (let i = 0; i < count; i++) {
-      const t0 = p.tele + i * p.every, b = ctx.boss(e.bi, e.t + t0), off = rng.next();
-      for (let j = 0; j < n; j++) {
-        const u = ((((j + off + rng.range(-0.25, 0.25)) / n) * per) % per + per) % per;
-        const [x, y] = edgePt(u), a = Math.atan2(b.y - y, b.x - x);
-        const L = Math.max(10, hypot(b.x - x, b.y - y) - p.eat);
-        list.push({ t0, x, y, c: Math.cos(a), s: Math.sin(a), L });
-        end = Math.max(end, t0 + time(L));
-      }
-    }
-    return {
-      dur: end + 0.05,
-      sample(t, f) {
-        const b = ctx.boss(e.bi, e.t + t);
-        if (t < end) f.pull(b.x, b.y, 330, surge({ v: 0, dv: 0, x: 0 }, t, p.tele, end, -p.g / GRAVITY.drag), 0, clamp01(t / p.tele));
-        for (const q of list) {
-          const s = t - q.t0;
-          if (s < 0) {
-            if (s < -p.tele) continue;
-            const k = 1 + s / p.tele;
-            f.ray(q.x, q.y, Math.atan2(q.s, q.c), 0, 20 + 40 * k, p.r, Tele, k, 'path');
-            continue;
-          }
-          const d = dist(s);
-          if (d > q.L) continue;
-          f.bullet(q.x + q.c * d, q.y + q.s * d, p.r, 1, 'frag');
-        }
-      },
-    };
-  },
-});
-draftModule('gc_debris', {
-  sizes: ['back', 'normal'], pace: 'every', excl: ['force'], noMirror: true, cd: 3,
-  knobs: { tele: [1.1, 0.8], n: { size: [10, 13, 16] }, count: { size: [1, 2, 3] }, every: [1.9, 1.4], v: [52, 68], acc: [24, 34], r: 6, eat: 20, g: [24, 34] },
-});
-draft({
-  boss: 'gc', id: 'debris', name: 'Debris', kind: 'new', cls: 'small',
-  idea: 'Со всех краёв к боссу слетается мусор, медленно стартует и разгоняется, а босс слегка тянет машину к себе. Пули летят не от босса, а к нему: у центра они густеют, и спасение на окраине, против тяги.',
-  move: { mod: 'gc_debris' },
-});
-
 // ---- Sweeper: cells of the arena are marked, then a front crosses it and each marked cell goes off as the front reaches it.
 define('gc_sweep', {
   make(_e, p, rng) {
@@ -149,32 +92,6 @@ draft({
   boss: 'gc', id: 'sweeper', name: 'Sweeper', kind: 'new', cls: 'flash',
   idea: 'Сначала помечается сетка клеток, потом через арену проходит фронт, и метки срабатывают ровно в момент, когда он до них дошёл. Ответ один и понятный: встать в пустую клетку, пропустить фронт и ехать за ним по уже чистому.',
   move: { mod: 'gc_sweep' },
-});
-
-// ---- Event Horizon: a big draining disc grows around the boss and everything is pulled into it.
-define('gc_horizon', {
-  make(e, p, _rng, ctx) {
-    return {
-      dur: p.tele + p.live + 0.3,
-      sample(t, f) {
-        const b = ctx.boss(e.bi, e.t + t), s = t - p.tele;
-        strike(t, p.tele, p.live, 0.3, (st, k) => {
-          const h = f.circle(b.x, b.y, st === Live ? p.R * (0.55 + 0.45 * clamp01(k / p.time)) : p.R, st, k, 'core');
-          if (st !== Tele) h.drain = true;
-        });
-        if (s < p.live) f.pull(b.x, b.y, 330, surge({ v: 0, dv: 0, x: 0 }, t, p.tele, p.tele + p.live, -p.g / GRAVITY.drag), 0, clamp01(t / p.tele));
-      },
-    };
-  },
-});
-draftModule('gc_horizon', {
-  sizes: ['normal', 'heavy'], steady: true, excl: ['safe', 'dash', 'force'], noMirror: true, cd: 6,
-  knobs: { tele: [1.8, 1.4], g: [42, 60], R: { size: [84, 102, 120] }, time: 1.3, live: 4.6 },
-});
-draft({
-  boss: 'gc', id: 'horizon', name: 'Event Horizon', kind: 'new', cls: 'screen',
-  idea: 'Вокруг босса растёт большой выжигающий круг, и всё тянет внутрь. Надо держаться у края круга, постоянно подруливая наружу: тяга и большая зона вместе, круги вокруг босса становятся широкими.',
-  move: { mod: 'gc_horizon' },
 });
 
 // ---- Dangling Pointer: a small black hole crawls after a player and pulls the car into its core.
@@ -254,59 +171,6 @@ draft({
 // =====================================================================================================================
 // B. Variations
 // =====================================================================================================================
-
-// ---- Mark & Sweep (gravity): a copy with the sign of the pulses fixed instead of a 60 / 40 coin, and an anchor.
-// first: -1 pull first, 1 push first, 0 coin as now. alt: 1 pull and push in turn, 0 every pulse has the sign of the first. at: 0 boss, 1 arena centre.
-define('gc_pulse', {
-  make(e, p, rng, ctx) {
-    const count = Math.round(p.count), coin = rng.chance(0.6) ? -1 : 1, first = p.first ? Math.sign(p.first) : coin;
-    return {
-      dur: p.tele + count * p.pulse + 0.2,
-      sample(t, f) {
-        const b = p.at ? { x: W / 2, y: H / 2 } : ctx.boss(e.bi, e.t + t);
-        const c = { v: 0, dv: 0, x: 0 };
-        for (let i = 0; i < count; i++) surge(c, t, p.tele + i * p.pulse, p.tele + (i + 1) * p.pulse, ((p.alt && i % 2 ? -first : first) * p.g) / GRAVITY.drag);
-        if (t < p.tele + count * p.pulse) f.pull(b.x, b.y, p.r, c, 0, clamp01((t / p.tele) * 2));
-        strike(t, p.tele, count * p.pulse, 0.2, (q, k) => f.circle(b.x, b.y, p.core, q, k, 'core'));
-      },
-    };
-  },
-});
-// The same numbers as Mark & Sweep of the Garbage Collector (gravity + its knobs in config/bosses.ts).
-draftModule('gc_pulse', {
-  steady: true, sizes: ['back', 'normal'], excl: ['force', 'dash'], noMirror: true, cd: 5,
-  knobs: { tele: 1, g: [60, 95], r: 330, pulse: [1.7, 1.5], count: { size: [3, 4, 5] }, core: { size: [22, 25, 29] }, first: 0, alt: 1, at: 0 },
-});
-draft({
-  boss: 'gc', id: 'pull_only', name: 'Mark & Sweep: Suck', kind: 'variant', cls: 'force',
-  idea: 'Все импульсы тянут, без отталкивания: тяга нарастает и спадает волнами. Снос копится в одну сторону, и тот, кто кружит близко, должен всё время рулить наружу.',
-  move: { mod: 'gc_pulse', knobs: { first: -1, alt: 0 } },
-});
-draft({
-  boss: 'gc', id: 'push_first', name: 'Mark & Sweep: Push First', kind: 'variant', cls: 'force',
-  idea: 'Всегда начинается с отталкивания, потом тяга. Первый толчок выносит к стенам, и тяга следом тащит обратно через всю арену.',
-  move: { mod: 'gc_pulse', knobs: { first: 1 } },
-});
-draft({
-  boss: 'gc', id: 'pull_first', name: 'Mark & Sweep: Pull First', kind: 'variant', cls: 'force',
-  idea: 'Всегда начинается с тяги, потом толчок. Предсказуемая версия: игрок с первой секунды знает, куда подруливать.',
-  move: { mod: 'gc_pulse', knobs: { first: -1 } },
-});
-draft({
-  boss: 'gc', id: 'grav_tremor', name: 'Mark & Sweep: Tremor', kind: 'variant', cls: 'force',
-  idea: 'Много коротких импульсов: снос не успевает накопиться, машину трясёт туда-обратно. Мешает целиться в проход, а не сносит.',
-  move: { mod: 'gravity', knobs: { count: { size: [5, 7, 9] }, pulse: [0.85, 0.7] } },
-});
-draft({
-  boss: 'gc', id: 'grav_tide', name: 'Mark & Sweep: Tide', kind: 'variant', cls: 'force',
-  idea: 'Два-три длинных импульса: при ускорении снос успевает набраться полностью, это прилив и отлив через весь экран.',
-  move: { mod: 'gravity', knobs: { count: { size: [2, 3, 3] }, pulse: [3.2, 2.6] } },
-});
-draft({
-  boss: 'gc', id: 'grav_local', name: 'Mark & Sweep: Close Range', kind: 'variant', cls: 'force',
-  idea: 'Тянет только рядом с боссом, но сильно. Остальной экран свободен, а тесные круги вокруг босса становятся риском.',
-  move: { mod: 'gravity', knobs: { r: 130, g: [110, 150] } },
-});
 
 // ---- Memory Leak (vortex): a copy that grows for as long as the boss lives.
 define('gc_leak', {

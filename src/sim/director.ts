@@ -85,8 +85,11 @@ export class Director {
     const u = this.oldest()[0];
     return u ? text.own[def.own.indexOf(u)] : '';
   }
-  /** The boss's own attacks, the one not seen the longest first. */
-  private oldest() { return [...BOSSES[this.boss].own].sort((a, b) => (this.seenAt.get(a) ?? -1) - (this.seenAt.get(b) ?? -1)); }
+  /** The boss's own attacks, the one not seen the longest first: casts since it was seen, times its weight, so a rare one is not always the oldest. */
+  private oldest() {
+    const late = (u: Unique) => (this.casts - (this.seenAt.get(u) ?? -1)) * (u.w ?? 1);
+    return [...BOSSES[this.boss].own].sort((a, b) => late(b) - late(a));
+  }
   /** Attack lab, before the fight starts. */
   rehearse(u: Unique, size: Size) {
     // Mirroring is not a cast of its own: the whole fight is mirrored.
@@ -189,8 +192,8 @@ export class Director {
       if (can.length) pool.push({ m, unique, w, size: rng.weighted(can, (q) => q.w).size });
     };
     // The boss's own attacks become more likely the longer none of them was seen; together they weigh the same however many there are.
-    const own = ((OWN.base + this.sinceUnique * OWN.grow) * OWN.share) / Math.max(1, def.own.length);
-    for (const m of def.own) add(m, true, own);
+    const own = ((OWN.base + this.sinceUnique * OWN.grow) * OWN.share) / def.own.reduce((s, m) => s + (m.w ?? 1), 0);
+    for (const m of def.own) add(m, true, own * (m.w ?? 1));
     for (const m of def.shared) if (m.mod !== this.last) add(m, false, m.w ?? 1);
     if (rng.chance(WILDCARD_CHANCE)) add(rng.pick(WILDCARDS), false, 99);
     const picked = pair ? pool.filter((p) => p.size === want) : pool, from = picked.length ? picked : pool;
@@ -243,6 +246,7 @@ export class Director {
     } else {
       m = pick.m;
       name = this.ownName(m) || moveName(m);
+      if (m.faces?.length) m = { ...m, knobs: { ...m.knobs, ...rng.pick(m.faces) } };
     }
     const def = moduleDef(m.mod);
     if (this.mirror && !def.noMirror) mx = 1;
@@ -261,10 +265,12 @@ export class Director {
   private launch(h: DirectorHost, e: Omit<Atk, 'id'>, name: string, size: Size, free: number, unique = false) {
     const def = moduleDef(e.mod);
     const r = h.launch(e, name);
-    const persistent = !isFinite(r.dur);
-    this.active.push({ id: r.id, mod: e.mod, name, size, excl: def.excl ?? [], rev: !!e.rev, from: h.now, end: h.now + r.dur, free, out: false, persistent });
-    this.listener?.cast({ id: r.id, mod: e.mod, name, size, from: h.now, end: h.now + r.dur, unique, rev: !!e.rev, mirror: !!e.mx, persistent });
-    this.cooldown.set(e.mod, persistent ? Infinity : h.now + Math.min(r.dur, 6) + (def.cd ?? 1.5));
+    // What stays until the players clear it is, for the director, gone `stays` seconds after its warning.
+    const dur = def.stays !== undefined ? Math.min(r.dur, (e.p.tele ?? 0) + def.stays) : r.dur;
+    const persistent = !isFinite(dur);
+    this.active.push({ id: r.id, mod: e.mod, name, size, excl: def.excl ?? [], rev: !!e.rev, from: h.now, end: h.now + dur, free, out: false, persistent });
+    this.listener?.cast({ id: r.id, mod: e.mod, name, size, from: h.now, end: h.now + dur, unique, rev: !!e.rev, mirror: !!e.mx, persistent });
+    this.cooldown.set(e.mod, persistent ? Infinity : h.now + Math.min(dur, 6) + (def.cd ?? 1.5));
     this.last = e.mod;
     if (!e.rev) { this.history.push({ e, name, size }); if (this.history.length > 8) this.history.shift(); }
   }

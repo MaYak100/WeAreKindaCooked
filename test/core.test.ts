@@ -544,6 +544,30 @@ describe('host', () => {
     expect(g.setPhase(1, now, 0)).toBe('Mirror');
     expect(g.mirror).toBe(true);
   });
+  it('a rare own attack comes three times less often, and a move with faces casts a different one each time', () => {
+    const horizon = BOSSES.gc.own.find((m) => 'mod' in m && m.mod === 'horizon')!, w0 = horizon.w;
+    const run = (w: number) => {
+      horizon.w = w;
+      let now = 0, id = 0;
+      const cast: string[] = [], counts: number[] = [];
+      const h = { get now() { return now; }, rng: new Rng(11), launch: (e: { p: { count?: number } }, name: string) => { cast.push(name); if (name === 'Mark & Sweep') counts.push(Number(e.p.count)); return { id: id++, dur: 5 }; } };
+      const d = new Director('gc', 3, 1);
+      d.setPhase(0, now, 0);
+      for (; now < 6000; now += 0.1) d.update(h, 0);
+      return { n: cast.filter((c) => c === 'Event Horizon').length, faces: new Set(counts).size };
+    };
+    try {
+      const rare = run(1 / 3), plain = run(1);
+      expect(rare.n / plain.n).toBeGreaterThan(0.25);
+      expect(rare.n / plain.n).toBeLessThan(0.45);
+      expect(rare.faces).toBeGreaterThan(2);
+    } finally { horizon.w = w0; }
+  });
+  it('Event Horizon is at its full size from the moment it is live', () => {
+    const e = atk('horizon', 0.5), inst = instantiate(e, ctx), f = new Frame();
+    inst.sample(e.p.tele + 0.05, f);
+    expect(f.haz.find((z) => z.st === 'core')!.r).toBe(e.p.R);
+  });
   it('the budget is the same in every phase, and the window dial pulls budget time and screen time apart', () => {
     expect([1, 2, 12].map((t) => DIFFICULTY.budget(t))).toEqual([3, 4, 4]);
     expect(DIFFICULTY.holds(2, { mul: 1, shift: 0 })).toBe(2);

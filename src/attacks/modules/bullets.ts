@@ -1,7 +1,8 @@
-import { WAYS } from '../../config/game';
+import { GRAVITY, WAYS } from '../../config/game';
+import type { Rng } from '../../core/rng';
 import { define } from '../engine';
-import { Live, Tele, type Frame } from '../frame';
-import { H, TAU, W, ahead, axRect, clamp, clamp01, dots, exitDist, farCorner, flyTo, fold, hypot, pickTarget, round1, strike } from '../util';
+import { Fade, Live, Tele, type Frame } from '../frame';
+import { H, TAU, W, ahead, axRect, clamp, clamp01, dots, exitDist, farCorner, flyTo, fold, hypot, pickTarget, round1, strike, surge } from '../util';
 
 define('stream', {
   plan(h, e, p, rng) { if (p.aim === 'player') { const t = pickTarget(h, rng); e.d.tg = t ? [t.id] : []; } },
@@ -367,6 +368,103 @@ define('blade', {
             f.mark('dots', { pts: [b.x + Math.cos(g) * R2, b.y + Math.sin(g) * R2], p: 1 });
           }
         });
+      },
+    };
+  },
+});
+
+// ---- Pipeline: packets flow along a pipe that snakes across the arena; you cross the pipe between packets.
+function pipePath(rng: Rng): number[] {
+  const y0 = rng.range(40, H - 40), x1 = rng.range(W * 0.25, W * 0.4), x2 = rng.range(W * 0.6, W * 0.75);
+  const y1 = y0 < H / 2 ? rng.range(H * 0.62, H - 30) : rng.range(30, H * 0.38);
+  const y2 = y1 < H / 2 ? rng.range(H * 0.62, H - 30) : rng.range(30, H * 0.38);
+  const pts = [-24, y0, x1, y0, x1, y1, x2, y1, x2, y2, W + 24, y2];
+  if (rng.chance(0.5)) for (let i = 0; i < pts.length; i += 2) pts[i] = W - pts[i];
+  return pts;
+}
+define('pipe', {
+  make(_e, p, rng) {
+    const pipes = Array.from({ length: Math.round(p.pipes) }, () => {
+      const pts = pipePath(rng), seg: number[] = [];
+      let len = 0;
+      for (let i = 2; i < pts.length; i += 2) { const l = hypot(pts[i] - pts[i - 2], pts[i + 1] - pts[i - 1]); seg.push(l); len += l; }
+      return { pts, seg, len, off: rng.range(0, p.gap) };
+    });
+    const at = (q: (typeof pipes)[0], d: number): [number, number] => {
+      for (let i = 0; i < q.seg.length; i++) {
+        if (d <= q.seg[i] || i === q.seg.length - 1) {
+          const u = clamp01(d / q.seg[i]), a = i * 2;
+          return [q.pts[a] + (q.pts[a + 2] - q.pts[a]) * u, q.pts[a + 1] + (q.pts[a + 3] - q.pts[a + 1]) * u];
+        }
+        d -= q.seg[i];
+      }
+      return [0, 0];
+    };
+    return {
+      dur: p.tele + p.live + 0.15,
+      sample(t, f) {
+        for (const q of pipes) {
+          const m = Math.ceil(q.len / p.gap) + 1, loop = m * p.gap;
+          strike(t, p.tele, p.live, 0.15, (s, k) => {
+            const run = s === Tele ? 0 : p.v * (s === Live ? k : p.live);
+            if (s !== Fade) dots(f, Math.round(q.len / 16), s === Tele ? k : 1, (u) => at(q, u * q.len));
+            for (let i = 0; i < m; i++) {
+              const d = (i * p.gap + q.off + run) % loop;
+              if (d > q.len) continue;
+              const [x, y] = at(q, d);
+              if (x < -p.r || x > W + p.r || y < -p.r || y > H + p.r) continue;
+              f.circle(x, y, p.r, s, k, 'bullet');
+            }
+          });
+        }
+      },
+    };
+  },
+});
+
+// ---- Debris: junk flies in from every edge towards the boss, speeding up, and the boss pulls the cars a little too.
+/** A point on the arena's edge, `u` from 0 to the perimeter, clockwise from the top left corner, 6 px inside. */
+const edgePt = (u: number): [number, number] => {
+  if (u < W) return [u, 6];
+  if (u < W + H) return [W - 6, u - W];
+  if (u < 2 * W + H) return [W - (u - W - H), H - 6];
+  return [6, H - (u - 2 * W - H)];
+};
+define('debris', {
+  make(e, p, rng, ctx) {
+    const n = Math.round(p.n), count = Math.round(p.count), per = 2 * (W + H);
+    const v0 = p.v * 0.25, t1 = (p.v - v0) / p.acc, d1 = ((v0 + p.v) / 2) * t1;
+    const dist = (q: number) => (q < t1 ? v0 * q + 0.5 * p.acc * q * q : d1 + p.v * (q - t1));
+    const time = (L: number) => (L <= d1 ? (-v0 + Math.sqrt(v0 * v0 + 2 * p.acc * L)) / p.acc : t1 + (L - d1) / p.v);
+    const list: { t0: number; x: number; y: number; c: number; s: number; L: number }[] = [];
+    let end = 0;
+    for (let i = 0; i < count; i++) {
+      const t0 = p.tele + i * p.every, b = ctx.boss(e.bi, e.t + t0), off = rng.next();
+      for (let j = 0; j < n; j++) {
+        const u = ((((j + off + rng.range(-0.25, 0.25)) / n) * per) % per + per) % per;
+        const [x, y] = edgePt(u), a = Math.atan2(b.y - y, b.x - x);
+        const L = Math.max(10, hypot(b.x - x, b.y - y) - p.eat);
+        list.push({ t0, x, y, c: Math.cos(a), s: Math.sin(a), L });
+        end = Math.max(end, t0 + time(L));
+      }
+    }
+    return {
+      dur: end + 0.05,
+      sample(t, f) {
+        const b = ctx.boss(e.bi, e.t + t);
+        if (t < end) f.pull(b.x, b.y, 330, surge({ v: 0, dv: 0, x: 0 }, t, p.tele, end, -p.g / GRAVITY.drag), 0, clamp01(t / p.tele));
+        for (const q of list) {
+          const s = t - q.t0;
+          if (s < 0) {
+            if (s < -p.tele) continue;
+            const k = 1 + s / p.tele;
+            f.ray(q.x, q.y, Math.atan2(q.s, q.c), 0, 20 + 40 * k, p.r, Tele, k, 'path');
+            continue;
+          }
+          const d = dist(s);
+          if (d > q.L) continue;
+          f.bullet(q.x + q.c * d, q.y + q.s * d, p.r, 1, 'frag');
+        }
       },
     };
   },

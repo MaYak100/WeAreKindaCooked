@@ -1,10 +1,12 @@
 // Candidate attacks of this boss: see config/drafts.ts. Nothing here is in the game.
 // Disk Defragmenter: disk blocks that move, pack together and line up in order. Description: docs/drafts/defrag.md.
 import { draft, draftModule } from '../../config/drafts';
-import type { Knobs } from '../engine';
+import type { Atk, HostApi, Knobs, Params, Target } from '../engine';
 import { define } from '../engine';
 import { Fade, Live, Tele, type Frame } from '../frame';
 import { H, TAU, W, ahead, axRect, clamp, clamp01, dots, pickTarget, round1, strike } from '../util';
+import { wrapAngle } from '../../core/math';
+import { Rng } from '../../core/rng';
 
 const boss = 'defrag' as const;
 
@@ -261,6 +263,173 @@ draftModule('defrag_gather', {
 draft({
   boss, id: 'gather', name: 'Gather', kind: 'new', cls: 'small', move: { mod: 'defrag_gather' },
   idea: 'Мелкие блоки со всей арены летят по прямой каждый на своё место в одну линию поперёк арены и собираются в стену с одним проходом. Хаос, который на глазах становится порядком: пути и места видны заранее, и линию лучше пересечь, пока она не собралась.',
+});
+
+// ---- Laps around a thing on the arena, for Bad Sectors and Locked File: counted by the host like a lap around the scraps of a fallen
+// friend (Host.updateClouds): either way, anywhere between `r` and `R` from the centre, turning back takes nothing away, leaving starts over.
+interface Lap { at: number; lo: number; hi: number; last: number | null }
+const LAPS = new WeakMap<Atk, Map<number, Map<string, Lap>>>();
+/** Best progress of anybody around thing `i` of the attack, 1 = a full lap. */
+function lapAround(e: Atk, i: number, ts: Target[], x: number, y: number, r: number, R: number): number {
+  let all = LAPS.get(e);
+  if (!all) LAPS.set(e, (all = new Map()));
+  let st = all.get(i);
+  if (!st) all.set(i, (st = new Map()));
+  let best = 0;
+  for (const q of ts) {
+    const dx = q.x - x, dy = q.y - y, d = Math.hypot(dx, dy);
+    if (d >= R || d <= r) { st.delete(q.id); continue; }
+    const a = Math.atan2(dy, dx);
+    let o = st.get(q.id);
+    if (!o) st.set(q.id, (o = { at: 0, lo: 0, hi: 0, last: null }));
+    if (o.last !== null) o.at += clamp(wrapAngle(a - o.last), -0.6, 0.6);
+    o.last = a;
+    o.lo = Math.min(o.lo, o.at); o.hi = Math.max(o.hi, o.at);
+    best = Math.max(best, (o.at - o.lo) / TAU, (o.hi - o.at) / TAU);
+  }
+  return best;
+}
+/** The host publishes the progress in eighths (key 100 + i), so every player sees how much of the lap is left. */
+function showLap(h: HostApi, e: Atk, i: number, prog: number) {
+  const q = Math.floor(Math.min(1, prog) * 8) / 8;
+  if ((e.d.k[100 + i]?.[0] ?? 0) !== q) h.patch(e, 100 + i, [q]);
+}
+/** The area of the lap: a dotted circle, the part already driven brighter. */
+function lapRing(f: Frame, e: Atk, i: number, x: number, y: number, R: number, k: number) {
+  const n = 28, done = Math.round((e.d.k[100 + i]?.[0] ?? 0) * n), a: number[] = [], b: number[] = [];
+  for (let j = 0; j < n; j++) (j < done ? a : b).push(x + Math.cos(-Math.PI / 2 + (j * TAU) / n) * R, y + Math.sin(-Math.PI / 2 + (j * TAU) / n) * R);
+  if (b.length) f.mark('dots', { pts: b, p: 0.35 * k });
+  if (a.length) f.mark('dots', { pts: a, p: 1 });
+}
+
+/**
+ * Bad Sectors. `n` traps with a deadly core appear away from everybody and never go away by themselves: a full lap around a trap,
+ * anywhere within `ring` px of it, deletes it (key 1 + i: the moment). For the director it is gone `stays` seconds after its warning.
+ */
+define('defrag_traps', {
+  plan(h, e, p, rng) {
+    const pts: number[] = [], b = h.boss(e.bi, h.now), ts = h.targets(), m = p.core + 40;
+    for (let i = 0; i < Math.round(p.n); i++) {
+      let best = [W / 2, H / 2], bs = -1;
+      for (let q = 0; q < 20; q++) {
+        const x = rng.range(m, W - m), y = rng.range(m, H - m);
+        let d = Math.hypot(x - b.x, y - b.y) * 0.7;
+        for (const g of ts) d = Math.min(d, Math.hypot(x - g.x, y - g.y));
+        for (let z = 0; z < pts.length; z += 2) d = Math.min(d, Math.hypot(x - pts[z], y - pts[z + 1]) * 0.5);
+        if (d > bs) { bs = d; best = [x, y]; }
+      }
+      pts.push(round1(best[0]), round1(best[1]));
+    }
+    e.d.k[0] = pts;
+  },
+  tick(h, e, p, t) {
+    if (t < p.tele) return;
+    const pts = e.d.k[0] || [];
+    for (let i = 0; i < pts.length / 2; i++) {
+      if (e.d.k[1 + i]) continue;
+      const prog = lapAround(e, i, h.targets(), pts[i * 2], pts[i * 2 + 1], p.core, p.ring);
+      if (prog >= 1) h.patch(e, 1 + i, [Math.round(t * 1000) / 1000]);
+      else showLap(h, e, i, prog);
+    }
+  },
+  make(e, p) {
+    const pts = e.d.k[0] || [], n = pts.length / 2;
+    return {
+      // Until the last trap is deleted it stays.
+      get dur() {
+        let end = 0;
+        for (let i = 0; i < n; i++) { const c = e.d.k[1 + i]; if (!c) return Infinity; end = Math.max(end, c[0]); }
+        return end + 0.3;
+      },
+      sample(t, f) {
+        for (let i = 0; i < n; i++) {
+          const x = pts[i * 2], y = pts[i * 2 + 1], gone = e.d.k[1 + i]?.[0];
+          if (gone !== undefined && t > gone + 0.3) continue;
+          if (gone !== undefined && t > gone) { f.circle(x, y, p.core, Fade, (t - gone) / 0.3, 'core'); continue; }
+          f.circle(x, y, p.core, t < p.tele ? Tele : Live, t < p.tele ? t / p.tele : 9, 'core');
+          lapRing(f, e, i, x, y, p.ring, clamp01(t / p.tele));
+        }
+      },
+    };
+  },
+});
+draftModule('defrag_traps', {
+  sizes: ['normal', 'heavy'], stays: 5, noMirror: true, noBorrow: true, cd: 6,
+  knobs: { tele: [1.4, 1.0], n: { size: [1, 2, 3] }, core: { size: [13, 15, 17] }, ring: 70 },
+});
+draft({
+  boss, id: 'traps', name: 'Bad Sectors', kind: 'new', cls: 'flash', move: { mod: 'defrag_traps' },
+  idea: 'Появляются битые сектора со смертельным ядром и сами не пропадают никогда: сектор стирается, только если объехать его полным кругом, как павшего товарища. Пока их не убрали, арена всё теснее. Бюджет держат около 5 секунд, дальше это просто часть карты.',
+});
+
+/**
+ * Locked File. Only with company: a random player is locked in a round cage `rc` px across that wanders slowly like the boss (`v`,
+ * `rest`). Somebody else drives a full lap around it, within `ring` px of its centre, and it opens (key 1: the moment). It opens by itself
+ * when the one inside is gone. Alone, nobody can open it: then it does not come.
+ */
+const CAGE = new WeakMap<Atk, number[]>();
+/** Where the cage stands: steps to random points and rests, from where the player was. The same on every client and on the host. */
+function cagePath(e: Atk, p: Params): number[] {
+  let path = CAGE.get(e);
+  if (path) return path;
+  const rng = new Rng(e.seed + 1), m = p.rc + 35, k = e.d.k[0] || [W / 2, H / 2];
+  let x = clamp(k[0], m, W - m), y = clamp(k[1], m, H - m), t = p.tele;
+  path = [0, x, y, t, x, y];
+  while (t < 600) {
+    const nx = rng.range(m, W - m), ny = rng.range(m, H - m), d = Math.hypot(nx - x, ny - y);
+    const go = Math.min(d, 60) / Math.max(1, d), tx = x + (nx - x) * go, ty = y + (ny - y) * go;
+    t += Math.hypot(tx - x, ty - y) / p.v; path.push(t, tx, ty);
+    t += rng.range(p.rest * 0.5, p.rest * 1.5); path.push(t, tx, ty);
+    x = tx; y = ty;
+  }
+  CAGE.set(e, path);
+  return path;
+}
+function cageAt(path: number[], t: number): [number, number] {
+  for (let i = 3; i < path.length; i += 3) {
+    if (t <= path[i]) { const u = clamp01((t - path[i - 3]) / Math.max(0.001, path[i] - path[i - 3])); return [path[i - 2] + (path[i + 1] - path[i - 2]) * u, path[i - 1] + (path[i + 2] - path[i - 1]) * u]; }
+  }
+  return [path[path.length - 2], path[path.length - 1]];
+}
+define('defrag_cage', {
+  plan(h, e, _p, rng) {
+    const ts = h.targets();
+    if (ts.length < 2) { e.d.tg = []; return; }
+    const q = rng.pick(ts);
+    e.d.tg = [q.id];
+    e.d.k[0] = [round1(q.x), round1(q.y)];
+  },
+  tick(h, e, p, t) {
+    const id = e.d.tg?.[0];
+    if (!id || e.d.k[1] || t < p.tele) return;
+    const ts = h.targets(), [x, y] = cageAt(cagePath(e, p), t);
+    if (!ts.some((q) => q.id === id)) { h.patch(e, 1, [Math.round(t * 1000) / 1000]); return; }
+    const prog = lapAround(e, 0, ts.filter((q) => q.id !== id), x, y, p.rc + 6, p.ring);
+    if (prog >= 1) h.patch(e, 1, [Math.round(t * 1000) / 1000]);
+    else showLap(h, e, 0, prog);
+  },
+  make(e, p) {
+    return {
+      get dur() { return !e.d.tg?.length ? 0.1 : e.d.k[1] ? e.d.k[1][0] + 0.4 : Infinity; },
+      sample(t, f) {
+        const id = e.d.tg?.[0];
+        if (!id) return;
+        const [x, y] = cageAt(cagePath(e, p), t), open = e.d.k[1]?.[0];
+        if (open !== undefined && t > open) { f.arc(x, y, p.rc, p.w, 0, TAU, Fade, (t - open) / 0.4); return; }
+        f.arc(x, y, p.rc, p.w, 0, TAU, t < p.tele ? Tele : Live, t < p.tele ? t / p.tele : 9);
+        if (t < p.tele) f.mark('reticle', { x, y, r: p.rc + 6, p: t / p.tele, pid: id });
+        lapRing(f, e, 0, x, y, p.ring, clamp01(t / p.tele));
+      },
+    };
+  },
+});
+draftModule('defrag_cage', {
+  sizes: ['normal'], stays: 5, excl: ['chase'], noMirror: true, noBorrow: true, cd: 8,
+  knobs: { tele: [1.6, 1.2], rc: 50, w: 3, ring: 105, v: 14, rest: 1 },
+});
+draft({
+  boss, id: 'cage', name: 'Locked File', kind: 'new', cls: 'chase', move: { mod: 'defrag_cage' },
+  idea: 'Только не в соло: случайного игрока запирает круглая клетка и медленно бродит по арене, как босс. Выпускает его только товарищ, объехав клетку полным кругом; пока не объехал, запертый крутится внутри. Атака про команду: спасать живого, а не павшего.',
 });
 
 // ==================================================================================== variants

@@ -1,7 +1,7 @@
 import { GRAVITY, WAYS } from '../../config/game';
 import { define } from '../engine';
 import { Fade, Live, Tele, type Frame } from '../frame';
-import { H, TAU, W, ahead, axRect, chase, clamp, clamp01, hypot, pickTarget, round1, share, slot, strike, surge } from '../util';
+import { H, TAU, W, ahead, axRect, chase, clamp, clamp01, everyone, hypot, inTurn, pickTarget, round1, share, slot, strike, surge } from '../util';
 
 define('select', {
   tick(h, e, p, t) {
@@ -225,14 +225,16 @@ define('shrink', {
 
 define('gravity', {
   make(e, p, rng, ctx) {
-    const count = Math.round(p.count), first = rng.chance(0.6) ? -1 : 1;
+    // first: -1 pulls first, 1 pushes first, 0 a coin (pull 60 %). alt: 1 the pulses take turns, 0 all go the way of the first.
+    const count = Math.round(p.count), first = p.first ? Math.sign(p.first) : rng.chance(0.6) ? -1 : 1;
+    // Every pulse starts from zero, holds its top speed (g / drag) for a while (GRAVITY.hold) and is back at zero before the next one.
+    const ramp = Math.min(GRAVITY.ramp, p.pulse / (2 * (1 + GRAVITY.hold)));
     return {
       dur: p.tele + count * p.pulse + 0.2,
       sample(t, f) {
         const b = ctx.boss(e.bi, e.t + t);
-        // Every pulse starts from zero, is at its fastest (g / drag) in its middle and is back at zero before the next one goes the other way.
         const c = { v: 0, dv: 0, x: 0 };
-        for (let i = 0; i < count; i++) surge(c, t, p.tele + i * p.pulse, p.tele + (i + 1) * p.pulse, (first * (i % 2 ? -1 : 1) * p.g) / GRAVITY.drag);
+        for (let i = 0; i < count; i++) surge(c, t, p.tele + i * p.pulse, p.tele + (i + 1) * p.pulse, ((p.alt && i % 2 ? -first : first) * p.g) / GRAVITY.drag, ramp);
         if (t < p.tele + count * p.pulse) f.pull(b.x, b.y, p.r, c, 0, clamp01((t / p.tele) * 2));
         strike(t, p.tele, count * p.pulse, 0.2, (q, k) => f.circle(b.x, b.y, p.core, q, k, 'core'));
       },
@@ -405,6 +407,116 @@ define('tilt', {
           // The arrows of the next tilt stand still while they appear; those of this one fade as it slows down.
           f.wind(dx, dy, c, 0.6 * (s < p.tele ? s / p.tele : s < p.tele + p.live ? 1 : c.v / top));
         }
+      },
+    };
+  },
+});
+
+/**
+ * Sample Submission. The boss sheds samples around itself as it moves: one every `gap` seconds for `lay` seconds, `near`..`far` px from it.
+ * Each sample arms after `tele` and stays `hold` seconds. Close laps around the boss have to thread through them.
+ */
+define('samples', {
+  make(e, p, rng, ctx) {
+    const n = Math.floor(p.lay / p.gap) + 1;
+    const ms = Array.from({ length: n }, (_, i) => {
+      const b = ctx.boss(e.bi, e.t + i * p.gap), a = rng.angle(), d = rng.range(p.near, p.far);
+      return { t: i * p.gap, x: clamp(b.x + Math.cos(a) * d, p.r + 2, W - p.r - 2), y: clamp(b.y + Math.sin(a) * d, p.r + 2, H - p.r - 2) };
+    });
+    return {
+      dur: (n - 1) * p.gap + p.tele + p.hold + 0.15,
+      sample(t, f) {
+        for (const m of ms) strike(t - m.t, p.tele, p.hold, 0.15, (s, k) => f.circle(m.x, m.y, p.r, s, k, 'zone'));
+      },
+    };
+  },
+});
+
+/** Honeypot: a trap is planted on a car's road; it pulls cars in, its core is deadly. */
+define('honeypot', {
+  plan(h, e, _p, rng) { everyone(h, e, rng); },
+  tick(h, e, p, t) {
+    for (let i = 0; i < Math.round(p.count); i++) {
+      if (e.d.k[i] || t < i * p.every) continue;
+      const q = inTurn(h, e, i), c = q ? ahead(q, p.lead) : [h.rng.range(60, W - 60), h.rng.range(50, H - 50)];
+      h.patch(e, i, [round1(clamp(c[0], 30, W - 30)), round1(clamp(c[1], 30, H - 30))]);
+    }
+  },
+  make(e, p) {
+    const count = Math.round(p.count);
+    return {
+      dur: (count - 1) * p.every + p.tele + p.hold + 0.15,
+      sample(t, f) {
+        for (let i = 0; i < count; i++) {
+          const v = e.d.k[i], s0 = t - i * p.every;
+          if (!v || s0 < 0) continue;
+          strike(s0, p.tele, p.hold, 0.15, (s, k) => f.circle(v[0], v[1], p.core, s, k, 'core'));
+          if (s0 < p.tele + p.hold) f.pull(v[0], v[1], p.reach, surge({ v: 0, dv: 0, x: 0 }, s0, p.tele, p.tele + p.hold, -p.g / GRAVITY.drag), 0, clamp01(s0 / p.tele));
+        }
+      },
+    };
+  },
+});
+
+/** Intrusion Detection: sensors on the arena blow up when somebody drives into their radius; the rest blow at the end. */
+define('ids', {
+  plan(h, e, p, rng) {
+    const pts: number[] = [], ts = h.targets(), b = h.boss(e.bi, h.now);
+    for (let i = 0; i < Math.round(p.m); i++) {
+      let best = [W / 2, H / 2], bs = -1;
+      for (let q = 0; q < 16; q++) {
+        const x = rng.range(30, W - 30), y = rng.range(30, H - 30);
+        let d = hypot(x - b.x, y - b.y) * 0.8;
+        for (const g of ts) d = Math.min(d, hypot(x - g.x, y - g.y));
+        for (let z = 0; z < pts.length; z += 2) d = Math.min(d, hypot(x - pts[z], y - pts[z + 1]) * 0.7);
+        if (d > bs) { bs = d; best = [x, y]; }
+      }
+      pts.push(round1(best[0]), round1(best[1]));
+    }
+    e.d.k[0] = pts;
+  },
+  tick(h, e, p, t) {
+    if (t < p.tele || t >= p.tele + p.live) return;
+    const pts = e.d.k[0] || [];
+    for (let i = 0; i < pts.length / 2; i++) {
+      if (e.d.k[1 + i]) continue;
+      if (h.targets().some((g) => hypot(g.x - pts[i * 2], g.y - pts[i * 2 + 1]) < p.det)) h.patch(e, 1 + i, [Math.round(t * 1000) / 1000]);
+    }
+  },
+  make(e, p) {
+    const pts = e.d.k[0] || [], m = pts.length / 2, end = p.tele + p.live;
+    return {
+      dur: end + p.arm + 0.25 + 0.15,
+      sample(t, f) {
+        for (let i = 0; i < m; i++) {
+          const x = pts[i * 2], y = pts[i * 2 + 1], ft = Math.min(e.d.k[1 + i]?.[0] ?? end, end);
+          if (t < ft + p.arm) {
+            f.circle(x, y, 7, t < p.tele ? Tele : Live, t < p.tele ? t / p.tele : t - p.tele, 'node');
+            if (t < ft) {
+              const ring: number[] = [];
+              for (let j = 0; j < 16; j++) ring.push(x + Math.cos((j * TAU) / 16) * p.det, y + Math.sin((j * TAU) / 16) * p.det);
+              f.mark('dots', { pts: ring, p: clamp01(t / p.tele) });
+            }
+          }
+          strike(t - ft, p.arm, 0.25, 0.15, (s, k) => f.circle(x, y, p.br, s, k, 'zone'));
+        }
+      },
+    };
+  },
+});
+
+// ---- Event Horizon: a big draining disc grows around the boss and everything is pulled into it.
+define('horizon', {
+  make(e, p, _rng, ctx) {
+    return {
+      dur: p.tele + p.live + 0.3,
+      sample(t, f) {
+        const b = ctx.boss(e.bi, e.t + t), s = t - p.tele;
+        strike(t, p.tele, p.live, 0.3, (st, k) => {
+          const h = f.circle(b.x, b.y, p.R, st, k, 'core'); // full size the moment it is live
+          if (st !== Tele) h.drain = true;
+        });
+        if (s < p.live) f.pull(b.x, b.y, 330, surge({ v: 0, dv: 0, x: 0 }, t, p.tele, p.tele + p.live, -p.g / GRAVITY.drag), 0, clamp01(t / p.tele));
       },
     };
   },

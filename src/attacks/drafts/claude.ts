@@ -2,67 +2,16 @@
 import { define } from '../engine';
 import { Fade, Live, Tele, type Frame } from '../frame';
 import { H, TAU, W, chase, clamp, clamp01, everyone, farCorner, round1, slot, strike } from '../util';
-import { TOKEN } from '../modules/special';
+import { TEXT, TOKEN, wordW } from '../modules/special';
 import { wrapAngle } from '../../core/math';
 import { MODULES, UNIQUE_MODULES } from '../../config/modules';
 import { draft, draftModule } from '../../config/drafts';
 
 const boss = 'claude' as const;
-const TEXT = ['Certainly!', 'Great', 'question!', 'Let', 'me', 'think', 'step', 'by', 'step.', "You're", 'absolutely', 'right!', 'Actually,', 'wait.',
-  'Here', 'is', 'a', 'detailed', 'answer:', 'In', 'summary,', 'I', 'hope', 'this', 'helps!', 'delete', 'the', 'virus', 'context', 'tokens'];
-const wordW = (w: string) => w.length * TOKEN.ch + TOKEN.pad * 2;
 
 // =====================================================================================================================
 // New attacks
 // =====================================================================================================================
-
-/**
- * Scroll. The whole arena carries cars up, together with rows of words; the top edge is a drain band.
- * Relative to the page the words stand still, so the maze is static: drive down the page through the spaces.
- */
-define('claude_scroll', {
-  make(_e, p, rng) {
-    const hh = 9, ramp = 0.5;
-    const dist = (s: number) => (s <= 0 ? 0 : s < ramp ? (p.v * s * s) / (2 * ramp) : p.v * (s - ramp / 2));
-    const reach = H + hh + dist(p.live);
-    const rows: { y: number; words: { x: number; w: number; t: string }[] }[] = [];
-    for (let y = p.edge + p.row * 0.9; y < reach; y += p.row) {
-      const words: { x: number; w: number; t: string }[] = [];
-      for (let x = rng.range(-30, p.gap); x < W;) {
-        const t = rng.pick(TEXT), w = wordW(t);
-        words.push({ x, w, t });
-        x += w + p.gap * rng.range(0.9, 1.4);
-      }
-      rows.push({ y, words });
-    }
-    return {
-      dur: p.tele + p.live + 0.15,
-      sample(t, f) {
-        const s = t - p.tele, end = s >= p.live, d = dist(Math.min(s, p.live));
-        for (const r of rows) {
-          const y = r.y - d;
-          if (y < p.edge + hh * 0.5 || y - hh > H) continue;
-          // A row that comes in from below is live half a second after it is fully in.
-          const st = end ? Fade : s < 0 ? Tele : d >= r.y + hh - H + p.v * 0.5 ? Live : Tele;
-          const k = end ? (s - p.live) / 0.15 : s < 0 ? t / p.tele : st === Live ? 9 : clamp01((d - (r.y - hh - H)) / (2 * hh + p.v * 0.5));
-          for (const q of r.words) f.rect(q.x + q.w / 2, y, q.w / 2, hh, 0, st, k, 'word', q.t);
-        }
-        strike(t, p.tele, p.live, 0.15, (q, k) => { f.rect(W / 2, p.edge / 2, W / 2, p.edge / 2, 0, q, k, 'spike', 1).drain = true; });
-        if (s > 0 && !end) f.strip(W / 2, H / 2, W / 2 + 40, H / 2 + 40, 0, -p.v * clamp01(s / ramp));
-        if (!end) for (let i = 0; i < 5; i++) for (let j = 0; j < 3; j++)
-          f.mark('flow', { x: (W * (i + 0.5)) / 5, y: ((((H * (j + 0.5)) / 3 - d) % H) + H) % H, x2: 0, y2: -1, p: s < 0 ? t / p.tele : 0.5, r: 2, v: 'carried' });
-      },
-    };
-  },
-});
-draftModule('claude_scroll', {
-  sizes: ['normal', 'heavy'], excl: ['force', 'lane', 'bounds'], noMirror: true, cd: 6,
-  knobs: { tele: [1.5, 1.1], v: [26, 36], live: 7.5, row: { size: [80, 70, 58] }, gap: { size: [70, 64, 54] }, edge: 24 },
-});
-draft({
-  boss, id: 'scroll', name: 'Scroll', kind: 'new', cls: 'force', move: { mod: 'claude_scroll' },
-  idea: 'Вся арена вместе со строками слов едет вверх, верхний край жжёт. Относительно страницы слова стоят, так что это неподвижный лабиринт: нужно ехать вниз по тексту через пробелы. Ни одна атака не двигает весь экран разом.',
-});
 
 /**
  * Recall. Every player's own path of the last `rec` seconds is locked and strikes a moment later.

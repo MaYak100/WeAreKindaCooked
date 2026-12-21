@@ -3,57 +3,13 @@
 import { GRAVITY } from '../../config/game';
 import { CODE, define, type Atk, type HostApi, type Knobs, type Params, type Target } from '../engine';
 import { Live, Tele, type Frame } from '../frame';
-import { H, TAU, W, ahead, clamp, clamp01, everyone, hypot, round1, slot, solidParts, strike, surge } from '../util';
+import { H, TAU, W, ahead, clamp, clamp01, everyone, heading, hypot, inTurn, round1, slot, solidParts, strike, surge } from '../util';
 import { draft, draftModule } from '../../config/drafts';
 
 const boss = 'kaspersky' as const;
 const r2 = (v: number) => Math.round(v * 100) / 100;
-/** Where the car is going: its velocity, or where its nose points when it barely moves. */
-const heading = (q: Target) => (hypot(q.vx, q.vy) > 20 ? Math.atan2(q.vy, q.vx) : q.a);
-/** Shot `i` of a cast is for the players in turn, so the count is for the whole team. Host only. */
-function inTurn(h: HostApi, e: Atk, i: number): Target | null {
-  const tg = e.d.tg || [], ts = h.targets();
-  if (!ts.length) return null;
-  return (tg.length ? ts.find((z) => z.id === tg[i % tg.length]) : null) ?? ts[i % ts.length];
-}
 
 // ============================================================================ new attacks
-
-/** Behavior Forecast: a huge sector opens from just in front of a car along its heading. Only a sharp turn or a U-turn gets out. */
-define('kaspersky_forecast', {
-  plan(h, e, _p, rng) { everyone(h, e, rng); },
-  tick(h, e, p, t) {
-    for (let i = 0; i < Math.round(p.count); i++) {
-      if (e.d.k[i] || t < i * p.every) continue;
-      const q = inTurn(h, e, i), a = q ? heading(q) : h.rng.angle();
-      const x = q ? q.x : h.rng.range(90, W - 90), y = q ? q.y : h.rng.range(60, H - 60);
-      h.patch(e, i, [round1(x + Math.cos(a) * p.off), round1(y + Math.sin(a) * p.off), r2(a)]);
-    }
-  },
-  make(e, p) {
-    const count = Math.round(p.count);
-    return {
-      dur: (count - 1) * p.every + p.tele + p.live + 0.15,
-      sample(t, f) {
-        for (let i = 0; i < count; i++) {
-          const v = e.d.k[i];
-          if (v) strike(t - i * p.every, p.tele, p.live, 0.15, (s, k) => {
-            f.sector(v[0], v[1], 540, v[2] - p.span / 2, p.span, s, k);
-            if (s === Tele) f.mark('line', { x: v[0] - Math.cos(v[2]) * p.off, y: v[1] - Math.sin(v[2]) * p.off, x2: v[0] + Math.cos(v[2]) * 60, y2: v[1] + Math.sin(v[2]) * 60, p: 1 - k });
-          });
-        }
-      },
-    };
-  },
-});
-draftModule('kaspersky_forecast', {
-  sizes: ['normal', 'heavy'], excl: ['safe'], noMirror: true, cd: 4,
-  knobs: { tele: [1.3, 1.0], live: 0.2, span: { size: [1.3, 1.3, 1.82] }, off: 30, count: { size: [1, 1, 2] }, every: [2.1, 1.6] },
-});
-draft({
-  boss, id: 'forecast', name: 'Behavior Forecast', kind: 'new', cls: 'screen', move: { mod: 'kaspersky_forecast' },
-  idea: 'Огромный сектор раскрывается прямо перед носом машины по её курсу, сзади безопасно. Спасает только резкий поворот или разворот: это единственная атака, которая наказывает за плавный поворот и прямую.',
-});
 
 /** Signature Trace: for a few seconds the boss records the cells a car drives through; then the whole recorded trail strikes and stays. */
 const CW = W / 14, CH = H / 8;
@@ -153,41 +109,6 @@ draftModule('kaspersky_sandbox', {
 draft({
   boss, id: 'sandbox', name: 'Sandbox', kind: 'new', cls: 'bands', move: { mod: 'kaspersky_sandbox' },
   idea: 'Большая коробка падает туда, куда ты едешь, и её стены медленно сходятся. Выход один: дверь сбоку от твоего курса. Это единственная атака, где ты заперт и надо найти выход, а не просто увернуться.',
-});
-
-/** Honeypot: a trap is planted on a car's road; it pulls cars in, its core is deadly. */
-define('kaspersky_honeypot', {
-  plan(h, e, _p, rng) { everyone(h, e, rng); },
-  tick(h, e, p, t) {
-    for (let i = 0; i < Math.round(p.count); i++) {
-      if (e.d.k[i] || t < i * p.every) continue;
-      const q = inTurn(h, e, i), c = q ? ahead(q, p.lead) : [h.rng.range(60, W - 60), h.rng.range(50, H - 50)];
-      h.patch(e, i, [round1(clamp(c[0], 30, W - 30)), round1(clamp(c[1], 30, H - 30))]);
-    }
-  },
-  make(e, p) {
-    const count = Math.round(p.count);
-    return {
-      dur: (count - 1) * p.every + p.tele + p.hold + 0.15,
-      sample(t, f) {
-        for (let i = 0; i < count; i++) {
-          const v = e.d.k[i], s0 = t - i * p.every;
-          if (!v || s0 < 0) continue;
-          strike(s0, p.tele, p.hold, 0.15, (s, k) => f.circle(v[0], v[1], p.core, s, k, 'core'));
-          if (s0 < p.tele + p.hold) f.pull(v[0], v[1], p.reach, surge({ v: 0, dv: 0, x: 0 }, s0, p.tele, p.tele + p.hold, -p.g / GRAVITY.drag), 0, clamp01(s0 / p.tele));
-        }
-      },
-    };
-  },
-});
-draftModule('kaspersky_honeypot', {
-  sizes: ['back', 'normal'], pace: 'every', excl: ['force'], noMirror: true, cd: 4,
-  knobs: { tele: [1.1, 0.8], hold: 2.2, g: [80, 110], reach: 110, core: { size: [20, 24, 28] }, lead: 1.0, count: { size: [1, 2, 3] }, every: [1.5, 1.1] },
-});
-draft({
-  boss, id: 'honeypot', name: 'Honeypot', kind: 'new', cls: 'force',
-  move: { mod: 'kaspersky_honeypot' },
-  idea: 'Ловушка ставится на твоей дороге на секунду вперёд и тянет к себе, её ядро смертельно. Не гравитация вокруг босса, а маленький сильный колодец там, куда ты ехал: надо заранее взять в сторону и вырваться.',
 });
 
 /** Predicted Route: the boss lobs a row of mines along a car's road; they lie there for a few seconds. */

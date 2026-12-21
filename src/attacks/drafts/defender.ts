@@ -57,65 +57,6 @@ draft({
   idea: 'Вокруг одного игрока захлопывается коробка из четырёх стен. Успел выехать: коробка просто препятствие; не успел: крутишься в камере, которая медленно сжимается. Замена Quarantine: тот же смысл «изолировать», но одна понятная фигура вместо роя курсоров.',
 });
 
-/**
- * Shield Pulse. Concentric lanes around the boss, `band` px each, strike by turns: the even ones, then the odd ones, and so on.
- * The ring in a lane is `w` px wide, so a strip of band - w px between two lanes is never hit.
- * The answer is to change lanes: inwards or outwards by one band between the strikes. The bands stand where the boss was at the strike.
- */
-define('defender_pulse', {
-  make(e, p, rng, ctx) {
-    const count = Math.round(p.count), first = rng.int(0, 1);
-    const hits = Array.from({ length: count }, (_, i) => {
-      const b = ctx.boss(e.bi, e.t + i * p.every + p.tele);
-      return { x: b.x, y: b.y, n: Math.ceil((farCorner(b.x, b.y) - p.r0) / p.band) };
-    });
-    return {
-      dur: (count - 1) * p.every + p.tele + p.live + 0.15,
-      sample(t, f) {
-        hits.forEach((q, i) => strike(t - i * p.every, p.tele, p.live, 0.15, (s, k) => {
-          for (let j = (first + i) % 2; j < q.n; j += 2) f.arc(q.x, q.y, p.r0 + (j + 0.5) * p.band, p.w / 2, 0, TAU, s, k, 'ring');
-        }));
-      },
-    };
-  },
-});
-draftModule('defender_pulse', {
-  sizes: ['normal', 'heavy'], pace: 'every', excl: ['safe'], noMirror: true,
-  knobs: { tele: [1.3, 0.95], live: 0.3, count: { size: [3, 3, 4] }, every: [1.55, 1.15], band: { size: [52, 52, 40] }, w: { size: [29, 29, 32] }, r0: 30 },
-});
-draft({
-  boss, id: 'pulse', name: 'Shield Pulse', kind: 'new', cls: 'screen', move: { mod: 'defender_pulse' },
-  idea: 'Вокруг босса кольца-полосы шириной с машину и чуть больше, бьют через одно: сначала чётные, потом нечётные. Ответ один: перестроиться на соседнюю полосу. Ring Wave летит, Comb бьёт прямыми полосами, а тут круги на месте, и ехать по ним удобно кругом вокруг босса.',
-});
-
-/**
- * Sample Submission. The boss sheds samples around itself as it moves: one every `gap` seconds for `lay` seconds, `near`..`far` px from it.
- * Each sample arms after `tele` and stays `hold` seconds. Close laps around the boss have to thread through them.
- */
-define('defender_samples', {
-  make(e, p, rng, ctx) {
-    const n = Math.floor(p.lay / p.gap) + 1;
-    const ms = Array.from({ length: n }, (_, i) => {
-      const b = ctx.boss(e.bi, e.t + i * p.gap), a = rng.angle(), d = rng.range(p.near, p.far);
-      return { t: i * p.gap, x: clamp(b.x + Math.cos(a) * d, p.r + 2, W - p.r - 2), y: clamp(b.y + Math.sin(a) * d, p.r + 2, H - p.r - 2) };
-    });
-    return {
-      dur: (n - 1) * p.gap + p.tele + p.hold + 0.15,
-      sample(t, f) {
-        for (const m of ms) strike(t - m.t, p.tele, p.hold, 0.15, (s, k) => f.circle(m.x, m.y, p.r, s, k, 'zone'));
-      },
-    };
-  },
-});
-draftModule('defender_samples', {
-  sizes: ['back', 'normal'], excl: ['dash'], noMirror: true,
-  knobs: { tele: [0.9, 0.7], lay: 5, gap: { size: [0.5, 0.36, 0.27] }, hold: 3.2, r: { size: [8, 9, 10] }, near: 36, far: 72 },
-});
-draft({
-  boss, id: 'samples', name: 'Sample Submission', kind: 'new', cls: 'small', move: { mod: 'defender_samples' },
-  idea: 'Босс на ходу роняет вокруг себя мины и оставляет за собой их след; каждая стоит три секунды. Мешает именно ближним кругам вокруг босса, где урон набирать выгоднее всего: их надо проходить между минами или уходить на круг шире.',
-});
-
 // ================================================================ variations: Quick Scan (walls with st 'scan')
 
 const SCAN = { st: 'scan', gaps: 1 };

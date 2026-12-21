@@ -1236,7 +1236,7 @@
     "kind": "screen. Вокруг босса растёт большой выжигающий круг, и всё тянет внутрь. Надо держаться у края круга, постоянно подруливая наружу: тяга и большая зона вместе, круги вокруг босса становятся широкими.",
     "module": "gc_horizon",
     "note": "",
-    "at": "2026-12-21T11:17:56.397Z",
+    "at": "2026-12-21T11:31:46.789Z",
     "marks": {
       "solo-1-heavy": {
         "difficulty": 0,
@@ -1255,6 +1255,24 @@
           "live": 4.6
         },
         "at": "2026-12-21T11:17:56.397Z"
+      },
+      "solo-1-back": {
+        "difficulty": 0,
+        "quality": 3,
+        "hits": 0,
+        "damage": 0,
+        "damageOther": 0,
+        "outsideSec": 1,
+        "seconds": 1,
+        "boss": "Garbage Collector",
+        "knobs": {
+          "tele": 1.784,
+          "g": 42.72,
+          "R": 84,
+          "time": 1.3,
+          "live": 4.6
+        },
+        "at": "2026-12-21T11:31:46.789Z"
       }
     }
   },
@@ -1290,6 +1308,65 @@
           "anyGap": 1.055
         },
         "at": "2026-12-21T11:26:06.431Z"
+      }
+    }
+  },
+  "claude/Attention": {
+    "attack": "Claude: Attention",
+    "kind": "уникальная, своя, открывает бой",
+    "module": "sniper",
+    "note": "",
+    "at": "2026-12-21T11:29:57.942Z",
+    "marks": {
+      "solo-1-normal": {
+        "difficulty": 0,
+        "quality": 3,
+        "hits": 0,
+        "damage": 0,
+        "damageOther": 0,
+        "outsideSec": 3,
+        "seconds": 3,
+        "boss": "Claude",
+        "knobs": {
+          "track": 1.188,
+          "lock": 0.615,
+          "live": 0.22,
+          "w": 11,
+          "count": 1,
+          "every": 1.478,
+          "stagger": 0.33,
+          "side": 1,
+          "sideA": 0.5
+        },
+        "at": "2026-12-21T11:29:57.942Z"
+      }
+    }
+  },
+  "draft/claude/scroll": {
+    "attack": "Claude: новые: Scroll",
+    "kind": "force. Вся арена вместе со строками слов едет вверх, верхний край жжёт. Относительно страницы слова стоят, так что это неподвижный лабиринт: нужно ехать вниз по тексту через пробелы. Ни одна атака не двигает весь экран разом.",
+    "module": "claude_scroll",
+    "note": "",
+    "at": "2026-12-21T11:30:46.992Z",
+    "marks": {
+      "solo-1-back": {
+        "difficulty": 0,
+        "quality": 3,
+        "hits": 2,
+        "damage": 68,
+        "damageOther": 0,
+        "outsideSec": 1,
+        "seconds": 9,
+        "boss": "Claude",
+        "knobs": {
+          "tele": 1.484,
+          "v": 26.267,
+          "live": 7.5,
+          "row": 80,
+          "gap": 70,
+          "edge": 24
+        },
+        "at": "2026-12-21T11:30:46.992Z"
       }
     }
   }

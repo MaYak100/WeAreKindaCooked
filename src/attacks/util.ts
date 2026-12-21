@@ -132,6 +132,14 @@ export function chase(h: HostApi, e: Atk, rng: Rng): Target | null {
 }
 /** Every player in turn, in a random order: shot `i` at player `j` starts at `i * every + j * stagger` and is stored under `slot(i, j)`. */
 export const everyone = (h: HostApi, e: Atk, rng: Rng) => { e.d.tg = rng.shuffle(ids(h)); };
+/** Where the car is going: its velocity, or where its nose points when it barely moves. */
+export const heading = (q: Target) => (hypot(q.vx, q.vy) > 20 ? Math.atan2(q.vy, q.vx) : q.a);
+/** Shot `i` of a cast is for the players in turn, so the count is for the whole team. Host only. */
+export function inTurn(h: HostApi, e: Atk, i: number): Target | null {
+  const tg = e.d.tg || [], ts = h.targets();
+  if (!ts.length) return null;
+  return (tg.length ? ts.find((z) => z.id === tg[i % tg.length]) : null) ?? ts[i % ts.length];
+}
 /**
  * `n` shots a wave for the whole team, whatever its size: the shares are as even as they can be and who gets the odd one is random.
  * Shot `j` of wave `i` goes to e.d.tg[j], `j * stagger` after the wave starts, and is stored under `slot(i, j)`. Host only.

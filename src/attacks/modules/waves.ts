@@ -244,3 +244,26 @@ define('grid', {
     };
   },
 });
+
+/**
+ * Shield Pulse. Concentric lanes around the boss, `band` px each, strike by turns: the even ones, then the odd ones, and so on.
+ * The ring in a lane is `w` px wide, so a strip of band - w px between two lanes is never hit.
+ * The answer is to change lanes: inwards or outwards by one band between the strikes. The bands stand where the boss was at the strike.
+ */
+define('pulse', {
+  make(e, p, rng, ctx) {
+    const count = Math.round(p.count), first = rng.int(0, 1);
+    const hits = Array.from({ length: count }, (_, i) => {
+      const b = ctx.boss(e.bi, e.t + i * p.every + p.tele);
+      return { x: b.x, y: b.y, n: Math.ceil((farCorner(b.x, b.y) - p.r0) / p.band) };
+    });
+    return {
+      dur: (count - 1) * p.every + p.tele + p.live + 0.15,
+      sample(t, f) {
+        hits.forEach((q, i) => strike(t - i * p.every, p.tele, p.live, 0.15, (s, k) => {
+          for (let j = (first + i) % 2; j < q.n; j += 2) f.arc(q.x, q.y, p.r0 + (j + 0.5) * p.band, p.w / 2, 0, TAU, s, k, 'ring');
+        }));
+      },
+    };
+  },
+});

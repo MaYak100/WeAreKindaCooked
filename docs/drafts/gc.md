@@ -1,6 +1,9 @@
 # Garbage Collector: кандидаты
 
-Всё играется в лаборатории `/?lab=1&drafts=1`, код в `src/attacks/drafts/gc.ts`. В игру ничего не добавлено.
+Всё играется в лаборатории `/?lab=1&drafts=1`, код в `src/attacks/drafts/gc.ts`.
+Взяты в игру 21.12.2026 как свои атаки босса (`own` в `bosses.ts`, раздел 19 в `feedback/history.md`): Debris (`debris`, 8 / 11 кусков за волну, фон и обычная), Event Horizon (`horizon`, круг сразу полного размера, втрое реже остальных).
+Вариации Mark & Sweep (Suck, Push First, Pull First, Tremor, Tide, Close Range) стали гранями самой Mark & Sweep: каждый каст одна из них (`faces`).
+Описания ниже оставлены как история.
 Тяга везде через новое ускорение (`f.radial`, px/s²): при тяге g машину в итоге сносит со скоростью g / 1,4, то есть g 60 это около 43 px/s при скорости машины 106.
 
 ## Новые
