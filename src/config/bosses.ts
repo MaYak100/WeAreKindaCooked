@@ -7,24 +7,25 @@ export interface Move {
   mod: string;
   /** Relative chance. Default 1. */ w?: number;
   knobs?: Knobs;
-  /** Display name (phase call, "killed by"). */ name?: string;
+  /** Display name of a shared move ("killed by"). A boss's own attacks are named in bossText.ts. */ name?: string;
   /** Sizes of this move, if not the module's own. */ sizes?: Size[];
   /** When it gives the budget back, if not the module's own (see ModuleDef). */ free?: number;
   /** A boss's own attack is never cast in the back size, unless it is made to be a background: then this is set. */ back?: boolean;
 }
 
-/** Meta attacks have no module of their own: the director handles them. */
+/** Meta attacks have no module of their own: the director handles them. Mirror is never cast: it is a mode of the fight (BossDef.mirror). */
 export type Unique = Move | { meta: 'regenerate' | 'plugins' | 'mirror' };
 
 export interface BossDef {
   id: BossId;
-  /** Phase 0, 1, 2. */
-  uniques: [Unique, Unique, Unique];
   /**
-   * The boss's own attacks beyond the three that open its phases. They are in the pool from the start with a plain weight (`w`), like the
-   * shared ones, under their own `name`; nobody else has them. The size rule of the uniques holds: back only with `back: true`.
+   * The boss's own attacks, nobody else has them; their names are in bossText.ts, in the same order. All of them are in the pool from the
+   * start (OWN). A new phase (a third of the HP) opens with the one that was not seen the longest; the first one opens the fight.
+   * Never cast as a background, unless the move is made to be one (`back: true`).
    */
-  extra?: Move[];
+  own: Unique[];
+  /** From this phase on the whole fight is mirrored (Gemini). */
+  mirror?: number;
   shared: Move[];
   move: {
     /** px/s */ speed: number;
@@ -43,7 +44,7 @@ export const BOSSES: Record<BossId, BossDef> = {
   defender: {
     id: 'defender',
     move: { speed: 22, center: 0.6, rest: [0.6, 1.6] },
-    uniques: [
+    own: [
       { mod: 'fullscan' },
       { mod: 'monitor', back: true },
       { mod: 'leash' },
@@ -61,7 +62,7 @@ export const BOSSES: Record<BossId, BossDef> = {
   kaspersky: {
     id: 'kaspersky',
     move: { speed: 30, center: 0.4, rest: [0.3, 1] },
-    uniques: [
+    own: [
       { mod: 'mark', sizes: ['normal', 'heavy'], knobs: { every: [0.8, 0.5], r: { size: [20, 23, 26] } } }, // two circles a wave, 1 / 2 / 3 waves, closer together than the shared one
       { mod: 'sniper', sizes: ['normal'], knobs: { count: 2 } },
       { mod: 'vise', sizes: ['normal', 'heavy'], knobs: { every: [1.4, 1.15] } },
@@ -80,7 +81,7 @@ export const BOSSES: Record<BossId, BossDef> = {
   firewall: {
     id: 'firewall',
     move: { speed: 14, center: 0.85, rest: [1, 2.4] },
-    uniques: [
+    own: [
       { mod: 'portwall' },
       { mod: 'comb', knobs: { scroll: { pick: [0, 22] }, every: [1.9, 1.35] } },
       { mod: 'rain' },
@@ -96,7 +97,7 @@ export const BOSSES: Record<BossId, BossDef> = {
   gc: {
     id: 'gc',
     move: { speed: 26, center: 0.55, rest: [0.5, 1.4] },
-    uniques: [
+    own: [
       { mod: 'gravity', knobs: { count: { size: [3, 4, 5] }, g: [85, 132] } },
       { mod: 'vortex' },
       { mod: 'collect' },
@@ -114,7 +115,7 @@ export const BOSSES: Record<BossId, BossDef> = {
   taskmgr: {
     id: 'taskmgr',
     move: { speed: 20, center: 0.6, rest: [0.8, 1.6] },
-    uniques: [
+    own: [
       { mod: 'queue', back: true, knobs: { n: { size: [11, 14, 14] }, r: { size: [23, 26, 26] }, snakes: { size: [1, 2, 2] } } }, // what used to be normal and heavy, one size down
       { mod: 'tidal', knobs: { graph: 1 } },
       { mod: 'history' },
@@ -132,10 +133,10 @@ export const BOSSES: Record<BossId, BossDef> = {
   defrag: {
     id: 'defrag',
     move: { speed: 18, center: 0.7, rest: [0.8, 2] },
-    uniques: [
+    own: [
       { mod: 'tiles' },
       { mod: 'zip', knobs: { depth: { pick: [1, 2, 2] }, count: { size: [2, 3, 4] } } },
-      { mod: 'belts', name: 'Moving Blocks', knobs: { push: [26, 44], rows: { size: [3, 4, 5] }, iw: { size: [35, 38, 44] }, gap: { size: [98, 93, 85] }, axis: 0, st: 'block' } },
+      { mod: 'belts', knobs: { push: [26, 44], rows: { size: [3, 4, 5] }, iw: { size: [35, 38, 44] }, gap: { size: [98, 93, 85] }, axis: 0, st: 'block' } },
     ],
     shared: [
       { mod: 'walls', knobs: { th: 11, v: [34, 54] } },
@@ -149,8 +150,8 @@ export const BOSSES: Record<BossId, BossDef> = {
   claude: {
     id: 'claude',
     move: { speed: 18, center: 0.75, rest: [0.8, 1.8] },
-    uniques: [
-      { mod: 'sniper', name: 'Attention', sizes: ['normal'], knobs: { side: 1, sideA: 0.5, track: [1.2, 0.9] } }, // multi-head
+    own: [
+      { mod: 'sniper', sizes: ['normal'], knobs: { side: 1, sideA: 0.5, track: [1.2, 0.9] } }, // multi-head
       { mod: 'tokens' },
       { mod: 'context' },
     ],
@@ -166,7 +167,7 @@ export const BOSSES: Record<BossId, BossDef> = {
   chatgpt: {
     id: 'chatgpt',
     move: { speed: 24, center: 0.5, rest: [0.5, 1.4] },
-    uniques: [
+    own: [
       { mod: 'worm', back: true },
       { meta: 'regenerate' },
       { meta: 'plugins' },
@@ -184,10 +185,10 @@ export const BOSSES: Record<BossId, BossDef> = {
   gemini: {
     id: 'gemini',
     bodies: 2,
+    mirror: 1,
     move: { speed: 30, center: 0.3, rest: [0.2, 0.8] },
-    uniques: [
+    own: [
       { mod: 'tether', back: true, knobs: { on: 3.28 } },
-      { meta: 'mirror' },
       { mod: 'split', back: true, knobs: { hw: { size: [29, 33, 33] }, push: [38, 58] } },
     ],
     shared: [
@@ -204,10 +205,10 @@ export const BOSSES: Record<BossId, BossDef> = {
   mcafee: {
     id: 'mcafee',
     move: { speed: 24, center: 0.5, rest: [0.4, 1.4] },
-    uniques: [
+    own: [
       { mod: 'popups', knobs: { cascade: 1, count: { size: [6, 8, 10] }, every: [0.32, 0.2], live: 4.4 } },
-      { mod: 'belts', name: 'Banner Carousel', knobs: { push: 0, iw: { size: [58, 64, 74] }, gap: { size: [107, 101, 92] }, axis: 0, st: 'banner' } },
-      { mod: 'bounce', name: 'Toolbars', back: true, knobs: { tele: [1.2, 0.95], tail: { size: [4, 6, 7] }, fire: 0, n: { size: [2, 3, 3] }, st: 'logo', live: 7.8 } }, // back and normal, 2 and 3 of them
+      { mod: 'belts', knobs: { push: 0, iw: { size: [58, 64, 74] }, gap: { size: [107, 101, 92] }, axis: 0, st: 'banner' } },
+      { mod: 'bounce', back: true, knobs: { tele: [1.2, 0.95], tail: { size: [4, 6, 7] }, fire: 0, n: { size: [2, 3, 3] }, st: 'logo', live: 7.8 } }, // back and normal, 2 and 3 of them
     ],
     shared: [
       { mod: 'stalker' }, // "are you still there?"
@@ -221,14 +222,12 @@ export const BOSSES: Record<BossId, BossDef> = {
   ccleaner: {
     id: 'ccleaner',
     move: { speed: 28, center: 0.45, rest: [0.3, 1.2] },
-    uniques: [
-      { mod: 'walls', name: 'Cleanup', knobs: { sway: 24.3, swayF: [1, 1.5], gaps: 2, gap: { size: [90.5, 77, 64.5] }, th: 8, every: [2.5, 1.8], v: [36, 58], st: 'brush' } },
-      { mod: 'grid', name: 'Registry', knobs: { nx: { size: [3, 4, 4] }, ny: { size: [2, 2, 3] }, count: { size: [1, 1, 2] } } }, // one more line each way than the shared one, one volley fewer
-      { mod: 'cut', name: 'Shredder', knobs: { n: { size: [2, 2, 3] }, every: { size: [[1.5, 0.95], [1.5, 0.95], [1.725, 1.093]] } } }, // the heavy one waits between volleys as long as the normal one: its pause is the module's x1.15, the `pace` of a normal cast
-    ],
-    extra: [
-      { mod: 'wiper', name: 'Drive Wiper', back: true },
-      { mod: 'tilt', name: 'Empty Bin', back: true },
+    own: [
+      { mod: 'walls', knobs: { sway: 24.3, swayF: [1, 1.5], gaps: 2, gap: { size: [90.5, 77, 64.5] }, th: 8, every: [2.5, 1.8], v: [36, 58], st: 'brush' } },
+      { mod: 'grid', knobs: { nx: { size: [3, 4, 4] }, ny: { size: [2, 2, 3] }, count: { size: [1, 1, 2] } } }, // one more line each way than the shared one, one volley fewer
+      { mod: 'cut', knobs: { n: { size: [2, 2, 3] }, every: { size: [[1.5, 0.95], [1.5, 0.95], [1.725, 1.093]] } } }, // the heavy one waits between volleys as long as the normal one: its pause is the module's x1.15, the `pace` of a normal cast
+      { mod: 'wiper', back: true },
+      { mod: 'tilt', back: true },
     ],
     shared: [
       { mod: 'blade', knobs: { n: { size: [2, 3, 4] }, om: [0.9, 1.5] } },
@@ -242,10 +241,10 @@ export const BOSSES: Record<BossId, BossDef> = {
   update: {
     id: 'update',
     move: { speed: 12, center: 0.9, rest: [1, 2.4] },
-    uniques: [
-      { mod: 'star', name: 'Loading Spinner', knobs: { every: [1.1, 0.75], om: [0.3, 0.42] } }, // 1 / 2 / 3 bursts like any Beam Star, but it turns like a spinner
-      { mod: 'stream', name: 'Do Not Turn Off', knobs: { n: { size: [7, 9, 11] }, count: { size: [2, 3, 4] }, every: [1.4, 1.05], freeze: [1.8, 1.4], freezeFor: [1.2, 1], v: [44, 66], step: 0.21 } },
-      { mod: 'dark', name: 'Restarting' },
+    own: [
+      { mod: 'star', knobs: { every: [1.1, 0.75], om: [0.3, 0.42] } }, // 1 / 2 / 3 bursts like any Beam Star, but it turns like a spinner
+      { mod: 'stream', knobs: { n: { size: [7, 9, 11] }, count: { size: [2, 3, 4] }, every: [1.4, 1.05], freeze: [1.8, 1.4], freezeFor: [1.2, 1], v: [44, 66], step: 0.21 } },
+      { mod: 'dark' },
     ],
     shared: [
       { mod: 'ring', knobs: { n: 3, every: [2.8, 2], v: [36, 58] } },
@@ -258,6 +257,12 @@ export const BOSSES: Record<BossId, BossDef> = {
     ],
   },
 };
+
+/**
+ * How often a boss throws its own attacks. Each weighs (base + grow x casts since the last own one) x share / how many it has, so however
+ * many a boss has, together they come as often; shared moves weigh their `w` (1 by default).
+ */
+export const OWN = { base: 1.3, grow: 0.8, share: 1.7 };
 
 /** Any boss may also throw one of these in (rarely), so no moveset is fully predictable. */
 export const WILDCARDS: Move[] = [

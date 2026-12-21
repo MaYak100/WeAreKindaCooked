@@ -1,5 +1,5 @@
 import { DIFFICULTY, SIZES, type Size, type Window } from '../config/game';
-import { BOSSES, WILDCARDS, WILDCARD_CHANCE, type Move, type Unique } from '../config/bosses';
+import { BOSSES, OWN, WILDCARDS, WILDCARD_CHANCE, type Move, type Unique } from '../config/bosses';
 import { BOSS_TEXT } from '../config/bossText';
 import { MODULES, freeOf, moduleDef, sizesOf } from '../config/modules';
 import { resolveKnobs, type Atk } from '../attacks/engine';
@@ -22,7 +22,7 @@ interface Active {
   /** Its budget is given back. It may still be on the screen: then it is on top of the budget. */ out: boolean;
   /** Runs until the boss dies: scenery, not counted. */ persistent: boolean;
 }
-interface Pick { m: Unique; unique: boolean; size: Size; /** One of the boss's own attacks that opens no phase (BossDef.extra). */ extra?: boolean }
+interface Pick { m: Unique; unique: boolean; size: Size }
 const costOf = (s: Size) => DIFFICULTY.sizes[s].cost;
 
 const MODULE_NAMES: Record<string, string> = {
@@ -45,7 +45,11 @@ export class Director {
   private last = '';
   /** What the running normal attack will share the full budget with. */
   private company: Size = 'back';
-  private forced: number | null = 0;
+  /** A phase has begun: the next cast is the boss's own attack that was not seen the longest. */
+  private debut = true;
+  /** When each of the boss's own attacks was cast last, in casts. */
+  private seenAt = new Map<Unique, number>();
+  private casts = 0;
   private history: { e: Omit<Atk, 'id'>; name: string; size: Size }[] = [];
   private sinceUnique = 0;
   /** Attack lab: this move in this size is always on the screen, the boss builds everything else around it by the normal rules. */
@@ -71,14 +75,18 @@ export class Director {
 
   constructor(private boss: BossId, private tier: number, private bodies: number) { this.window = DIFFICULTY.window(tier); }
 
-  /** A new phase: unlocks its unique attack and plays it first. */
-  setPhase(i: number, now: number, lull: number) {
+  /** A new phase: it opens with the boss's own attack that was not seen the longest. Returns what the phase call names. */
+  setPhase(i: number, now: number, lull: number): string {
     this.phase = i;
-    this.forced = this.focus ? null : i;
+    this.debut = !this.focus;
     this.readyAt = now + lull;
-    const u = BOSSES[this.boss].uniques[i];
-    if ('meta' in u && u.meta === 'mirror') { this.mirror = true; this.forced = null; }
+    const def = BOSSES[this.boss], text = BOSS_TEXT[this.boss];
+    if (def.mirror !== undefined && i >= def.mirror && !this.mirror) { this.mirror = true; if (i === def.mirror) return text.mirror ?? ''; }
+    const u = this.oldest()[0];
+    return u ? text.own[def.own.indexOf(u)] : '';
   }
+  /** The boss's own attacks, the one not seen the longest first. */
+  private oldest() { return [...BOSSES[this.boss].own].sort((a, b) => (this.seenAt.get(a) ?? -1) - (this.seenAt.get(b) ?? -1)); }
   /** Attack lab, before the fight starts. */
   rehearse(u: Unique, size: Size) {
     // Mirroring is not a cast of its own: the whole fight is mirrored.
@@ -145,12 +153,16 @@ export class Director {
   private choose(rng: Rng, now: number): Pick | null {
     const def = BOSSES[this.boss], empty = !this.active.some((a) => !a.persistent);
     let budget = this.budget;
-    if (this.forced !== null) {
-      // The debut of a phase: as big as the budget allows.
-      const u = def.uniques[this.forced], can = this.sizes(u, true, now, budget, true);
-      if (!can.length && !empty) return null;
-      this.forced = null;
-      return { m: u, unique: true, size: can.at(-1)?.size ?? ('mod' in u ? sizesOf(u)[0] : 'normal') };
+    if (this.debut) {
+      // The debut of a phase: the own attack not seen the longest, as big as the budget allows.
+      const u = this.oldest()[0];
+      if (!u) this.debut = false;
+      else {
+        const can = this.sizes(u, true, now, budget, true);
+        if (!can.length && !empty) return null;
+        this.debut = false;
+        return { m: u, unique: true, size: can.at(-1)?.size ?? ('mod' in u ? sizesOf(u)[0] : 'normal') };
+      }
     }
     const f = this.focus;
     let avoid: string[] = [], not = '';
@@ -171,15 +183,14 @@ export class Director {
     const pair = this.lead(now) && budget === costOf('normal') * 2 && !this.active.some((a) => a.size === 'heavy' && !a.out), want = this.company;
     if (pair && want === 'normal' && this.load > costOf('normal')) return null; // wait until the old background is gone
     const pool: (Pick & { w: number })[] = [];
-    const add = (m: Unique, unique: boolean, w: number, extra = false) => {
+    const add = (m: Unique, unique: boolean, w: number) => {
       if ('mod' in m && (m.mod === not || moduleDef(m.mod).excl?.some((g) => avoid.includes(g)))) return;
       const all = this.sizes(m, unique, now, budget), wanted = pair ? all.filter((q) => q.size === want) : all, can = wanted.length ? wanted : all;
-      if (can.length) pool.push({ m, unique, w, extra, size: rng.weighted(can, (q) => q.w).size });
+      if (can.length) pool.push({ m, unique, w, size: rng.weighted(can, (q) => q.w).size });
     };
-    // Uniques become more likely the longer they have not been seen.
-    for (let i = 0; i <= this.phase; i++) add(def.uniques[i], true, 1.3 + this.sinceUnique * 0.8);
-    // The boss's other own attacks weigh like shared ones, so that however many it has, the three that open the phases come as often as ever.
-    for (const m of def.extra ?? []) if (m.mod !== this.last) add(m, true, m.w ?? 1, true);
+    // The boss's own attacks become more likely the longer none of them was seen; together they weigh the same however many there are.
+    const own = ((OWN.base + this.sinceUnique * OWN.grow) * OWN.share) / Math.max(1, def.own.length);
+    for (const m of def.own) add(m, true, own);
     for (const m of def.shared) if (m.mod !== this.last) add(m, false, m.w ?? 1);
     if (rng.chance(WILDCARD_CHANCE)) add(rng.pick(WILDCARDS), false, 99);
     const picked = pair ? pool.filter((p) => p.size === want) : pool, from = picked.length ? picked : pool;
@@ -206,14 +217,15 @@ export class Director {
 
   private cast(h: DirectorHost, pick: Pick, rage: number, fixed?: number) {
     const { rng } = h;
-    this.sinceUnique = pick.unique && !pick.extra ? 0 : this.sinceUnique + 1;
+    this.sinceUnique = pick.unique ? 0 : this.sinceUnique + 1;
+    if (pick.unique) this.seenAt.set(pick.m, this.casts);
+    this.casts++;
     let intensity = DIFFICULTY.intensity(this.tier, this.phase) + rage * 0.08 + rng.range(-0.06, 0.06);
     if (fixed !== undefined) intensity = fixed;
     let mx = 0, m: Move, name: string;
-    const text = BOSS_TEXT[this.boss];
 
     if ('meta' in pick.m) {
-      name = text.uniques[this.uniqueIndex(pick.m)];
+      name = this.ownName(pick.m);
       if (pick.m.meta === 'regenerate') {
         const past = this.past(), same = past.filter((q) => q.size === pick.size && this.fits(q.e.mod, q.size, h.now, 99, true));
         if (past.length) {
@@ -230,8 +242,7 @@ export class Director {
       }
     } else {
       m = pick.m;
-      const ui = this.uniqueIndex(m);
-      name = ui >= 0 ? text.uniques[ui] : moveName(m);
+      name = this.ownName(m) || moveName(m);
     }
     const def = moduleDef(m.mod);
     if (this.mirror && !def.noMirror) mx = 1;
@@ -244,7 +255,8 @@ export class Director {
   private borrowed(now: number, budget: number) { return Object.keys(MODULES).filter((id) => !MODULES[id].noMirror && !MODULES[id].noBorrow && this.fits(id, 'normal', now, budget, true)); }
   /** What Regenerate could rewind. */
   private past() { return this.history.filter((q) => MODULES[q.e.mod]?.reversible && !q.e.rev && !q.e.p.ret); }
-  private uniqueIndex(m: Unique) { return BOSSES[this.boss].uniques.indexOf(m); }
+  /** The name of one of the boss's own attacks; empty for anything else. */
+  private ownName(m: Unique) { return BOSS_TEXT[this.boss].own[BOSSES[this.boss].own.indexOf(m)] ?? ''; }
 
   private launch(h: DirectorHost, e: Omit<Atk, 'id'>, name: string, size: Size, free: number, unique = false) {
     const def = moduleDef(e.mod);

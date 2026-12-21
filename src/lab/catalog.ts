@@ -164,7 +164,7 @@ export class Catalog {
   private card(i: number) {
     const it = this.h.items[i], { boss, move } = it.variants[0], b = btn(`cat-card${i === this.h.current() ? ' is-cur' : ''}${it.cat === 'fight' ? ' cat-fight' : ''}`, () => this.pick(i));
     const pic = el('span', 'cat-pic'), foot = el('span', 'cat-foot');
-    pic.append(it.cat === 'fight' ? bossAvatar(boss, 96) : thumb(it.id, boss, move, it.phase));
+    pic.append(it.cat === 'fight' ? bossAvatar(boss, 96) : thumb(it.id, boss, move));
     foot.append(el('span', 'cat-line', it.section === 'fights' || it.cat !== 'fight' ? it.line : 'весь бой'), this.marks(i));
     b.title = it.cat === 'fight' ? `Весь бой с ${BOSS_TEXT[boss].name}, как в игре` : it.kind;
     b.append(pic, el('span', 'cat-name', it.name), foot);

@@ -198,7 +198,7 @@ export const DIFFICULTY = {
    */
   intensity(tier: number, phase: number): number {
     const run = 0.9 * (1 - Math.exp(-(tier - 1) / 8.5));
-    return Math.min(1.2, 0.04 + run + phase * 0.09);
+    return Math.min(1.2, 0.04 + run + phase * 0.06);
   },
   /** Things that fly and travel (the knobs in SPEED, attacks/engine.ts) gain speed this much slower than the rest of the tempo grows. */
   speedScale: 1 / 1.5,

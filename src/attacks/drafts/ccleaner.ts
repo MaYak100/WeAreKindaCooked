@@ -9,7 +9,7 @@ import { draft, draftModule } from '../../config/drafts';
 const boss = 'ccleaner' as const;
 /** Knobs of this boss's own version of a module, read live from bosses.ts, so a variant keeps whatever numbers the main config has now. */
 const own = (mod: string) =>
-  ([...BOSSES.ccleaner.uniques, ...BOSSES.ccleaner.shared, ...(BOSSES.ccleaner.extra ?? [])].find((m) => 'mod' in m && m.mod === mod) as Move | undefined)?.knobs ?? {};
+  ([...BOSSES.ccleaner.own, ...BOSSES.ccleaner.shared].find((m) => 'mod' in m && m.mod === mod) as Move | undefined)?.knobs ?? {};
 
 // =====================================================================================================================
 // New attacks

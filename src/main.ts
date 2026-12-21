@@ -273,7 +273,7 @@ function onRun(e: Extract<GameEvent, { e: 'run' }>) {
       break;
     case 'fight':
       hudOn = true; ui.hideScreens(); ui.showHud(true);
-      if (text) { ui.setBoss({ id: e.boss!.id, name: text.name, title: text.title }); ui.phaseCall({ attack: text.uniques[0], phase: 0 }); }
+      if (text) { ui.setBoss({ id: e.boss!.id, name: text.name, title: text.title }); ui.phaseCall({ attack: text.own[0], phase: 0 }); }
       ui.setTier(e.tier, false);
       if (!localStorage.getItem('wakc-lapped')) ui.toast(T().lapHint, 'good');
       break;

@@ -6,7 +6,7 @@ Everything a designer may want to change is data in `src/config/`:
 |---|---|
 | `game.ts` | handling, player HP, revive, boss HP, network rates, **the difficulty curve** (`DIFFICULTY`) |
 | `modules.ts` | every attack module: cost, compatibility groups, knob ranges |
-| `bosses.ts` | movesets: uniques, shared modules with their own knobs, movement style |
+| `bosses.ts` | movesets: the boss's own attacks (`own`, weight `OWN`), shared modules with their own knobs, movement style |
 | `skins.ts` | virus skins: all free, duplicates allowed; the drawing with the same id is in `src/render/paper/virus.ts` |
 | `upgrades.ts`, `bossText.ts`, `palette.ts` | upgrades and abilities, names and jokes, colours |
 | `drafts.ts` | candidate attacks: not in the game, see "Candidates" below |
@@ -81,11 +81,13 @@ player for the whole cast (`chase`: select, cone). What grows out of the boss st
   rings, which move along the radius as fast as a car drifts at that distance: up to 1.6 times faster near the source, slower at the
   edge of the field; a field that turns (the vortex) shows arcs instead of whole rings.
 
-**Shared and unique.** Each boss has 3 unique attacks and 6-8 picks from 30 shared modules, re-tuned with knobs (Ring Wave is used by 10
-bosses out of 12). The three uniques open the phases: one is unlocked and played first in each, and the longer none of them was seen, the
-likelier they are. A boss may have more attacks of its own than three: `extra` in `bosses.ts` (CCleaner: Drive Wiper, Empty Bin). Those
-open no phase: they are in the pool from the start with a plain weight `w`, like the shared ones, so however many a boss has, its three
-phase attacks come as often as before.
+**Shared and own.** Each boss has its own attacks (`own` in `bosses.ts`, names in `bossText.ts`; 3 for most, CCleaner 5, Gemini 2 and the
+Mirror mode) and 6-8 picks from 30 shared modules, re-tuned with knobs (Ring Wave is used by 10 bosses out of 12). All the own attacks are
+in the pool from the start. Together they weigh `(OWN.base + OWN.grow x casts since the last own one) x OWN.share`, split evenly between
+them, so however many a boss has, they come as often together. A phase (a third of the HP) opens with the own attack that was not seen the
+longest, as big as the budget allows, and the phase call names it; the fight opens with the first one in the list. Phases also raise the
+tempo (+0.06 intensity each) and the boss's speed, add music layers and wear the boss art. Mirror is not an attack: from `BossDef.mirror`
+on, the whole Gemini fight is mirrored, and that phase call says Mirror.
 
 **Design rule: big and slow beats small and fast.** Show a maze early and let the player plan the line through it.
 
@@ -101,7 +103,7 @@ an existing module with other knobs or a copy of its code with one thing changed
 `test/drafts.test.ts`. The author's marks decide; a candidate that passes is moved into `modules.ts` and `bosses.ts` by hand.
 
 The plan for the pools (the author, 18.12.2026): how many bosses use an attack depends on how special it is. Plain ones up to 10 bosses,
-unusual ones 3, great ones 2, and every boss has three attacks nobody else has. A unique attack gives something no shared one does.
+unusual ones 3, great ones 2, and every boss has at least three attacks nobody else has. A unique attack gives something no shared one does.
 
 ## Attack lab
 

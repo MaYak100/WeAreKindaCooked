@@ -15,7 +15,7 @@ for (const mod of mods.split(',')) {
     const A = await import('/src/attacks/index.ts'), M = await import('/src/config/modules.ts'), R = await import('/src/core/rng.ts'), B = await import('/src/config/bosses.ts');
     const s = window.wakc.session, h = s.host, d = M.moduleDef(mod), rng = new R.Rng(5);
     h.director.delay(1e9); h.hp = h.boss.hpMax; h.clearAll([]); h.director.active = [];
-    let over; if (bossId) { const bd = B.BOSSES[bossId]; over = [...bd.uniques, ...bd.shared, ...(bd.extra ?? [])].find((x) => x.mod === mod)?.knobs; }
+    let over; if (bossId) { const bd = B.BOSSES[bossId]; over = [...bd.own, ...bd.shared].find((x) => x.mod === mod)?.knobs; }
     h.launch({ mod, t: 0, seed: 77, p: A.resolveKnobs(d.knobs, over, I, rng), bi: 0, d: { k: {} } }, mod);
     return performance.now();
   }, [mod, Number(inten)]);

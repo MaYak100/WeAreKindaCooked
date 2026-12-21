@@ -386,7 +386,7 @@ export class Lab {
       h.tier = this.tier;
       h.labKills = { n: 0, time: 0 };
       // A whole fight: no attack is held on the screen, the window and every number are the game's own.
-      h.labPlay({ id: boss, move: fight ? null : move, size: fight ? 'normal' : this.size, intensity: DIFFICULTY.intensity(this.tier, it.phase), fight: layered, phase: fight || !layered ? 0 : this.phase }, this.s.clock.now());
+      h.labPlay({ id: boss, move: fight ? null : move, size: fight ? 'normal' : this.size, intensity: DIFFICULTY.intensity(this.tier, 0), fight: layered, phase: fight || !layered ? 0 : this.phase }, this.s.clock.now());
       if (!fight) { h.labFree(this.free); if (layered) h.labWindow(this.window); }
     }
     this.phaseRow.hidden = !layered || fight;

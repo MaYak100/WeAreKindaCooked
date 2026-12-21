@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { CODE, Frame, Live, Tele, fieldGain, hazDist, instantiate, TEMPO, resolveKnobs, sampleAll, type Atk, type SampleCtx } from '../src/attacks';
 import { surge } from '../src/attacks/util';
 import { BOSSES, BOSS_IDS } from '../src/config/bosses';
+import { BOSS_TEXT } from '../src/config/bossText';
+import { Director } from '../src/sim/director';
 import { ARENA, BOSS, CAR, CLOUD, DIFFICULTY, GRAVITY, LAP, LYING, NET, PLAYER, SIZES, STRIKE, WAYS, type Size } from '../src/config/game';
 import { MODULES, UNIQUE_MODULES, moduleDef, sizesOf } from '../src/config/modules';
 import { Rng } from '../src/core/rng';
@@ -173,7 +175,7 @@ describe('attacks', () => {
   it('the tier changes tempo only', () => {
     const check = (knobs: object, who: string) => { for (const [k, v] of Object.entries(knobs)) if (Array.isArray(v) || v?.size?.some(Array.isArray)) expect(TEMPO, `${who}: ${k} must not depend on the tier`).toContain(k); };
     for (const id of all) check(moduleDef(id).knobs, id);
-    for (const b of BOSS_IDS) for (const m of [...BOSSES[b].uniques, ...BOSSES[b].shared, ...(BOSSES[b].extra ?? [])]) if ('mod' in m) check(m.knobs ?? {}, `${b}/${m.mod}`);
+    for (const b of BOSS_IDS) for (const m of [...BOSSES[b].own, ...BOSSES[b].shared]) if ('mod' in m) check(m.knobs ?? {}, `${b}/${m.mod}`);
   });
   it('missiles: the number is for the team, shares are even, and two on one player turn differently', () => {
     for (const team of [1, 2, 4]) {
@@ -211,7 +213,7 @@ describe('attacks', () => {
   });
   it('every module in the data has code and every move refers to a module', () => {
     for (const id of all) expect(CODE[id], id).toBeTruthy();
-    for (const b of BOSS_IDS) for (const m of [...BOSSES[b].uniques, ...BOSSES[b].shared, ...(BOSSES[b].extra ?? [])]) if ('mod' in m) expect(moduleDef(m.mod), `${b}: ${m.mod}`).toBeTruthy();
+    for (const b of BOSS_IDS) for (const m of [...BOSSES[b].own, ...BOSSES[b].shared]) if ('mod' in m) expect(moduleDef(m.mod), `${b}: ${m.mod}`).toBeTruthy();
   });
   it('are deterministic across clients (same event => same shapes)', () => {
     for (const id of all) for (const I of [0, 1.2]) {
@@ -359,7 +361,7 @@ describe('attacks', () => {
   it('Loading Spinner: the star turns slowly from the first moment of the warning, a plain Beam Star stands still', () => {
     const angle = (over: object, s: number) => { const e = atk('star', 0.5, { count: 1, ...over }), f = new Frame(); instantiate(e, ctx).sample(s, f); const z = f.haz[0]; return Math.atan2(z.y2 - z.y, z.x2 - z.x); };
     expect(angle({}, 0.5)).toBeCloseTo(angle({}, 0.1), 5);
-    const spinner = BOSSES.update.uniques[0] as unknown as { knobs: { om: number[] } };
+    const spinner = BOSSES.update.own[0] as unknown as { knobs: { om: number[] } };
     expect(spinner.knobs.om[1]).toBeLessThan(0.6); // not too fast: under 35 degrees a second
     const d = Math.abs(angle({ om: 0.4 }, 0.5) - angle({ om: 0.4 }, 0.1));
     expect(Math.min(d, Math.PI * 2 - d)).toBeCloseTo(0.16, 3);
@@ -515,6 +517,32 @@ describe('host', () => {
     expect(smooth).toBeGreaterThan(5);
     // At 12 frames a second only 0.6 of such strikes would be seen without the looks in between.
     expect(slow).toBeGreaterThan(smooth * 0.75);
+  });
+  it("a boss's own attacks are all in the pool from the start, and a phase opens with the one not seen the longest", () => {
+    for (const b of BOSS_IDS) expect(BOSS_TEXT[b].own, b).toHaveLength(BOSSES[b].own.length);
+    let now = 0, id = 0;
+    const cast: string[] = [];
+    const h = { get now() { return now; }, rng: new Rng(7), launch: (_e: unknown, name: string) => { cast.push(name); return { id: id++, dur: 5 }; } };
+    const d = new Director('ccleaner', 3, 1);
+    expect(d.setPhase(0, now, 0)).toBe('Cleanup');
+    const run = (sec: number) => { for (const end = now + sec; now < end; now += 0.1) d.update(h, 0); };
+    run(0.2);
+    expect(cast).toEqual(['Cleanup']);
+    run(400);
+    const own = BOSS_TEXT.ccleaner.own;
+    for (const n of own) expect(cast, n).toContain(n);
+    const last = (n: string) => cast.lastIndexOf(n), oldest = [...own].sort((a, b) => last(a) - last(b))[0];
+    expect(d.setPhase(1, now, 0)).toBe(oldest);
+    // The debut waits for room in the budget, then nothing comes before it.
+    const k = cast.length;
+    for (let i = 0; i < 200 && cast.length === k; i++) run(0.1);
+    expect(cast[k]).toBe(oldest);
+    // Mirror is a mode of the fight: it is called, never cast.
+    const g = new Director('gemini', 3, 2);
+    expect(g.setPhase(0, now, 0)).toBe('Tether');
+    expect(g.mirror).toBe(false);
+    expect(g.setPhase(1, now, 0)).toBe('Mirror');
+    expect(g.mirror).toBe(true);
   });
   it('the budget is the same in every phase, and the window dial pulls budget time and screen time apart', () => {
     expect([1, 2, 12].map((t) => DIFFICULTY.budget(t))).toEqual([3, 4, 4]);

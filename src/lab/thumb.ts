@@ -37,7 +37,7 @@ function weight(h: Haz): number {
   return (Math.min(a, W * H * 0.4) + 90) * (h.s === Live ? 1 : 0.12 + 0.3 * Math.min(1, h.p));
 }
 
-function shoot(boss: BossId, move: Unique, phase: number): Shot | null {
+function shoot(boss: BossId, move: Unique): Shot | null {
   let client!: Client;
   const host: Host = new Host((m) => client.receive('h', structuredClone(m)), 7);
   client = new Client('h', (m) => host.receive('h', m), () => {});
@@ -45,7 +45,7 @@ function shoot(boss: BossId, move: Unique, phase: number): Shot | null {
   host.addPlayer('h', 'thumb', 0, true);
   host.tier = TIER;
   const all = 'meta' in move ? [] : sizesOf(move), size: Size = !all.length || all.includes('normal') ? 'normal' : all[0];
-  host.labPlay({ id: boss, move, size, intensity: DIFFICULTY.intensity(TIER, phase), fight: false }, 1);
+  host.labPlay({ id: boss, move, size, intensity: DIFFICULTY.intensity(TIER, 0), fight: false }, 1);
   let best: Shot | null = null, top = 0;
   for (let now = 1; now < 1 + SECONDS; now += DT) {
     host.update(now, DT);
@@ -123,12 +123,12 @@ function draw(c: HTMLCanvasElement, s: Shot | null) {
   g.restore();
 }
 
-interface Job { c: HTMLCanvasElement; boss: BossId; move: Unique; phase: number; batch: number; n: number }
+interface Job { c: HTMLCanvasElement; boss: BossId; move: Unique; batch: number; n: number }
 const cache = new Map<string, HTMLCanvasElement>();
 let jobs: Job[] = [], batch = 0, n = 0, timer = 0, held = true;
 
 /** The picture of an attack. It comes empty and is filled a moment later; asked for again, it is the same canvas. */
-export function thumb(key: string, boss: BossId, move: Unique, phase: number): HTMLCanvasElement {
+export function thumb(key: string, boss: BossId, move: Unique): HTMLCanvasElement {
   let c = cache.get(key);
   if (c) return c;
   c = document.createElement('canvas');
@@ -136,7 +136,7 @@ export function thumb(key: string, boss: BossId, move: Unique, phase: number): H
   c.className = 'cat-thumb is-wait';
   draw(c, null);
   cache.set(key, c);
-  jobs.push({ c, boss, move, phase, batch, n: n++ });
+  jobs.push({ c, boss, move, batch, n: n++ });
   pump();
   return c;
 }
@@ -153,7 +153,7 @@ function pump() {
     jobs.sort((a, b) => b.batch - a.batch || a.n - b.n);
     const j = jobs.shift();
     if (j) {
-      try { draw(j.c, shoot(j.boss, j.move, j.phase)); } catch (e) { console.warn('[lab] no picture', j.move, e); }
+      try { draw(j.c, shoot(j.boss, j.move)); } catch (e) { console.warn('[lab] no picture', j.move, e); }
       j.c.classList.remove('is-wait');
     }
     pump();

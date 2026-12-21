@@ -106,7 +106,7 @@ function runHud(opts: { hp?: boolean } = {}) {
     const frac = q.has('static') ? 0.58 : 1 - ((t * 0.06) % 1);
     const phase = frac > 2 / 3 ? 0 : frac > 1 / 3 ? 1 : 2;
     if (opts.hp !== false) ui.setBossHp(frac, phase);
-    if (phase !== lastPhase && phase > 0) ui.phaseCall({ attack: boss.uniques[phase], phase });
+    if (phase !== lastPhase && phase > 0) ui.phaseCall({ attack: boss.own[phase % boss.own.length], phase });
     lastPhase = phase;
     const sec = Math.floor(t * 2);
     if (sec !== lastSec) {
