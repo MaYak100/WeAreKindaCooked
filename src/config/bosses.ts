@@ -21,7 +21,7 @@ export interface BossDef {
   id: BossId;
   /**
    * The boss's own attacks, nobody else has them; their names are in bossText.ts, in the same order. All of them are in the pool from the
-   * start (OWN). A new phase (a third of the HP) opens with the one that was not seen the longest; the first one opens the fight.
+   * start (OWN). The first one opens the fight; every next phase (a third of the HP) opens with a random one, by `w`, not the one cast last.
    * Never cast as a background, unless the move is made to be one (`back: true`).
    */
   own: Unique[];

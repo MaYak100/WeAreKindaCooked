@@ -183,7 +183,7 @@ export class Host {
     }
     this.director = new Director(id, this.tier, bodies);
     let call = '';
-    if (o.fight) { if (o.move) this.director.rehearse(o.move, o.size); call = this.director.setPhase(phase, now, 0.8); }
+    if (o.fight) { if (o.move) this.director.rehearse(o.move, o.size); call = this.director.setPhase(phase, now, 0.8, this.rng); }
     if (!again && phase) this.emit({ m: 'phase', i: phase, name: call });
   }
   /** What the lab shows: the knobs of the rated attack, the budget, and everything that runs. */
@@ -262,7 +262,7 @@ export class Host {
       this.phase = 'fight';
       this.fightStart = now;
       this.emit(this.runMsg());
-      this.director!.setPhase(0, now, 0.4);
+      this.director!.setPhase(0, now, 0.4, this.rng);
       this.beginRecord();
     } else if (this.phase === 'fight') this.fight(dt);
     else if (this.phase === 'outro' && now >= this.phaseEnd) {
@@ -323,7 +323,7 @@ export class Host {
     } else if (idx > this.phaseIdx) {
       // Whatever is on the screen stays: it was aimed along the announced path, so the boss must not stop either. Wiping is an ability now.
       this.phaseIdx = idx;
-      this.emit({ m: 'phase', i: idx, name: this.director!.setPhase(idx, now, 1.3) });
+      this.emit({ m: 'phase', i: idx, name: this.director!.setPhase(idx, now, 1.3, this.rng) });
     }
 
     const alive = [...this.players.values()].some((p) => p.state === 'alive');

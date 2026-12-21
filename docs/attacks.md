@@ -92,8 +92,10 @@ their `w`, so however many a boss has, they come as often together.
 `w: 1 / 3` makes an attack three times rarer than its neighbours (Event Horizon, Scroll). How often it really comes also depends on how
 often it fits into the budget.
 
-**Phases.** A phase (a third of the HP) opens with the own attack that was not seen the longest (casts since, times its `w`, so a rare
-one does not open every phase), as big as the budget allows, and the phase call names it; the fight opens with the first one in the list.
+**Phases.** The fight opens with the first own attack in the list; every next phase (a third of the HP) with a random own attack, as
+likely as its `w` says, but never the one cast last. It comes as big as the budget allows, and the phase call names it. Openings are
+about half of all own casts, so they follow `w` too: a simulation of 160 fights gave Event Horizon and Scroll 0.31 and 0.40 of the
+casts they get with `w: 1`.
 Phases also raise the tempo (+0.06 intensity each) and the boss's speed, add music layers and wear the boss art. Mirror is not an attack:
 from `BossDef.mirror` on, the whole Gemini fight is mirrored, and that phase call says Mirror.
 

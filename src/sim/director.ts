@@ -45,11 +45,10 @@ export class Director {
   private last = '';
   /** What the running normal attack will share the full budget with. */
   private company: Size = 'back';
-  /** A phase has begun: the next cast is the boss's own attack that was not seen the longest. */
-  private debut = true;
-  /** When each of the boss's own attacks was cast last, in casts. */
-  private seenAt = new Map<Unique, number>();
-  private casts = 0;
+  /** A phase has begun: the next cast is this own attack of the boss. */
+  private debut: Unique | null = null;
+  /** The boss's own attack cast last. */
+  private lastOwn: Unique | null = null;
   private history: { e: Omit<Atk, 'id'>; name: string; size: Size }[] = [];
   private sinceUnique = 0;
   /** Attack lab: this move in this size is always on the screen, the boss builds everything else around it by the normal rules. */
@@ -75,20 +74,18 @@ export class Director {
 
   constructor(private boss: BossId, private tier: number, private bodies: number) { this.window = DIFFICULTY.window(tier); }
 
-  /** A new phase: it opens with the boss's own attack that was not seen the longest. Returns what the phase call names. */
-  setPhase(i: number, now: number, lull: number): string {
+  /**
+   * A new phase. The fight opens with the boss's first own attack; every next phase with a random one of them, as likely as its `w`
+   * says, but never the one cast last: a rare attack opens phases as rarely as it comes otherwise. Returns what the phase call names.
+   */
+  setPhase(i: number, now: number, lull: number, rng: Rng): string {
     this.phase = i;
-    this.debut = !this.focus;
     this.readyAt = now + lull;
     const def = BOSSES[this.boss], text = BOSS_TEXT[this.boss];
+    const can = def.own.length > 1 ? def.own.filter((u) => u !== this.lastOwn) : def.own;
+    this.debut = this.focus || !can.length ? null : this.lastOwn ? rng.weighted(can, (u) => u.w ?? 1) : def.own[0];
     if (def.mirror !== undefined && i >= def.mirror && !this.mirror) { this.mirror = true; if (i === def.mirror) return text.mirror ?? ''; }
-    const u = this.oldest()[0];
-    return u ? text.own[def.own.indexOf(u)] : '';
-  }
-  /** The boss's own attacks, the one not seen the longest first: casts since it was seen, times its weight, so a rare one is not always the oldest. */
-  private oldest() {
-    const late = (u: Unique) => (this.casts - (this.seenAt.get(u) ?? -1)) * (u.w ?? 1);
-    return [...BOSSES[this.boss].own].sort((a, b) => late(b) - late(a));
+    return this.debut ? text.own[def.own.indexOf(this.debut)] : '';
   }
   /** Attack lab, before the fight starts. */
   rehearse(u: Unique, size: Size) {
@@ -157,15 +154,11 @@ export class Director {
     const def = BOSSES[this.boss], empty = !this.active.some((a) => !a.persistent);
     let budget = this.budget;
     if (this.debut) {
-      // The debut of a phase: the own attack not seen the longest, as big as the budget allows.
-      const u = this.oldest()[0];
-      if (!u) this.debut = false;
-      else {
-        const can = this.sizes(u, true, now, budget, true);
-        if (!can.length && !empty) return null;
-        this.debut = false;
-        return { m: u, unique: true, size: can.at(-1)?.size ?? ('mod' in u ? sizesOf(u)[0] : 'normal') };
-      }
+      // The debut of a phase: as big as the budget allows.
+      const u = this.debut, can = this.sizes(u, true, now, budget, true);
+      if (!can.length && !empty) return null;
+      this.debut = null;
+      return { m: u, unique: true, size: can.at(-1)?.size ?? ('mod' in u ? sizesOf(u)[0] : 'normal') };
     }
     const f = this.focus;
     let avoid: string[] = [], not = '';
@@ -221,8 +214,7 @@ export class Director {
   private cast(h: DirectorHost, pick: Pick, rage: number, fixed?: number) {
     const { rng } = h;
     this.sinceUnique = pick.unique ? 0 : this.sinceUnique + 1;
-    if (pick.unique) this.seenAt.set(pick.m, this.casts);
-    this.casts++;
+    if (pick.unique) this.lastOwn = pick.m;
     let intensity = DIFFICULTY.intensity(this.tier, this.phase) + rage * 0.08 + rng.range(-0.06, 0.06);
     if (fixed !== undefined) intensity = fixed;
     let mx = 0, m: Move, name: string;

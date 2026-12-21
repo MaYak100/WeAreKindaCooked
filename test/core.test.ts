@@ -518,30 +518,31 @@ describe('host', () => {
     // At 12 frames a second only 0.6 of such strikes would be seen without the looks in between.
     expect(slow).toBeGreaterThan(smooth * 0.75);
   });
-  it("a boss's own attacks are all in the pool from the start, and a phase opens with the one not seen the longest", () => {
+  it("a boss's own attacks are all in the pool from the start, and a phase opens with one of them that was not cast last", () => {
     for (const b of BOSS_IDS) expect(BOSS_TEXT[b].own, b).toHaveLength(BOSSES[b].own.length);
     let now = 0, id = 0;
-    const cast: string[] = [];
-    const h = { get now() { return now; }, rng: new Rng(7), launch: (_e: unknown, name: string) => { cast.push(name); return { id: id++, dur: 5 }; } };
+    const cast: string[] = [], rng = new Rng(7);
+    const h = { get now() { return now; }, rng, launch: (_e: unknown, name: string) => { cast.push(name); return { id: id++, dur: 5 }; } };
     const d = new Director('ccleaner', 3, 1);
-    expect(d.setPhase(0, now, 0)).toBe('Cleanup');
+    expect(d.setPhase(0, now, 0, rng)).toBe('Cleanup');
     const run = (sec: number) => { for (const end = now + sec; now < end; now += 0.1) d.update(h, 0); };
     run(0.2);
     expect(cast).toEqual(['Cleanup']);
     run(400);
     const own = BOSS_TEXT.ccleaner.own;
     for (const n of own) expect(cast, n).toContain(n);
-    const last = (n: string) => cast.lastIndexOf(n), oldest = [...own].sort((a, b) => last(a) - last(b))[0];
-    expect(d.setPhase(1, now, 0)).toBe(oldest);
+    const lastOwn = [...cast].reverse().find((c) => own.includes(c)), next = d.setPhase(1, now, 0, rng);
+    expect(own).toContain(next);
+    expect(next).not.toBe(lastOwn);
     // The debut waits for room in the budget, then nothing comes before it.
     const k = cast.length;
     for (let i = 0; i < 200 && cast.length === k; i++) run(0.1);
-    expect(cast[k]).toBe(oldest);
+    expect(cast[k]).toBe(next);
     // Mirror is a mode of the fight: it is called, never cast.
     const g = new Director('gemini', 3, 2);
-    expect(g.setPhase(0, now, 0)).toBe('Tether');
+    expect(g.setPhase(0, now, 0, rng)).toBe('Tether');
     expect(g.mirror).toBe(false);
-    expect(g.setPhase(1, now, 0)).toBe('Mirror');
+    expect(g.setPhase(1, now, 0, rng)).toBe('Mirror');
     expect(g.mirror).toBe(true);
   });
   it('a rare own attack comes three times less often, and a move with faces casts a different one each time', () => {
@@ -552,7 +553,7 @@ describe('host', () => {
       const cast: string[] = [], counts: number[] = [];
       const h = { get now() { return now; }, rng: new Rng(11), launch: (e: { p: { count?: number } }, name: string) => { cast.push(name); if (name === 'Mark & Sweep') counts.push(Number(e.p.count)); return { id: id++, dur: 5 }; } };
       const d = new Director('gc', 3, 1);
-      d.setPhase(0, now, 0);
+      d.setPhase(0, now, 0, h.rng);
       for (; now < 6000; now += 0.1) d.update(h, 0);
       return { n: cast.filter((c) => c === 'Event Horizon').length, faces: new Set(counts).size };
     };
