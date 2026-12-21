@@ -102,6 +102,17 @@ export function cutCorner(body: Piece, depth = Math.max(body.w, body.h) * 0.24):
   });
 }
 
+/**
+ * A glyph turned by `angle` and cut like the worn body under it, so a turning sign never shows over the corner that is gone. The scene
+ * keeps one per step of the turn.
+ */
+export function cutGlyph(body: Piece, glyph: Piece, angle: number, depth = Math.max(body.w, body.h) * 0.24): Piece {
+  return piece(body.w, body.h, (c) => {
+    const d = cutDist(body, depth), R = Math.max(body.w, body.h) * 2;
+    c.save(); clipKeep(c, d, R); c.rotate(angle); glyph.draw(c); c.restore();
+  });
+}
+
 /** The cut-away corner folded over the cut line: the back of the sticker, flat pale paper. */
 export function flap(body: Piece, depth = Math.max(body.w, body.h) * 0.24, back = C.frame, crease = C.frameLo): Piece {
   return piece(body.w, body.h, (c) => {

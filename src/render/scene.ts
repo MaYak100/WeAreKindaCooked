@@ -10,6 +10,7 @@ import { Fx } from './fx';
 import { HazardPainter } from './hazards';
 import { BOSS_ART, BOSS_SIZE, GEMINI_ALT, binPieces, binScrap, deskIcons, drawFloor, drawWallpaper, drawWindow, virusPieces, windowClose, type BossPieces, type VirusPieces } from './paper';
 import { SHADOW, SpritePool, pieceTex, res } from './raster';
+import { cutGlyph } from './paper/util';
 
 /** All layout values are game units; `px` = CSS pixels per unit. */
 export interface Layout { px: number; w: number; h: number; ax: number; ay: number; title: number }
@@ -19,6 +20,8 @@ const TOP = 9, BOTTOM = 36, SIDE = 34;
 const MIN_W = ARENA.w + SIDE * 2, MIN_H = TOP + TITLE_H + ARENA.h + BOTTOM;
 /** How far the eyes sit from the centre towards the front, game units. */
 const EYES_FORWARD = 3;
+/** Steps of a turn baked for the sign of a worn boss: 3.75 degrees each. */
+const GLYPH_STEPS = 96;
 /** CSS pixels on the right that belong to the attack lab panel. */
 export const reserved = { right: 0 };
 
@@ -143,10 +146,10 @@ export class GameScene extends Phaser.Scene {
     addEventListener('resize', () => { clearTimeout(pending); pending = window.setTimeout(() => this.relayout(), 60); });
   }
 
-  /** Stacking of the arena. In the dark a black sheet covers floor and boss, while everything dangerous lies on top of it. */
+  /** Stacking of the arena. In the dark a black sheet covers all of it, the boss and every danger: only the lights around the cars show. */
   private order() {
     const p = this.painter, haz = [p.areaImage, p.tele, p.shadow, p.edge, p.fill, p.detail];
-    const list = this.night ? [this.bossLayer, this.nightImage, ...haz, this.hazSpriteLayer] : [...haz, this.bossLayer, this.nightImage, this.hazSpriteLayer];
+    const list = [...haz, this.bossLayer, this.hazSpriteLayer, this.nightImage];
     for (const o of list) { this.arena.remove(o); this.arena.add(o); }
   }
 
@@ -312,6 +315,10 @@ export class GameScene extends Phaser.Scene {
     const a = this.art(i), id = this.client!.boss!.id + (this.client!.boss!.id === 'gemini' && i === 1 ? '2' : '');
     return pieceTex(this, `boss-${id}-${part}`, () => (part === 'torn0' ? a.torn[0] : part === 'torn1' ? a.torn[1] : a[part]!));
   }
+  private wornGlyph(i: number, k: number) {
+    const a = this.art(i), id = this.client!.boss!.id + (this.client!.boss!.id === 'gemini' && i === 1 ? '2' : '');
+    return pieceTex(this, `boss-${id}-glyph-worn-${k}`, () => cutGlyph(a.body, a.glyph!, (k * TAU) / GLYPH_STEPS));
+  }
   /** Defeat: the sticker is torn and the halves fly into the Recycle Bin on the desktop (or fall off the screen when there is none). */
   private tearBoss() {
     const c = this.client!, l = this.layout, bin = !!this.bin && this.mode === 'game';
@@ -411,7 +418,10 @@ export class GameScene extends Phaser.Scene {
       }
       const worn = c.phaseIdx === 1;
       s.put(this.bossTex(i, worn ? 'worn' : 'body'), p.x, y, tilt, scale, alpha, lift);
-      if (a.glyph) s.put(this.bossTex(i, 'glyph'), p.x, y, tilt + spinT * a.spin * (1 + rage), scale * (1 + Math.sin(t * 2.4) * 0.015 * live), alpha, 0);
+      const turn = spinT * a.spin * (1 + rage), pulse = scale * (1 + Math.sin(t * 2.4) * 0.015 * live);
+      if (a.glyph && !worn) s.put(this.bossTex(i, 'glyph'), p.x, y, tilt + turn, pulse, alpha, 0);
+      // Worn: the sign is cut like the body, turned in one of GLYPH_STEPS baked steps.
+      if (a.glyph && worn) s.put(this.wornGlyph(i, Math.round((((turn % TAU) + TAU) % TAU) / TAU * GLYPH_STEPS) % GLYPH_STEPS), p.x, y, tilt, pulse, alpha, 0);
       if (worn) s.put(this.bossTex(i, 'fold'), p.x, y, tilt, scale, alpha, 0.5);
     }
   }
@@ -572,10 +582,10 @@ export class GameScene extends Phaser.Scene {
 
   /** Lights out: a dark sheet with stepped holes around viruses. */
   private drawNight(c: Client) {
-    const g = this.nightTex.getContext(), lights: { x: number; y: number; r: number }[] = [];
-    if (c.state === 'alive') lights.push({ x: c.car.x, y: c.car.y, r: 46 });
-    for (const r of c.remotes.values()) if (r.state === 'alive') lights.push({ x: r.x, y: r.y, r: 34 });
-    for (const k of c.clouds) lights.push({ x: k.x, y: k.y, r: 24 });
+    const g = this.nightTex.getContext(), lights: { x: number; y: number; r: number }[] = [], L = c.frame.light;
+    if (c.state === 'alive') lights.push({ x: c.car.x, y: c.car.y, r: 46 * L });
+    for (const r of c.remotes.values()) if (r.state === 'alive') lights.push({ x: r.x, y: r.y, r: 34 * L });
+    for (const k of c.clouds) lights.push({ x: k.x, y: k.y, r: 24 * L });
     g.setTransform(2, 0, 0, 2, 0, 0);
     g.globalCompositeOperation = 'source-over';
     g.clearRect(0, 0, ARENA.w, ARENA.h);

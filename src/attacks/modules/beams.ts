@@ -145,7 +145,8 @@ define('tether', {
   make(e, p, rng, ctx) {
     const cycle = p.tele + p.on + p.off, count = Math.round(p.count), spare = rng.angle();
     const twins = (t: number) => { const a = ctx.boss(0, t); return [a, ctx.bodies() > 1 ? ctx.boss(1, t) : a]; };
-    // through: the line goes on through both twins to the arena edges. Its direction is fixed for each strike, so the far ends never whip.
+    // through: the line goes on through both twins to the arena edges and turns with them. Twins closer than 20 px have no direction
+    // between them: then it keeps the one it had when its warning began.
     const dirs = Array.from({ length: count }, (_, i) => { const [a, b] = twins(e.t + i * cycle); return hypot(b.x - a.x, b.y - a.y) < 20 ? spare : Math.atan2(b.y - a.y, b.x - a.x); });
     return {
       dur: cycle * count - p.off + 0.3,
@@ -154,7 +155,8 @@ define('tether', {
         if (i >= count) return;
         const [a, b] = twins(e.t + t);
         if (p.through) {
-          const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, c = Math.cos(dirs[i]) * 540, n = Math.sin(dirs[i]) * 540;
+          const g = hypot(b.x - a.x, b.y - a.y) < 20 ? dirs[i] : Math.atan2(b.y - a.y, b.x - a.x);
+          const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, c = Math.cos(g) * 540, n = Math.sin(g) * 540;
           strike(t - i * cycle, p.tele, p.on, 0.3, (s, k) => f.beam(mx - c, my - n, mx + c, my + n, p.w, s, k, 'tether'));
           return;
         }

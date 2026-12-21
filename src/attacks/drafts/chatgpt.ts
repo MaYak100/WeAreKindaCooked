@@ -96,60 +96,6 @@ draft({
     'Лабиринт строится у тебя на глазах медленно, и решать надо, в какую развилку не заезжать, пока она не закрылась.',
 });
 
-/** Image Generation: a coarse blocky picture sharpens in two steps (each danger block keeps 3 of its 4 quarters), then strikes. */
-define('chatgpt_image', {
-  make(_e, p, rng) {
-    const count = Math.round(p.count), keep = Math.round(p.keep);
-    type Level = { cols: number; rows: number; on: boolean[] };
-    const imgs = Array.from({ length: count }, () => {
-      let cols = 4, rows = 3, cur = new Array(12).fill(false);
-      for (const i of rng.shuffle(Array.from({ length: 12 }, (_, j) => j)).slice(0, Math.round(12 * p.c0))) cur[i] = true;
-      const levels: Level[] = [{ cols, rows, on: cur }];
-      for (let l = 1; l < 3; l++) {
-        const nc = cols * 2, nr = rows * 2, on = new Array(nc * nr).fill(false);
-        for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
-          if (!cur[r * cols + c]) continue;
-          for (const [dx, dy] of rng.shuffle([[0, 0], [1, 0], [0, 1], [1, 1]]).slice(0, keep)) on[(r * 2 + dy) * nc + c * 2 + dx] = true;
-        }
-        cols = nc; rows = nr; cur = on;
-        levels.push({ cols, rows, on });
-      }
-      return levels;
-    });
-    const tel = 3 * p.tele;
-    // Neighbouring cells of a row are drawn as one sheet.
-    const draw = (f: Frame, lv: Level, s: number, k: number) => {
-      const cw = W / lv.cols, ch = H / lv.rows;
-      for (let r = 0; r < lv.rows; r++) for (let c = 0; c < lv.cols;) {
-        if (!lv.on[r * lv.cols + c]) { c++; continue; }
-        let z = c;
-        while (z + 1 < lv.cols && lv.on[r * lv.cols + z + 1]) z++;
-        f.rect(((c + z + 1) / 2) * cw, (r + 0.5) * ch, ((z - c + 1) * cw) / 2 - 0.5, ch / 2 - 0.5, 0, s, k, 'zone');
-        c = z + 1;
-      }
-    };
-    return {
-      dur: (count - 1) * p.every + tel + p.live + 0.15,
-      sample(t, f) {
-        imgs.forEach((lv, i) => {
-          const s = t - i * p.every;
-          if (s < 0) return;
-          if (s < tel) { draw(f, lv[Math.min(2, Math.floor(s / p.tele))], Tele, s / tel); return; }
-          const q = s - tel;
-          if (q < p.live) draw(f, lv[2], Live, q);
-          else if (q < p.live + 0.15) draw(f, lv[2], Fade, (q - p.live) / 0.15);
-        });
-      },
-    };
-  },
-});
-draftModule('chatgpt_image', { sizes: ['normal', 'heavy'], excl: ['safe', 'grid'], noMirror: true, cd: 5, knobs: { tele: [0.95, 0.7], live: 0.3, count: { size: [1, 1, 2] }, every: [2.6, 2], c0: { size: [0.5, 0.67, 0.75] }, keep: 3 } });
-draft({
-  boss, id: 'image', name: 'Image Generation', kind: 'new', cls: 'screen', move: { mod: 'chatgpt_image' },
-  idea: 'Экран закрывает грубая картинка из крупных блоков, потом она дважды уточняется (каждый блок теряет четверть) и бьёт мелкими клетками. ' +
-    'Единственная атака, где план виден сразу крупно и становится точнее: из безопасного крупного блока можно не уезжать, из опасного надо угадать, какая четверть освободится.',
-});
-
 /** Memory: every car leaves a trail of mines behind it; they arm a moment later and stay for a while. Your own path is the danger. */
 define('chatgpt_memory', {
   plan(h, e, _p, rng) { everyone(h, e, rng); },

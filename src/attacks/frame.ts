@@ -75,6 +75,8 @@ export class Frame {
   /** How far each arena wall has moved in: l, t, r, b. */
   inset = [0, 0, 0, 0];
   dark = 0;
+  /** In the dark: how big the light around a car is, times its usual radius. */
+  light = 1;
   /** Set by the engine before each attack is sampled. */
   src = 0;
   dmg = PLAYER.hit;
@@ -83,6 +85,7 @@ export class Frame {
     this.haz.length = this.deco.length = this.solids.length = this.forces.length = 0;
     this.inset[0] = this.inset[1] = this.inset[2] = this.inset[3] = 0;
     this.dark = 0;
+    this.light = 1;
   }
 
   private push(k: Haz['k'], x: number, y: number, x2: number, y2: number, r: number, w: number, a0: number, a1: number,

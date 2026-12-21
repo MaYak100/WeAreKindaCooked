@@ -19,96 +19,6 @@ const BOTH = [0, 1];
 // New attacks
 // =====================================================================================================================
 
-/** The twins stomp in turn: a big circle around one twin strikes, then around the other. */
-define('gemini_pingpong', {
-  make(e, p, _rng, ctx) {
-    const count = Math.round(p.count);
-    return {
-      dur: (count - 1) * p.every + p.tele + p.live + 0.15,
-      sample(t, f) {
-        for (let i = 0; i < count; i++) strike(t - i * p.every, p.tele, p.live, 0.15, (s, k) => {
-          const b = twin(ctx, (e.bi + i) % 2, e.t + t); // attached to the twin
-          f.circle(b.x, b.y, p.r, s, k, 'zone');
-        });
-      },
-    };
-  },
-});
-draftModule('gemini_pingpong', {
-  sizes: ['normal', 'heavy'], pace: 'every', excl: ['dash'],
-  knobs: { tele: [1.1, 0.8], live: 0.22, count: { size: [2, 4, 6] }, every: [0.95, 0.65], r: { size: [66, 72, 78] } },
-});
-draft({
-  boss: 'gemini', id: 'pingpong', name: 'Ping Pong', kind: 'new', cls: 'flash',
-  idea: 'Близнецы бьют по очереди: большой круг вокруг одного, потом вокруг другого, и так 2 / 4 / 6 раз. Безопасно рядом с тем, кто только что ударил, и надо успеть перебежать, пока бьёт второй.',
-  move: { mod: 'gemini_pingpong' },
-});
-
-/** The border between the twins: the half of the arena on one twin's side strikes, then the other half. */
-define('gemini_border', {
-  make(e, p, rng, ctx) {
-    const count = Math.round(p.count), S = 520, spare = rng.angle();
-    // The line is fixed when its warning starts: the perpendicular bisector of the twins, the striking twin's side is dangerous.
-    const lines = Array.from({ length: count }, (_, i) => {
-      const at = e.t + i * p.every, me = (e.bi + i) % 2;
-      const a = twin(ctx, me, at), b = twin(ctx, 1 - me, at);
-      const g = hypot(a.x - b.x, a.y - b.y) < NEAR ? spare + (i % 2) * Math.PI : Math.atan2(a.y - b.y, a.x - b.x);
-      return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, g };
-    });
-    return {
-      dur: (count - 1) * p.every + p.tele + p.live + 0.15,
-      sample(t, f) {
-        lines.forEach((l, i) => strike(t - i * p.every, p.tele, p.live, 0.15, (s, k) => {
-          const c = Math.cos(l.g), n = Math.sin(l.g);
-          f.rect(l.x + c * S, l.y + n * S, S, S, l.g, s, k, 'zone');
-          if (s === Tele) f.mark('line', { x: l.x + n * S, y: l.y - c * S, x2: l.x - n * S, y2: l.y + c * S, p: k });
-        }));
-      },
-    };
-  },
-});
-draftModule('gemini_border', {
-  sizes: ['normal', 'heavy'], pace: 'every', excl: ['safe', 'lane'], noMirror: true, cd: 6,
-  knobs: { tele: [2.0, 1.6], live: 0.25, count: { size: [1, 2, 3] }, every: [2.3, 1.8] },
-});
-draft({
-  boss: 'gemini', id: 'border', name: 'Border', kind: 'new', cls: 'screen',
-  idea: 'Арену делит граница ровно посередине между близнецами: сначала бьёт половина одного, потом половина другого. Каждый удар заставляет пересечь границу, то есть проехать между ними, а не держаться подальше.',
-  move: { mod: 'gemini_border' },
-});
-
-/** Each twin holds a wide wedge; the wedges sweep across the line between the twins towards each other, like scissors. */
-define('gemini_scissors', {
-  make(e, p, rng, ctx) {
-    const n = Math.round(p.n), go = p.sweep / p.om, side = rng.sign(), spare = rng.angle();
-    const a = twin(ctx, 0, e.t), b = twin(ctx, 1, e.t);
-    const g = hypot(a.x - b.x, a.y - b.y) < NEAR ? spare : Math.atan2(b.y - a.y, b.x - a.x);
-    return {
-      dur: (n - 1) * p.every + p.tele + go + 0.15,
-      sample(t, f) {
-        const A = twin(ctx, 0, e.t + t), B = twin(ctx, 1, e.t + t);
-        for (let j = 0; j < n; j++) strike(t - j * p.every, p.tele, go, 0.15, (s, k) => {
-          const q = s === Tele ? 0 : s === Live ? k : go;
-          // Both blades start on the same side of the twins' line and end on the other: they cross between the twins.
-          const o = side * (p.sweep / 2 - p.om * q);
-          f.sector(A.x, A.y, 540, g + o - p.span / 2, p.span, s, k);
-          f.sector(B.x, B.y, 540, g + Math.PI - o - p.span / 2, p.span, s, k);
-          if (s === Tele) for (const z of [A, B]) f.mark('swirl', { x: z.x, y: z.y, r: 30, p: k, v: z === A ? -side : side });
-        });
-      },
-    };
-  },
-});
-draftModule('gemini_scissors', {
-  sizes: ['normal', 'heavy'], excl: ['beam', 'dash'], cd: 4,
-  knobs: { tele: [1.3, 1.0], om: [0.3, 0.45], sweep: 2.4, span: 0.42, n: { size: [1, 2, 3] }, every: [1.6, 1.2] },
-});
-draft({
-  boss: 'gemini', id: 'scissors', name: 'Scissors', kind: 'new', cls: 'bands',
-  idea: 'У каждого близнеца широкий клин до края арены, клинья заходят с одной стороны и сходятся навстречу друг другу, как ножницы. Точка, где они скрещиваются, ползёт по арене; спрятаться можно за спиной у близнеца.',
-  move: { mod: 'gemini_scissors' },
-});
-
 /** Both twins aim at one player's spot: two beams cross there, an X centred on the car. */
 define('gemini_crossfire', {
   plan(h, e, _p, rng) { chase(h, e, rng); },
@@ -155,32 +65,6 @@ draft({
   boss: 'gemini', id: 'crossfire', name: 'Crossfire', kind: 'new', cls: 'chase',
   idea: 'Оба близнеца целятся в одну точку под одним игроком, и два луча скрещиваются на ней крестом. От одного луча уходят вбок, а здесь вбок может лежать второй: надо понять, куда открыт угол между ними.',
   move: { mod: 'gemini_crossfire' },
-});
-
-/** The twins pull the cars in turn; their cores hurt. */
-define('gemini_tug', {
-  make(e, p, _rng, ctx) {
-    const count = Math.round(p.count);
-    return {
-      dur: p.tele + count * p.pulse + 0.15,
-      sample(t, f) {
-        const s = t - p.tele, i = clamp(Math.floor(s / p.pulse), 0, count - 1);
-        const tw = BOTH.map((j) => twin(ctx, j, e.t + t)), P = tw[(e.bi + i) % 2];
-        // Each pull starts from zero and is back at zero before the other twin takes over.
-        if (s < count * p.pulse) f.pull(P.x, P.y, p.r, surge({ v: 0, dv: 0, x: 0 }, s, i * p.pulse, (i + 1) * p.pulse, -p.g / GRAVITY.drag), 0, clamp01((t / p.tele) * 2));
-        strike(t, p.tele, count * p.pulse, 0.15, (q, k) => { for (const b of tw) f.circle(b.x, b.y, p.core, q, k, 'core'); });
-      },
-    };
-  },
-});
-draftModule('gemini_tug', {
-  sizes: ['back', 'normal'], excl: ['force', 'dash'], noMirror: true, cd: 5,
-  knobs: { tele: 1, g: [44, 66], r: 300, pulse: [1.7, 1.4], count: { size: [2, 4, 6] }, core: { size: [22, 25, 28] } },
-});
-draft({
-  boss: 'gemini', id: 'tug', name: 'Tug of War', kind: 'new', cls: 'force',
-  idea: 'Близнецы по очереди тянут машину к себе, у обоих опасное ядро. В отличие от Gravity сила всё время меняет направление: тебя дёргают то к одному, то к другому, и между ними возит туда-сюда.',
-  move: { mod: 'gemini_tug' },
 });
 
 // =====================================================================================================================

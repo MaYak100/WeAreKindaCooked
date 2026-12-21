@@ -282,7 +282,7 @@ export class Host {
   private fight(dt: number) {
     const boss = this.boss!, now = this.now;
     const rage = this.rage();
-    const dh = { now, rng: this.rng, launch: (e: Omit<Atk, 'id'>, name: string) => this.launch(e, name) };
+    const dh = { now, rng: this.rng, team: this.targets().length, launch: (e: Omit<Atk, 'id'>, name: string) => this.launch(e, name) };
     const lab = this.lab;
     if (lab && !lab.fight) {
       this.hp = boss.hpMax;

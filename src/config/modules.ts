@@ -28,6 +28,7 @@ import { DRAFT_MODULES } from './drafts';
  * noBorrow   : is never picked by "Plugins".
  * stays      : stays on the screen until the players clear it (its `dur` is Infinity until then); for the director it is gone this many
  *              seconds after its warning: it gives the budget back and blocks nothing after that.
+ * team       : needs at least two living players; alone the director never casts it.
  *
  * Times are seconds, sizes are game pixels (arena 448 x 252, virus ~19 px across at 106 px/s), angles are radians.
  */
@@ -42,6 +43,7 @@ export interface ModuleDef {
   noMirror?: boolean;
   noBorrow?: boolean;
   stays?: number;
+  team?: boolean;
   /** Extra seconds before the same module can be cast again. */
   cd?: number;
   knobs: Knobs;
@@ -285,8 +287,30 @@ export const UNIQUE_MODULES: Record<string, ModuleDef> = {
   horizon: { sizes: ['normal', 'heavy'], steady: true, excl: ['safe', 'dash', 'force'], noMirror: true, noBorrow: true, cd: 6, knobs: { tele: [1.8, 1.4], g: [42, 60], R: { size: [84, 102, 120] }, live: 4.6 } },
   /** Scroll (Claude). The arena carries cars up at `v` with rows of words; the top `edge` px drain. Words are the sizes of the size below. */
   scroll: { sizes: ['normal', 'heavy'], excl: ['force', 'lane', 'bounds'], noMirror: true, noBorrow: true, cd: 6, knobs: { tele: [1.5, 1.1], v: [26, 36], live: 7.5, row: { size: [80, 80, 70] }, gap: { size: [70, 70, 64] }, edge: 24 } },
-  /** Lights out. Hazards glow. */
-  dark: { sizes: ['back'], noMirror: true, noBorrow: true, cd: 7, knobs: { tele: 1.1, live: 10.2, a: 0.93 } },
+  /** Restarting. Lights out: beyond a light around every car nothing is seen, neither the attacks nor the boss. `light`: its radius, x46 px around your car, x34 around the others. */
+  dark: { sizes: ['back', 'normal'], noMirror: true, noBorrow: true, cd: 7, knobs: { tele: 1.1, live: 10.2, a: 1, light: { size: [1.7, 1.2, 1.2] } } },
+  /** Bad Sectors (Defrag). `n` traps with a deadly `core`; a full lap within `ring` px deletes one, nothing else does. */
+  traps: { sizes: ['normal', 'heavy'], stays: 4.5, noMirror: true, noBorrow: true, cd: 6, knobs: { tele: [1.4, 1.0], n: { size: [1, 2, 3] }, core: { size: [13, 15, 17] }, ring: 70 } },
+  /** Locked File (Defrag). A random player is locked in a cage `rc` wide that wanders at `v`; a lap by somebody else within `ring` opens it. */
+  cage: { sizes: ['normal'], stays: 5, team: true, excl: ['chase'], noMirror: true, noBorrow: true, cd: 8, knobs: { tele: [1.6, 1.2], rc: 50, w: 3, ring: 105, v: 14, rest: 1 } },
+  /** Image Generation (ChatGPT). A blocky picture of `c0` of 12 blocks sharpens twice (each block keeps `keep` quarters), then strikes. */
+  image: { sizes: ['normal', 'heavy'], excl: ['safe', 'grid'], noMirror: true, noBorrow: true, cd: 5, knobs: { tele: [0.95, 0.7], live: 0.3, count: { size: [1, 1, 2] }, every: [2.6, 2], c0: { size: [0.5, 0.67, 0.75] }, keep: 3 } },
+  /** Ping Pong (Gemini). A circle `r` around one twin strikes, then around the other: `count` strikes in all. */
+  pingpong: { sizes: ['normal', 'heavy'], pace: 'every', excl: ['dash'], noMirror: true, noBorrow: true, knobs: { tele: [1.1, 0.8], live: 0.22, count: { size: [2, 2, 4] }, every: [0.95, 0.65], r: { size: [66, 72, 78] } } },
+  /** Border (Gemini). The half of the arena on one twin's side of the line between them strikes, then the other half. */
+  border: { sizes: ['normal', 'heavy'], pace: 'every', excl: ['safe', 'lane'], noMirror: true, noBorrow: true, cd: 6, knobs: { tele: [2.2, 1.8], live: 0.25, count: { size: [1, 2, 3] }, every: [2.3, 1.8] } },
+  /** Scissors (Gemini). A wedge `span` wide on each twin, both sweep across the line between them; one pair a cast. */
+  scissors: { sizes: ['normal', 'heavy'], excl: ['beam', 'dash'], noMirror: true, noBorrow: true, cd: 4, knobs: { tele: [1.3, 1.0], om: [0.3, 0.45], sweep: 2.4, span: { size: [0.42, 0.42, 0.63] }, n: 1, every: [1.6, 1.2] } },
+  /** Tug of War (Gemini). The twins pull in turn, `count` pulls of `pulse` s (`g` as in Gravity); their cores hurt. */
+  tug: { sizes: ['back', 'normal'], excl: ['force', 'dash'], noMirror: true, noBorrow: true, cd: 5, knobs: { tele: 1, g: [44, 66], r: 300, pulse: [1.7, 1.4], count: { size: [2, 4, 6] }, core: { size: [22, 25, 28] } } },
+  /** Spin to Win (McAfee). A wheel of `slices` turns `turns` of a circle, slowing down evenly, and every second slice strikes. */
+  wheel: { sizes: ['normal', 'heavy'], pace: 'every', excl: ['beam', 'safe'], noMirror: true, noBorrow: true, cd: 4, knobs: { spin: [1.5, 1.15], arm: [0.6, 0.45], live: 0.25, slices: 8, turns: 1 / 6, count: { size: [1, 2, 3] }, every: [2.6, 1.95] } },
+  /** Free Gift (McAfee). A box lands above a player and pops into `n` pieces of confetti that fly up and flutter down. */
+  gift: { sizes: ['back', 'normal'], pace: 'every', noBorrow: true, knobs: { tele: [1.1, 0.85], fly: 0.6, count: { size: [1, 2, 3] }, every: [1.2, 0.8], n: 7, v: [40, 50], g: [55, 66], fall: 44, life: 4.2, r: { size: [5, 5.5, 6] } } },
+  /** Downloading (Windows Update). Packets fly from the edges into the boss for `live` s; every one that arrives grows its core towards `core`. */
+  download: { sizes: ['back', 'normal'], pace: 'every', noMirror: true, noBorrow: true, cd: 4, knobs: { tele: [1, 0.7], v: [36, 58], every: [0.34, 0.24], live: { size: [3, 4.5, 6] }, r: { size: [4.4, 5, 5.6] }, c0: 12, core: { size: [28, 36, 44] }, hold: 0.5 } },
+  /** Lag (Windows Update). Echoes replay the players' tracks `lag` s apart: `n` for every player with company, `solo` alone. A background only. */
+  lag: { sizes: ['back'], excl: ['chase'], noMirror: true, noBorrow: true, cd: 5, knobs: { tele: 0.6, n: 1, solo: 2, lag: 1.2, r: 15, live: 6 } },
 };
 
 export const moduleDef = (id: string): ModuleDef => MODULES[id] ?? UNIQUE_MODULES[id] ?? DRAFT_MODULES[id];

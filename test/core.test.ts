@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CODE, Frame, Live, Tele, fieldGain, hazDist, instantiate, TEMPO, resolveKnobs, sampleAll, type Atk, type SampleCtx } from '../src/attacks';
-import { surge } from '../src/attacks/util';
+import { TAU, surge } from '../src/attacks/util';
 import { BOSSES, BOSS_IDS } from '../src/config/bosses';
 import { BOSS_TEXT } from '../src/config/bossText';
 import { Director } from '../src/sim/director';
@@ -568,6 +568,72 @@ describe('host', () => {
     const e = atk('horizon', 0.5), inst = instantiate(e, ctx), f = new Frame();
     inst.sample(e.p.tele + 0.05, f);
     expect(f.haz.find((z) => z.st === 'core')!.r).toBe(e.p.R);
+  });
+  it('Bad Sectors stay until somebody drives a lap around them, the lap lights dots from where the car came in, Locked File opens when a friend laps it', () => {
+    const me = { id: 'a', x: 40, y: 40, vx: 0, vy: 0, a: 0 }, you = { id: 'b', x: 400, y: 200, vx: 0, vy: 0, a: 0 };
+    const h: any = { now: 0, rng: new Rng(5), targets: () => [me, you], clouds: () => [], boss: ctx.boss, patch: (q: Atk, k: number, v: number[]) => { q.d.k[k] = v; } };
+    const make = (mod: string) => {
+      const e: Atk = { id: 1, mod, t: 0, seed: 9, p: resolveKnobs(moduleDef(mod), {}, 0.5, new Rng(1), 'normal'), bi: 0, d: { k: {} } };
+      CODE[mod].plan!(h, e, e.p, new Rng(2));
+      return { e, inst: instantiate(e, ctx) };
+    };
+    const traps = make('traps'), pts = traps.e.d.k[0];
+    for (let t = 0; t < 30; t += 0.05) CODE.traps.tick!(h, traps.e, traps.e.p, t);
+    expect(traps.inst.dur).toBe(Infinity);
+    // A lap around every trap, one after another, 45 px from it, clockwise on the screen from the right side.
+    let t = 30;
+    for (let i = 0; i < pts.length / 2; i++) for (let a = 0; a < 7; a += 0.05, t += 0.02) {
+      Object.assign(me, { x: pts[i * 2] + Math.cos(a) * 45, y: pts[i * 2 + 1] + Math.sin(a) * 45 });
+      CODE.traps.tick!(h, traps.e, traps.e.p, t);
+      if (i === 0 && a === 0) expect(traps.e.d.k[100]).toEqual([0, 1]); // the dot under the car, at once
+      if (i === 0 && Math.abs(a - 1) < 0.01) { const [start, lit] = traps.e.d.k[100]; expect(start).toBe(0); expect(lit).toBe(Math.floor((1 / TAU) * 28) + 1); }
+    }
+    expect(traps.inst.dur).toBeLessThan(t + 1);
+    const cage = make('cage'), id = cage.e.d.tg![0], other = id === 'a' ? you : me;
+    const at = (q: number) => { const f = new Frame(); cage.inst.sample(q, f); return f.haz[0]; };
+    expect(cage.inst.dur).toBe(Infinity);
+    const c0 = at(cage.e.p.tele + 1), c1 = at(cage.e.p.tele + 12);
+    expect(Math.hypot(c1.x - c0.x, c1.y - c0.y)).toBeGreaterThan(5); // it wanders
+    let q = cage.e.p.tele + 1;
+    // The other way round this time: the dots go anticlockwise.
+    for (let a = 0; a > -7; a -= 0.05, q += 0.02) {
+      const z = at(q);
+      Object.assign(other, { x: z.x + Math.cos(a) * 80, y: z.y + Math.sin(a) * 80 });
+      CODE.cage.tick!(h, cage.e, cage.e.p, q);
+      if (Math.abs(a + 1) < 0.01) expect(cage.e.d.k[100][1]).toBeLessThan(-1);
+    }
+    expect(cage.inst.dur).toBeLessThan(q + 1);
+  });
+  it('Locked File never comes to a lone player; Lag follows everybody with company and doubles its echoes alone', () => {
+    const casts = (team: number) => {
+      let now = 0, id = 0;
+      const cast: string[] = [], h = { get now() { return now; }, rng: new Rng(4), team, launch: (_e: unknown, name: string) => { cast.push(name); return { id: id++, dur: 5 }; } };
+      const d = new Director('defrag', 3, 1);
+      d.setPhase(0, now, 0, h.rng);
+      for (; now < 1500; now += 0.1) { d.update(h, 0); if (Math.abs(now % 300) < 0.05) d.setPhase(1, now, 0, h.rng); }
+      return cast.filter((c) => c === 'Locked File').length;
+    };
+    expect(casts(1)).toBe(0);
+    expect(casts(2)).toBeGreaterThan(0);
+    const echoes = (ids: string[]) => {
+      const e = atk('lag', 0.5, {}, 'back'), ps = ids.map((id, i) => ({ id, x: 100 + i * 100, y: 100, vx: 0, vy: 0, a: 0 }));
+      const h: any = { now: 0, rng: new Rng(1), targets: () => ps, patch: (q: Atk, k: number, v: number[]) => { q.d.k[k] = v; } };
+      CODE.lag.plan!(h, e, e.p, new Rng(1));
+      for (let t = 0; t < 4; t += 0.05) { for (const p of ps) p.x += 3; CODE.lag.tick!(h, e, e.p, t); }
+      const f = new Frame();
+      instantiate(e, ctx).sample(3.5, f);
+      return f.haz.length;
+    };
+    expect(echoes(['a'])).toBe(2);
+    expect(echoes(['a', 'b', 'c'])).toBe(3);
+  });
+  it('Tether through the twins turns with them', () => {
+    const e = atk('tether', 0.5, { through: 1 }), inst = instantiate(e, { ...ctx, boss: (i, t) => ({ x: 150 + i * 120, y: 120 + i * (t - 10) * 10 }) }), f = new Frame();
+    const s = e.p.tele + 2;
+    inst.sample(s, f);
+    const z = f.haz.find((q) => q.s === Live)!, twin = { x: 270, y: 120 + s * 10 };
+    // The second twin has moved 30 px off the first line; the line still passes through it.
+    expect(hazDist(z, twin.x, twin.y)).toBeLessThan(0.5);
   });
   it('the budget is the same in every phase, and the window dial pulls budget time and screen time apart', () => {
     expect([1, 2, 12].map((t) => DIFFICULTY.budget(t))).toEqual([3, 4, 4]);

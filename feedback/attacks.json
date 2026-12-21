@@ -1369,5 +1369,421 @@
         "at": "2026-12-21T11:30:46.992Z"
       }
     }
+  },
+  "draft/claude/tok_lines": {
+    "attack": "Claude: вариации: Token Stream: Fine Print",
+    "kind": "bands. Больше строк (5/6 вместо 3/4), но слова в строке реже. Много тонких полос с широкими проходами: меньше ждать, больше рулить.",
+    "module": "tokens",
+    "note": "",
+    "at": "2026-12-21T11:52:43.978Z",
+    "marks": {
+      "solo-4-heavy": {
+        "difficulty": 0,
+        "quality": 0,
+        "hits": 5,
+        "damage": 170,
+        "damageOther": 0,
+        "outsideSec": 2,
+        "seconds": 49,
+        "boss": "Claude",
+        "knobs": {
+          "tele": 1.077,
+          "rows": 6,
+          "v": 34.102,
+          "gap": 84,
+          "live": 9.8,
+          "ways": 2,
+          "anyGap": 1.1
+        },
+        "at": "2026-12-21T11:52:43.978Z"
+      }
+    }
+  },
+  "draft/defrag/traps": {
+    "attack": "Disk Defragmenter: новые: Bad Sectors",
+    "kind": "flash. Появляются битые сектора со смертельным ядром и сами не пропадают никогда: сектор стирается, только если объехать его полным кругом, как павшего товарища. Пока их не убрали, арена всё теснее. Бюджет держат около 5 секунд, дальше это просто часть карты.",
+    "module": "defrag_traps",
+    "note": "",
+    "at": "2026-12-21T11:56:02.315Z",
+    "marks": {
+      "solo-4-heavy": {
+        "difficulty": 0,
+        "quality": 3,
+        "hits": 1,
+        "damage": 34,
+        "damageOther": 0,
+        "outsideSec": 9,
+        "seconds": 69,
+        "boss": "Disk Defragmenter",
+        "knobs": {
+          "tele": 1.277,
+          "n": 3,
+          "core": 17,
+          "ring": 70
+        },
+        "at": "2026-12-21T11:56:02.315Z"
+      }
+    }
+  },
+  "draft/chatgpt/image": {
+    "attack": "ChatGPT: новые: Image Generation",
+    "kind": "screen. Экран закрывает грубая картинка из крупных блоков, потом она дважды уточняется (каждый блок теряет четверть) и бьёт мелкими клетками. Единственная атака, где план виден сразу крупно и становится точнее: из безопасного крупного блока можно не уезжать, из опасного надо угадать, какая четверть освободится.",
+    "module": "chatgpt_image",
+    "note": "",
+    "at": "2026-12-21T12:04:29.903Z",
+    "marks": {
+      "solo-4-heavy": {
+        "difficulty": 0,
+        "quality": 3,
+        "hits": 2,
+        "damage": 68,
+        "damageOther": 0,
+        "outsideSec": 0,
+        "seconds": 28,
+        "boss": "ChatGPT",
+        "knobs": {
+          "tele": 0.873,
+          "live": 0.3,
+          "count": 2,
+          "every": 2.415,
+          "c0": 0.75,
+          "keep": 3
+        },
+        "at": "2026-12-21T12:04:29.903Z"
+      }
+    }
+  },
+  "gemini/Tether": {
+    "attack": "Gemini: Tether",
+    "kind": "уникальная, своя, открывает бой",
+    "module": "tether",
+    "note": "",
+    "at": "2026-12-21T12:05:08.228Z",
+    "marks": {
+      "solo-4-back": {
+        "difficulty": 0,
+        "quality": 0,
+        "hits": 0,
+        "damage": 0,
+        "damageOther": 0,
+        "outsideSec": 0,
+        "seconds": 5,
+        "boss": "Gemini",
+        "knobs": {
+          "tele": 0.923,
+          "on": 3.28,
+          "off": 1.415,
+          "count": 3,
+          "w": 8,
+          "through": 0
+        },
+        "at": "2026-12-21T12:05:08.228Z"
+      }
+    }
+  },
+  "draft/gemini/pingpong": {
+    "attack": "Gemini: новые: Ping Pong",
+    "kind": "flash. Близнецы бьют по очереди: большой круг вокруг одного, потом вокруг другого, и так 2 / 4 / 6 раз. Безопасно рядом с тем, кто только что ударил, и надо успеть перебежать, пока бьёт второй.",
+    "module": "gemini_pingpong",
+    "note": "",
+    "at": "2026-12-21T12:06:43.447Z",
+    "marks": {
+      "solo-4-heavy": {
+        "difficulty": 0,
+        "quality": 3,
+        "hits": 0,
+        "damage": 0,
+        "damageOther": 0,
+        "outsideSec": 1,
+        "seconds": 1,
+        "boss": "Gemini",
+        "knobs": {
+          "tele": 1.008,
+          "live": 0.22,
+          "count": 6,
+          "every": 0.858,
+          "r": 78
+        },
+        "at": "2026-12-21T12:06:43.447Z"
+      }
+    }
+  },
+  "draft/gemini/border": {
+    "attack": "Gemini: новые: Border",
+    "kind": "screen. Арену делит граница ровно посередине между близнецами: сначала бьёт половина одного, потом половина другого. Каждый удар заставляет пересечь границу, то есть проехать между ними, а не держаться подальше.",
+    "module": "gemini_border",
+    "note": "",
+    "at": "2026-12-21T12:07:30.081Z",
+    "marks": {
+      "solo-4-normal": {
+        "difficulty": 0,
+        "quality": 3,
+        "hits": 1,
+        "damage": 34,
+        "damageOther": 0,
+        "outsideSec": 0,
+        "seconds": 14,
+        "boss": "Gemini",
+        "knobs": {
+          "tele": 1.877,
+          "live": 0.25,
+          "count": 2,
+          "every": 2.468
+        },
+        "at": "2026-12-21T12:07:30.081Z"
+      }
+    }
+  },
+  "draft/gemini/scissors": {
+    "attack": "Gemini: новые: Scissors",
+    "kind": "bands. У каждого близнеца широкий клин до края арены, клинья заходят с одной стороны и сходятся навстречу друг другу, как ножницы. Точка, где они скрещиваются, ползёт по арене; спрятаться можно за спиной у близнеца.",
+    "module": "gemini_scissors",
+    "note": "",
+    "at": "2026-12-21T12:08:32.255Z",
+    "marks": {
+      "solo-4-normal": {
+        "difficulty": 0,
+        "quality": 3,
+        "hits": 0,
+        "damage": 0,
+        "damageOther": 0,
+        "outsideSec": 0,
+        "seconds": 8,
+        "boss": "Gemini",
+        "knobs": {
+          "tele": 1.208,
+          "om": 0.346,
+          "sweep": 2.4,
+          "span": 0.42,
+          "n": 2,
+          "every": 1.477
+        },
+        "at": "2026-12-21T12:08:32.255Z"
+      }
+    }
+  },
+  "draft/gemini/tug": {
+    "attack": "Gemini: новые: Tug of War",
+    "kind": "force. Близнецы по очереди тянут машину к себе, у обоих опасное ядро. В отличие от Gravity сила всё время меняет направление: тебя дёргают то к одному, то к другому, и между ними возит туда-сюда.",
+    "module": "gemini_tug",
+    "note": "",
+    "at": "2026-12-21T12:13:05.549Z",
+    "marks": {
+      "solo-4-normal": {
+        "difficulty": 0,
+        "quality": 3,
+        "hits": 1,
+        "damage": 34,
+        "damageOther": 0,
+        "outsideSec": 0,
+        "seconds": 20,
+        "boss": "Gemini",
+        "knobs": {
+          "tele": 1,
+          "g": 50.768,
+          "r": 300,
+          "pulse": 1.608,
+          "count": 4,
+          "core": 25
+        },
+        "at": "2026-12-21T12:13:05.549Z"
+      }
+    }
+  },
+  "draft/mcafee/wheel": {
+    "attack": "McAfee: новые: Spin to Win",
+    "kind": "screen. Колесо скидок из 8 долей вокруг босса крутится, замедляется и встаёт, после чего бьёт каждая вторая доля: половина экрана. Ответ один: поймать пустую долю, а ближе к боссу доли узкие и перескочить проще, так что атака тянет к кругам вокруг босса.",
+    "module": "mcafee_wheel",
+    "note": "",
+    "at": "2026-12-21T12:14:37.582Z",
+    "marks": {
+      "solo-4-heavy": {
+        "difficulty": 0,
+        "quality": 3,
+        "hits": 2,
+        "damage": 68,
+        "damageOther": 0,
+        "outsideSec": 0,
+        "seconds": 10,
+        "boss": "McAfee",
+        "knobs": {
+          "spin": 1.392,
+          "arm": 0.554,
+          "live": 0.25,
+          "slices": 8,
+          "turns": 1.3,
+          "count": 3,
+          "every": 2.4
+        },
+        "at": "2026-12-21T12:14:37.582Z"
+      }
+    }
+  },
+  "draft/mcafee/gift": {
+    "attack": "McAfee: новые: Free Gift",
+    "kind": "small. Над игроком падает «подарок» и лопается: семь кусков конфетти взлетают веером и медленно сыплются вниз по экрану. Это единственные снаряды с траекторией-дугой, и все дуги нарисованы точками заранее: видно, где будет просвет.",
+    "module": "mcafee_gift",
+    "note": "",
+    "at": "2026-12-21T13:03:30.838Z",
+    "marks": {
+      "solo-1-back": {
+        "difficulty": 0,
+        "quality": 3,
+        "hits": 3,
+        "damage": 102,
+        "damageOther": 0,
+        "outsideSec": 0,
+        "seconds": 29,
+        "boss": "McAfee",
+        "knobs": {
+          "tele": 1.09,
+          "fly": 0.6,
+          "count": 1,
+          "every": 1.539,
+          "n": 7,
+          "v": 40.267,
+          "g": 55.44,
+          "fall": 44,
+          "life": 4.2,
+          "r": 5
+        },
+        "at": "2026-12-21T13:03:30.838Z"
+      }
+    }
+  },
+  "update/Do Not Turn Off": {
+    "attack": "Windows Update: Do Not Turn Off",
+    "kind": "уникальная, своя",
+    "module": "stream",
+    "note": "",
+    "at": "2026-12-21T13:07:42.399Z",
+    "marks": {
+      "solo-1-back": {
+        "difficulty": 0,
+        "quality": 3,
+        "hits": 0,
+        "damage": 0,
+        "damageOther": 0,
+        "outsideSec": 0,
+        "seconds": 15,
+        "boss": "Windows Update",
+        "knobs": {
+          "tele": 0.888,
+          "n": 7,
+          "arc": 6.2832,
+          "count": 2,
+          "every": 1.802,
+          "step": 0.21,
+          "v": 44.587,
+          "r": 3.75,
+          "aim": "free",
+          "seq": 0,
+          "freeze": 1.784,
+          "freezeFor": 1.192
+        },
+        "at": "2026-12-21T13:07:42.399Z"
+      }
+    }
+  },
+  "update/Restarting": {
+    "attack": "Windows Update: Restarting",
+    "kind": "уникальная, своя",
+    "module": "dark",
+    "note": "",
+    "at": "2026-12-21T13:08:30.541Z",
+    "marks": {
+      "layered-1-back": {
+        "difficulty": 0,
+        "quality": 3,
+        "hits": 0,
+        "damage": 0,
+        "damageOther": 0,
+        "outsideSec": 0,
+        "seconds": 7,
+        "with": {
+          "Tidal Wave": 1
+        },
+        "window": {
+          "mul": 1.2,
+          "shift": 0.2
+        },
+        "boss": "Windows Update",
+        "knobs": {
+          "tele": 1.1,
+          "live": 10.2,
+          "a": 0.93
+        },
+        "at": "2026-12-21T13:08:11.495Z"
+      }
+    },
+    "sizes": [
+      "back",
+      "normal"
+    ]
+  },
+  "draft/update/download": {
+    "attack": "Windows Update: новые: Downloading",
+    "kind": "small. Пакеты летят не от босса, а к нему, со всех краёв экрана; каждый долетевший раздувает ядро вокруг босса. Опасность приходит со спины, а круги вокруг босса с каждой секундой приходится закладывать шире.",
+    "module": "update_download",
+    "note": "",
+    "at": "2026-12-21T13:13:35.372Z",
+    "marks": {
+      "layered-1-normal": {
+        "difficulty": 0,
+        "quality": 0,
+        "hits": 0,
+        "damage": 0,
+        "damageOther": 0,
+        "outsideSec": 7,
+        "seconds": 38,
+        "with": {
+          "Restarting": 2,
+          "Planted Nodes": 1
+        },
+        "window": {
+          "mul": 1.2,
+          "shift": 0.2
+        },
+        "boss": "Windows Update",
+        "knobs": {
+          "tele": 0.94,
+          "v": 38.932,
+          "every": 0.368,
+          "live": 4.5,
+          "r": 5,
+          "c0": 12,
+          "core": 36,
+          "hold": 0.5
+        },
+        "at": "2026-12-21T13:13:35.372Z"
+      }
+    }
+  },
+  "draft/update/lag": {
+    "attack": "Windows Update: новые: Lag",
+    "kind": "chase. За одним игроком едут его же тени с задержкой 1,2 с, 2,4 с, 3,6 с, точно по его следу. Пока едешь вперёд, они безвредны; разворот, тугая петля или круг вокруг босса неудачной длины въезжает в собственное прошлое.",
+    "module": "update_lag",
+    "note": "",
+    "at": "2026-12-21T13:14:49.711Z",
+    "marks": {
+      "solo-1-normal": {
+        "difficulty": 0,
+        "quality": 3,
+        "hits": 2,
+        "damage": 68,
+        "damageOther": 0,
+        "outsideSec": 0,
+        "seconds": 27,
+        "boss": "Windows Update",
+        "knobs": {
+          "tele": 0.6,
+          "n": 2,
+          "lag": 1.2,
+          "r": 16,
+          "live": 6
+        },
+        "at": "2026-12-21T13:14:49.711Z"
+      }
+    }
   }
 }

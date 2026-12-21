@@ -76,36 +76,6 @@ draft({
   move: { mod: 'mcafee_sticky' },
 });
 
-// ---- Spin to Win: a prize wheel of slices around the boss spins, slows down, stops, and every second slice strikes.
-define('mcafee_wheel', {
-  make(e, p, rng, ctx) {
-    const count = Math.round(p.count), n = Math.round(p.slices), tele = p.spin + p.arm, sl = TAU / n;
-    const spins = Array.from({ length: count }, () => ({ a: rng.angle(), d: rng.sign() }));
-    return {
-      dur: (count - 1) * p.every + tele + p.live + 0.15,
-      sample(t, f) {
-        const b = ctx.boss(e.bi, e.t + t); // the wheel turns around the boss and goes with it
-        spins.forEach((w, i) => strike(t - i * p.every, tele, p.live, 0.15, (s, k) => {
-          const u = s === Tele ? clamp01((k * tele) / p.spin) : 1;
-          const a = w.a - w.d * (1 - u) * (1 - u) * p.turns * TAU;
-          // Faint while it spins, darkens only after it has stopped (as Freezing Cut).
-          const q = s === Tele ? (u < 1 ? 0.12 * u : 0.15 + 0.85 * clamp01((k * tele - p.spin) / p.arm)) : k;
-          for (let j = 0; j < n; j += 2) f.sector(b.x, b.y, 540, a + j * sl, sl, s, q);
-        }));
-      },
-    };
-  },
-});
-draftModule('mcafee_wheel', {
-  sizes: ['normal', 'heavy'], pace: 'every', excl: ['beam', 'safe'], noMirror: true, cd: 4,
-  knobs: { spin: [1.5, 1.15], arm: [0.6, 0.45], live: 0.25, slices: 8, turns: 1.3, count: { size: [1, 2, 3] }, every: [2.6, 1.95] },
-});
-draft({
-  boss, id: 'wheel', name: 'Spin to Win', kind: 'new', cls: 'screen',
-  idea: 'Колесо скидок из 8 долей вокруг босса крутится, замедляется и встаёт, после чего бьёт каждая вторая доля: половина экрана. Ответ один: поймать пустую долю, а ближе к боссу доли узкие и перескочить проще, так что атака тянет к кругам вокруг босса.',
-  move: { mod: 'mcafee_wheel' },
-});
-
 // ---- Drag and Drop: a solid window is dragged across the arena into the recycle bin at the far wall.
 // The window does not hurt, it shoves cars; the bin strikes when the window arrives.
 define('mcafee_drag', {
@@ -153,65 +123,6 @@ draft({
   boss, id: 'drag', name: 'Drag and Drop', kind: 'new', cls: 'force',
   idea: 'Твёрдое окно медленно тащат через арену в корзину у дальней стены. Окно не ранит, а толкает машину перед собой, и когда оно доезжает, корзина бьёт. Единственная атака, где опасна не фигура, а то, куда тебя сдвинули: уйди вбок с его пути.',
   move: { mod: 'mcafee_drag' },
-});
-
-// ---- Free Gift: a gift box lands above a player and pops; confetti flies up and falls down the screen on arcs shown ahead.
-define('mcafee_gift', {
-  tick(h, e, p, t) {
-    for (let i = 0; i < Math.round(p.count); i++) {
-      if (e.d.k[i] || t < i * p.every) continue;
-      const tg = pickTarget(h, h.rng), b = h.boss(e.bi, h.now);
-      const to = tg ? ahead(tg, 0.6) : [h.rng.range(60, W - 60), H / 2];
-      // Above the player, so the confetti comes down through where they are.
-      h.patch(e, i, [round1(b.x), round1(b.y), round1(clamp(to[0] + h.rng.range(-20, 20), 30, W - 30)), round1(clamp(to[1] - 60, 26, 120))]);
-    }
-  },
-  make(e, p) {
-    const count = Math.round(p.count), n = Math.round(p.n);
-    const ang = Array.from({ length: n }, (_, j) => -Math.PI + 0.35 + (j * (Math.PI - 0.7)) / Math.max(1, n - 1));
-    // Up and out, then down with gravity, never faster than `fall` (paper flutters).
-    const at = (x0: number, y0: number, j: number, q: number): [number, number] => {
-      const vx = Math.cos(ang[j]) * p.v, vy = Math.sin(ang[j]) * p.v, c = Math.min(q, Math.max(0, (p.fall - vy) / p.g));
-      return [x0 + vx * q, y0 + vy * c + 0.5 * p.g * c * c + p.fall * (q - c)];
-    };
-    return {
-      dur: (count - 1) * p.every + p.fly + p.tele + p.life,
-      sample(t, f) {
-        for (let i = 0; i < count; i++) {
-          const k = e.d.k[i], s = t - i * p.every;
-          if (!k || s < 0) continue;
-          if (s < p.fly) {
-            const u = s / p.fly;
-            f.mark('lob', { x: k[0] + (k[2] - k[0]) * u, y: k[1] + (k[3] - k[1]) * u - Math.sin(u * Math.PI) * 26, r: 5, p: u });
-            f.circle(k[2], k[3], 14, Tele, 0.02, 'zone');
-            continue;
-          }
-          const g = s - p.fly;
-          strike(g, p.tele, 0.14, 0.15, (st, z) => f.circle(k[2], k[3], 14, st, z, 'zone'));
-          if (g < p.tele) {
-            for (let j = 0; j < n; j++) dots(f, 9, g / p.tele, (u) => at(k[2], k[3], j, u * 2.4));
-            continue;
-          }
-          const q = g - p.tele;
-          if (q > p.life) continue;
-          for (let j = 0; j < n; j++) {
-            const [x, y] = at(k[2], k[3], j, q);
-            if (q < p.life - 0.25) f.bullet(x, y, p.r, q);
-            else if (x > -10 && x < W + 10 && y < H + 10) f.circle(x, y, p.r, Fade, (q - p.life + 0.25) / 0.25, 'bullet');
-          }
-        }
-      },
-    };
-  },
-});
-draftModule('mcafee_gift', {
-  sizes: ['back', 'normal'], pace: 'every',
-  knobs: { tele: [1.1, 0.85], fly: 0.6, count: { size: [1, 2, 3] }, every: [1.2, 0.8], n: 7, v: [40, 50], g: [55, 66], fall: 44, life: 4.2, r: { size: [5, 5.5, 6] } },
-});
-draft({
-  boss, id: 'gift', name: 'Free Gift', kind: 'new', cls: 'small',
-  idea: 'Над игроком падает «подарок» и лопается: семь кусков конфетти взлетают веером и медленно сыплются вниз по экрану. Это единственные снаряды с траекторией-дугой, и все дуги нарисованы точками заранее: видно, где будет просвет.',
-  move: { mod: 'mcafee_gift' },
 });
 
 // ---- One More Thing: closing a pop-up opens two more next to it. Each window slams (hits) and then blocks.

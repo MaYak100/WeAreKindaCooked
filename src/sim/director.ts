@@ -14,6 +14,8 @@ export interface DirectorHost {
   rng: Rng;
   /** Publish an attack. Returns its duration in seconds. */
   launch(e: Omit<Atk, 'id'>, name: string): { id: number; dur: number };
+  /** Living players. Attacks that need company (`team`) wait for two. */
+  team?: number;
 }
 
 interface Active {
@@ -51,6 +53,8 @@ export class Director {
   private lastOwn: Unique | null = null;
   private history: { e: Omit<Atk, 'id'>; name: string; size: Size }[] = [];
   private sinceUnique = 0;
+  /** Living players, as the host said last. */
+  private team = 1;
   /** Attack lab: this move in this size is always on the screen, the boss builds everything else around it by the normal rules. */
   private focus: Unique | null = null;
   private focusSize: Size = 'normal';
@@ -82,7 +86,7 @@ export class Director {
     this.phase = i;
     this.readyAt = now + lull;
     const def = BOSSES[this.boss], text = BOSS_TEXT[this.boss];
-    const can = def.own.length > 1 ? def.own.filter((u) => u !== this.lastOwn) : def.own;
+    const fit = def.own.filter((u) => !this.lonely(u)), can = fit.length > 1 ? fit.filter((u) => u !== this.lastOwn) : fit;
     this.debut = this.focus || !can.length ? null : this.lastOwn ? rng.weighted(can, (u) => u.w ?? 1) : def.own[0];
     if (def.mirror !== undefined && i >= def.mirror && !this.mirror) { this.mirror = true; if (i === def.mirror) return text.mirror ?? ''; }
     return this.debut ? text.own[def.own.indexOf(this.debut)] : '';
@@ -117,6 +121,7 @@ export class Director {
 
   update(h: DirectorHost, rage: number) {
     const { now, rng } = h;
+    this.team = h.team ?? 1;
     this.expire(now);
     if (now < this.readyAt || this.load >= this.budget) return;
     const move = this.choose(rng, now);
@@ -126,6 +131,9 @@ export class Director {
     if (move.m === this.focus) this.focusIds.add(this.active[this.active.length - 1].id);
     this.readyAt = now + DIFFICULTY.stagger;
   }
+
+  /** An attack that needs company, and there is none. */
+  private lonely(u: Unique) { return 'mod' in u && !!moduleDef(u.mod).team && this.team < 2; }
 
   /** Something that is not just a background is on the screen and not on its way out. */
   private lead(now: number) { return this.active.some((a) => !a.persistent && !a.out && now < a.end && a.size !== 'back'); }
@@ -145,6 +153,7 @@ export class Director {
       if (u.meta === 'regenerate') return this.active.some((a) => a.rev) ? [] : this.past().filter((q) => this.fits(q.e.mod, q.size, now, budget, true)).map((q) => ({ size: q.size, w: 1 }));
       return u.meta === 'plugins' && this.borrowed(now, budget).length ? [{ size: 'normal', w: 1 }] : [];
     }
+    if (this.lonely(u)) return [];
     const all = sizesOf(u), h = DIFFICULTY.heavyChance, w = { back: 1, normal: 1 - h, heavy: h };
     // A boss's own attack is never just a background, unless it is made to be one.
     return all.filter((s) => !(unique && s === 'back' && all.length > 1 && !u.back) && this.fits(u.mod, s, now, budget, ignoreCd)).map((s) => ({ size: s, w: w[s] }));

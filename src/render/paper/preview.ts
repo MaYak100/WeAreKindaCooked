@@ -3,7 +3,7 @@ import '@fontsource/rubik/700.css';
 import '@fontsource/rubik/900-italic.css';
 import { PAL, PLAYER_COLORS, css } from '../../config/palette';
 import type { Piece } from './api';
-import { FONT } from './util';
+import { FONT, cutGlyph } from './util';
 import { SKINS, SKIN_DEFAULT } from '../../config/skins';
 import * as P from './index';
 
@@ -99,7 +99,9 @@ function boss(b: P.BossPieces, x: number, y: number, k: number, o: { rot?: numbe
     return;
   }
   put(st === 'worn' ? b.worn : b.body, x, y, k, { rot });
-  if (b.glyph) put(b.glyph, x, y, k, { rot: rot + (b.spin ? o.spin ?? 0 : 0), shadow: false });
+  // Worn: the sign is cut like the body, as the scene does it.
+  if (b.glyph && st === 'worn') put(cutGlyph(b.body, b.glyph, b.spin ? o.spin ?? 0 : 0), x, y, k, { rot, shadow: false });
+  else if (b.glyph) put(b.glyph, x, y, k, { rot: rot + (b.spin ? o.spin ?? 0 : 0), shadow: false });
   if (st === 'worn') put(b.fold, x, y, k, { rot });
 }
 const NAMES: Record<string, string> = { chatgpt: 'ChatGPT', defender: 'Windows Defender', claude: 'Claude', kaspersky: 'Kaspersky', gemini: 'Gemini', update: 'Windows Update', gc: 'Recycle Bin (gc)', taskmgr: 'Task Manager', firewall: 'Windows Firewall', defrag: 'Disk Defragmenter', mcafee: 'McAfee', ccleaner: 'CCleaner' };
@@ -126,7 +128,7 @@ function drawStates() {
     const col = i % 4, row = Math.floor(i / 4), cx = 245 + col * 476, cy = 150 + row * 340;
     const b = P.BOSS_ART[id];
     boss(b, cx - 160, cy, 2.7);
-    boss(b, cx, cy, 2.7, { state: 'worn' });
+    boss(b, cx, cy, 2.7, { state: 'worn', spin: 0.5 });
     boss(b, cx + 160, cy, 2.7, { state: 'torn', sep: 4 });
     label(NAMES[id], cx, cy + 105, 15);
     label('idle · worn · torn', cx, cy + 125, 12, '#8e88b3', 'center', 500);

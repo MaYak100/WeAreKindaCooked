@@ -67,7 +67,8 @@ player for the whole cast (`chase`: select, cone). What grows out of the boss st
   dangerous for 0.05 s, and every sheet that struck is gone 0.05 s later. A slow frame cannot skip such a strike: the client also looks
   at the moments between two frames. Full-screen attacks differ by coverage, not by radius.
 - A boss's own attack is never cast in the back size, unless it is made to be a background (`back: true` on the move: Tether,
-  Split View, Autocomplete, Process Queue, Toolbars, Drive Wiper; Empty Bin is a background only).
+  Split View, Tug of War, Autocomplete, Process Queue, Pipeline, Toolbars, Free Gift, Drive Wiper, Restarting, Downloading and
+  others; Empty Bin, Honeypot and Lag are backgrounds only).
 - What only gets in the way never hurts: Pop-ups land as a dashed outline and are solid, nothing more.
 - Numbers do not depend on the size of the team; per-player attacks say so above. An attack must be able to hit in solo: a zone under the car,
   which the car simply leaves, is not an attack. Aimed zones land where the car is going to be (`lead` as a share of the warning time).
@@ -83,7 +84,7 @@ player for the whole cast (`chase`: select, cone). What grows out of the boss st
   rings, which move along the radius as fast as a car drifts at that distance: up to 1.6 times faster near the source, slower at the
   edge of the field; a field that turns (the vortex) shows arcs instead of whole rings.
 
-**Shared and own.** Each boss has its own attacks (`own` in `bosses.ts`, names in `bossText.ts`; 3 to 5, Gemini 2 and the Mirror mode)
+**Shared and own.** Each boss has its own attacks (`own` in `bosses.ts`, names in `bossText.ts`; 4 to 6, Gemini also the Mirror mode)
 and 6-8 picks from 30 shared modules, re-tuned with knobs (Ring Wave is used by 10 bosses out of 12). All the own attacks are in the pool
 from the start. Together they weigh `(OWN.base + OWN.grow x casts since the last own one) x OWN.share`, split between them in proportion to
 their `w`, so however many a boss has, they come as often together.
@@ -103,8 +104,16 @@ from `BossDef.mirror` on, the whole Gemini fight is mirrored, and that phase cal
 Suck, Push First, Pull First, Tremor, Tide, Close Range).
 
 **Attacks that stay.** A module with `stays` remains on the screen until the players clear it (its `dur` is Infinity until then); for the
-director it is gone `stays` seconds after its warning: it gives the budget back and blocks nothing (the candidates Bad Sectors, Locked File
-of Defrag: a lap around them, counted like the lap around a fallen friend, clears them).
+director it is gone `stays` seconds after its warning: it gives the budget back and blocks nothing (Bad Sectors and Locked File of Defrag:
+a lap around them, counted like the lap around a fallen friend, clears them; the ring of dots lights from where the car came in, the way
+it goes, one dot per 1/28 of the lap).
+
+**Attacks that need company.** `team: true` in `modules.ts`: the director never casts it, nor opens a phase with it, while fewer than two
+players are alive (Locked File: nobody could open the cage). An attack may also change with the team by itself: Lag follows every player
+with one echo, a lone player with two.
+
+**Darkness.** Restarting (`dark`) covers the whole arena, the boss and every danger included: only a light around every car shows
+(46 px around yours, 34 around the others, times `light`: 1.7 as a background, 1.2 as a normal cast).
 
 **Design rule: big and slow beats small and fast.** Show a maze early and let the player plan the line through it.
 

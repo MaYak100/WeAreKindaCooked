@@ -30,7 +30,7 @@ export const BOSS_TEXT: Record<BossId, { name: string; title: string; quips: str
   defrag: {
     name: 'Disk Defragmenter', title: 'dfrg.msc',
     quips: ['Everything in its place. You have no place.', 'Estimated time: until you stop moving.'],
-    own: ['Rearrange', 'Compression', 'Moving Blocks'],
+    own: ['Rearrange', 'Compression', 'Bad Sectors', 'Locked File'],
   },
   claude: {
     name: 'Claude', title: 'claude --dangerously',
@@ -40,17 +40,17 @@ export const BOSS_TEXT: Record<BossId, { name: string; title: string; quips: str
   chatgpt: {
     name: 'ChatGPT', title: 'chat.exe',
     quips: ["Great question! Here's a wall.", 'As a language model, I can absolutely run you over.'],
-    own: ['Autocomplete', 'Regenerate', 'Plugins'],
+    own: ['Autocomplete', 'Regenerate', 'Plugins', 'Image Generation'],
   },
   gemini: {
     name: 'Gemini', title: 'gemini_x2.exe',
     quips: ['Two of them. One brain cell. Plenty.', 'Now in stereo.'],
-    own: ['Tether', 'Split View'], mirror: 'Mirror',
+    own: ['Tether', 'Split View', 'Ping Pong', 'Border', 'Scissors', 'Tug of War'], mirror: 'Mirror',
   },
   mcafee: {
     name: 'McAfee', title: 'mcafee_trial_FINAL.exe',
     quips: ['Nobody installed it. It is here anyway.', 'Your trial of being alive has expired.'],
-    own: ['Subscription Expired', 'Banner Carousel', 'Toolbars'],
+    own: ['Subscription Expired', 'Banner Carousel', 'Toolbars', 'Spin to Win', 'Free Gift'],
   },
   ccleaner: {
     name: 'CCleaner', title: 'CCleaner64.exe',
@@ -60,6 +60,6 @@ export const BOSS_TEXT: Record<BossId, { name: string; title: string; quips: str
   update: {
     name: 'Windows Update', title: 'wuauclt.exe',
     quips: ['Working on updates. 0% of you complete.', "Pick a time. It won't be respected."],
-    own: ['Loading Spinner', 'Do Not Turn Off', 'Restarting'],
+    own: ['Loading Spinner', 'Do Not Turn Off', 'Restarting', 'Downloading', 'Lag'],
   },
 };

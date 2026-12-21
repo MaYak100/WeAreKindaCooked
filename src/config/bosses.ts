@@ -157,7 +157,8 @@ export const BOSSES: Record<BossId, BossDef> = {
     own: [
       { mod: 'tiles' },
       { mod: 'zip', knobs: { depth: { pick: [1, 2, 2] }, count: { size: [2, 3, 4] } } },
-      { mod: 'belts', knobs: { push: [26, 44], rows: { size: [3, 4, 5] }, iw: { size: [35, 38, 44] }, gap: { size: [98, 93, 85] }, axis: 0, st: 'block' } },
+      { mod: 'traps' },
+      { mod: 'cage' }, // never alone (`team`)
     ],
     shared: [
       { mod: 'walls', knobs: { th: 11, v: [34, 54] } },
@@ -193,6 +194,7 @@ export const BOSSES: Record<BossId, BossDef> = {
       { mod: 'worm', back: true },
       { meta: 'regenerate' },
       { meta: 'plugins' },
+      { mod: 'image' },
     ],
     shared: [
       { mod: 'walls' },
@@ -212,6 +214,10 @@ export const BOSSES: Record<BossId, BossDef> = {
     own: [
       { mod: 'tether', back: true, knobs: { on: 3.28 } },
       { mod: 'split', back: true, knobs: { hw: { size: [29, 33, 33] }, push: [38, 58] } },
+      { mod: 'pingpong' },
+      { mod: 'border' },
+      { mod: 'scissors' },
+      { mod: 'tug', back: true },
     ],
     shared: [
       { mod: 'ring', knobs: { n: 4, gap: { size: [102, 85, 79] }, v: [34, 54] } },
@@ -231,6 +237,8 @@ export const BOSSES: Record<BossId, BossDef> = {
       { mod: 'popups', knobs: { cascade: 1, count: { size: [6, 8, 10] }, every: [0.32, 0.2], live: 4.4 } },
       { mod: 'belts', knobs: { push: 0, iw: { size: [58, 64, 74] }, gap: { size: [107, 101, 92] }, axis: 0, st: 'banner' } },
       { mod: 'bounce', back: true, knobs: { tele: [1.2, 0.95], tail: { size: [4, 6, 7] }, fire: 0, n: { size: [2, 3, 3] }, st: 'logo', live: 7.8 } }, // back and normal, 2 and 3 of them
+      { mod: 'wheel' },
+      { mod: 'gift', back: true },
     ],
     shared: [
       { mod: 'stalker' }, // "are you still there?"
@@ -265,8 +273,10 @@ export const BOSSES: Record<BossId, BossDef> = {
     move: { speed: 12, center: 0.9, rest: [1, 2.4] },
     own: [
       { mod: 'star', knobs: { every: [1.1, 0.75], om: [0.3, 0.42] } }, // 1 / 2 / 3 bursts like any Beam Star, but it turns like a spinner
-      { mod: 'stream', knobs: { n: { size: [7, 9, 11] }, count: { size: [2, 3, 4] }, every: [1.4, 1.05], freeze: [1.8, 1.4], freezeFor: [1.2, 1], v: [44, 66], step: 0.21 } },
-      { mod: 'dark' },
+      { mod: 'stream', knobs: { n: { size: [6, 8, 10] }, count: { size: [2, 3, 4] }, every: [1.4, 1.05], freeze: [1.8, 1.4], freezeFor: [1.2, 1], v: [44, 66], step: 0.21 } },
+      { mod: 'dark', back: true },
+      { mod: 'download', back: true },
+      { mod: 'lag' }, // a background only
     ],
     shared: [
       { mod: 'ring', knobs: { n: 3, every: [2.8, 2], v: [36, 58] } },

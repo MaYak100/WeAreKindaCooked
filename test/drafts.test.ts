@@ -85,35 +85,4 @@ describe('Lockdown', () => {
     expect(stayed[1]).toEqual([]);
     expect(left[1]).toHaveLength(2);
   });
-  it('Bad Sectors stay until somebody drives a lap around them, and Locked File opens when a friend does', () => {
-    const me = { id: 'a', x: 40, y: 40, vx: 0, vy: 0, a: 0 }, you = { id: 'b', x: 400, y: 200, vx: 0, vy: 0, a: 0 };
-    const h: any = { now: 0, rng: new Rng(5), targets: () => [me, you], clouds: () => [], boss: ctx.boss, patch: (q: Atk, k: number, v: number[]) => { q.d.k[k] = v; } };
-    const make = (mod: string) => {
-      const e: Atk = { id: 1, mod, t: 0, seed: 9, p: resolveKnobs(moduleDef(mod), {}, 0.5, new Rng(1), 'normal'), bi: 0, d: { k: {} } };
-      CODE[mod].plan!(h, e, e.p, new Rng(2));
-      return { e, inst: instantiate(e, ctx) };
-    };
-    const traps = make('defrag_traps'), pts = traps.e.d.k[0];
-    for (let t = 0; t < 30; t += 0.05) CODE.defrag_traps.tick!(h, traps.e, traps.e.p, t);
-    expect(traps.inst.dur).toBe(Infinity);
-    // A lap around every trap, one after another, 45 px from it.
-    let t = 30;
-    for (let i = 0; i < pts.length / 2; i++) for (let a = 0; a < 7; a += 0.05, t += 0.02) {
-      Object.assign(me, { x: pts[i * 2] + Math.cos(a) * 45, y: pts[i * 2 + 1] + Math.sin(a) * 45 });
-      CODE.defrag_traps.tick!(h, traps.e, traps.e.p, t);
-    }
-    expect(traps.inst.dur).toBeLessThan(t + 1);
-    const cage = make('defrag_cage'), id = cage.e.d.tg![0], other = id === 'a' ? you : me;
-    const at = (q: number) => { const f = new Frame(); cage.inst.sample(q, f); return f.haz[0]; };
-    expect(cage.inst.dur).toBe(Infinity);
-    const c0 = at(cage.e.p.tele + 1), c1 = at(cage.e.p.tele + 12);
-    expect(Math.hypot(c1.x - c0.x, c1.y - c0.y)).toBeGreaterThan(5); // it wanders
-    let q = cage.e.p.tele + 1;
-    for (let a = 0; a < 7; a += 0.05, q += 0.02) {
-      const z = at(q);
-      Object.assign(other, { x: z.x + Math.cos(a) * 80, y: z.y + Math.sin(a) * 80 });
-      CODE.defrag_cage.tick!(h, cage.e, cage.e.p, q);
-    }
-    expect(cage.inst.dur).toBeLessThan(q + 1);
-  });
 });
