@@ -4,6 +4,8 @@ import { Live } from '../attacks';
 import { ARENA, DIFFICULTY, SIZES, type Size, type Window } from '../config/game';
 import { freeOf, moduleDef, sizesOf } from '../config/modules';
 import { OUTSIDE } from '../sim/client';
+import { ABILITIES, UPGRADES, UPGRADE_DRAFTS, upgradeDef } from '../config/upgrades';
+import { RU_UPGRADE_DESC } from '../text/ru';
 import type { Session } from '../app/session';
 import { reserved, type GameScene } from '../render/scene';
 import { Catalog, type Badge } from './catalog';
@@ -44,6 +46,8 @@ const TIERS = [1, 4, 8, 12];
 const TIER_MAX = 30;
 const WIDTH = 340;
 const KEY = 'wakc-lab';
+/** The build being tried, a list of upgrade ids like a run's `taken`. */
+const BUILD = 'wakc-lab-build';
 const MAX = Math.max(...DIFFICULTY.budgets.map((q) => q.max));
 const signed = (v: number, n = 1) => `${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(n)}`;
 const windowText = (w: Window) => `×${w.mul.toFixed(2)} ${signed(w.shift)} с`;
@@ -124,6 +128,12 @@ export class Lab {
   private time = 0;
   private outside = 0;
   private saveTimer = 0;
+  /** The section of passives and abilities: what is taken, and no attacks at all while `empty`. */
+  private build: string[] = [];
+  private empty = false;
+  private buildBtns = new Map<string, HTMLButtonElement>();
+  private buildText = el('p', 'lab-sub');
+  private emptyBtn!: HTMLButtonElement;
 
   constructor(private s: Session, private scene: GameScene, private ping: () => void, private close: () => void) {
     this.items = buildItems();
@@ -132,7 +142,8 @@ export class Lab {
       shown: (open) => { this.s.paused = open; },
     });
     try { this.take(JSON.parse(localStorage.getItem(KEY) ?? '{}')); } catch { /* a broken store starts empty */ }
-    this.build();
+    try { this.build = (JSON.parse(localStorage.getItem(BUILD) ?? '[]') as string[]).filter((id) => upgradeDef(id)); } catch { /* none */ }
+    this.make();
     reserved.right = WIDTH;
     scene.relayout();
     addEventListener('keydown', this.onKey);
@@ -174,7 +185,7 @@ export class Lab {
     }
   }
 
-  private build() {
+  private make() {
     const btn = (text: string, cls: string, fn: () => void) => {
       const b = el('button', cls, text);
       // Keep the focus in the game: Space must drift, not press the last button.
@@ -259,10 +270,60 @@ export class Lab {
     const out = el('div', 'lab-row');
     out.append(btn('К неоценённой', '', () => this.go(this.firstOpen(this.i + 1))), btn('Скопировать новое', 'lab-copy', () => this.copy()));
     const help = el('p', 'lab-help', 'M: каталог всех записей с картинками, игра в это время стоит. «Бои с боссами» в каталоге: целый бой как в игре, на любом тире, фазы идут сами, директор и числа из игры; умереть нельзя, HP восполняется и счётчик растёт. 1-5: сложность. Z X C V: качество. L: отдельно или как в бою. T: размер. B: версия другого босса. Минус и равно: сдвиг окна. 9 и 0: множитель окна. Запятая и точка: поправка этой атаки. [ и ]: назад и дальше. N: заметка, игра встаёт на паузу. Ctrl+Enter: сохранить и дальше. R: заново. Оценки хранятся отдельно для каждого режима, тира и размера (у боя: для каждого тира), заметка общая. Галочка «в игру»: в каких размерах босс может брать эту атаку. Крутилки окна свои на каждом тире и работают в режиме «Как в бою». «Скопировать новое» берёт всё, что изменилось с прошлого копирования.');
+    const kit = this.makeKit(btn);
     this.attackOnly.push(modes, sizes, dials);
     this.fightOnly.push(this.hitters);
-    this.root.append(head, open, counts, this.title, this.sub, this.version, modes, tiers, this.phaseRow, sizes, this.meter, dials, this.stats, this.hitters, el('p', 'lab-cap', 'Сложность'), rate, this.qualityCap, quality, this.note, this.state, nav, out, help);
+    this.root.append(head, open, kit, counts, this.title, this.sub, this.version, modes, tiers, this.phaseRow, sizes, this.meter, dials, this.stats, this.hitters, el('p', 'lab-cap', 'Сложность'), rate, this.qualityCap, quality, this.note, this.state, nav, out, help);
     document.body.append(this.root);
+  }
+
+  /**
+   * Passives and abilities: a click adds one more (up to its max, then none again), an ability replaces the other one.
+   * Candidates (UPGRADE_DRAFTS) are here only. The build stays between visits and applies at once, in any entry.
+   */
+  private makeKit(btn: (text: string, cls: string, fn: () => void) => HTMLButtonElement) {
+    const box = el('details', 'lab-dials lab-kit'), grid = el('div', 'lab-kit-grid');
+    box.append(el('summary', '', 'Пассивки и абилки'));
+    const add = (title: string, list: typeof UPGRADES) => {
+      grid.append(el('p', 'lab-kit-cap', title));
+      for (const u of list) {
+        const b = btn('', '', () => this.toggle(u.id));
+        b.title = RU_UPGRADE_DESC[u.id] ?? u.desc;
+        this.buildBtns.set(u.id, b);
+        grid.append(b);
+      }
+    };
+    add('Абилки', UPGRADES.filter((u) => u.ability));
+    add('Пассивки', UPGRADES.filter((u) => !u.ability));
+    add('Кандидаты, только в лабе', UPGRADE_DRAFTS);
+    const row = el('div', 'lab-row');
+    this.emptyBtn = btn('Пустая арена', '', () => { this.empty = !this.empty; this.go(this.i, this.v); });
+    this.emptyBtn.title = 'Ни одной атаки, только босс: покататься с этим билдом';
+    row.append(btn('Перезарядить', '', () => this.s.client.rechargeAbility()), this.emptyBtn, btn('Сбросить', '', () => this.setBuild([])));
+    box.append(grid, row, this.buildText);
+    this.setBuild(this.build);
+    return box;
+  }
+  private toggle(id: string) {
+    const u = upgradeDef(id)!, n = this.build.filter((q) => q === id).length;
+    if (u.ability) this.setBuild(n ? this.build.filter((q) => q !== id) : [...this.build.filter((q) => !upgradeDef(q)?.ability), id]);
+    else this.setBuild(n >= u.max ? this.build.filter((q) => q !== id) : [...this.build, id]);
+  }
+  private setBuild(list: string[]) {
+    this.build = list;
+    localStorage.setItem(BUILD, JSON.stringify(list));
+    const c = this.s.client;
+    c.setBuild(list);
+    for (const [id, b] of this.buildBtns) {
+      const u = upgradeDef(id)!, n = list.filter((q) => q === id).length;
+      b.textContent = u.max > 1 ? `${u.name} ${n}/${u.max}` : u.name;
+      b.classList.toggle('is-on', n > 0);
+    }
+    const st = c.stats, x = (v: number) => `×${v.toFixed(2)}`, ab = c.ability ? ABILITIES[c.ability] : null;
+    this.buildText.textContent = `HP ${st.maxHp}, скорость ${x(st.speed)}, сцепление ${x(st.grip)}, поворот ${x(st.turn)}, буст ${x(st.boost)}, заряд ${x(st.charge)}, ` +
+      `в дрифте ${x(st.drift)}, гравитация ${x(st.gravity)}, хитбокс ${x(st.hitbox)}, неуязвимость после удара ${st.iframes.toFixed(1)} с` +
+      `${st.regen ? `, реген ${st.regen} HP/с` : ''}. ` +
+      (ab ? `Абилка ${ab.name}: ${ab.duration} с, перезарядка ${(ab.cooldown * st.abilityCd).toFixed(1)} с${ab.perMate ? ` (+${ab.perMate} с за друга)` : ''}.` : 'Без абилки.');
   }
 
   /** Marks, the mode, the tier or the size have changed: the cards of the catalogue show other marks. */
@@ -386,7 +447,9 @@ export class Lab {
       h.tier = this.tier;
       h.labKills = { n: 0, time: 0 };
       // A whole fight: no attack is held on the screen, the window and every number are the game's own.
-      h.labPlay({ id: boss, move: fight ? null : move, size: fight ? 'normal' : this.size, intensity: DIFFICULTY.intensity(this.tier, 0), fight: layered, phase: fight || !layered ? 0 : this.phase }, this.s.clock.now());
+      h.labPlay(this.empty
+        ? { id: boss, move: null, size: 'normal', intensity: 0, fight: false }
+        : { id: boss, move: fight ? null : move, size: fight ? 'normal' : this.size, intensity: DIFFICULTY.intensity(this.tier, 0), fight: layered, phase: fight || !layered ? 0 : this.phase }, this.s.clock.now());
       if (!fight) { h.labFree(this.free); if (layered) h.labWindow(this.window); }
     }
     this.phaseRow.hidden = !layered || fight;
@@ -397,7 +460,8 @@ export class Lab {
     this.qualityCap.textContent = fight ? 'Сам бой' : 'Сама атака';
     this.signal.hidden = true;
     this.paintFree();
-    this.title.textContent = it.name;
+    this.emptyBtn.classList.toggle('is-on', this.empty);
+    this.title.textContent = this.empty ? `${it.name} (пустая арена)` : it.name;
     this.sub.textContent = fight ? 'Весь бой как в игре: директор сам выбирает атаки, фазы идут по HP босса. Умереть нельзя, удалённый босс приходит снова' : it.group === SHARED ? it.kind : `${it.group}, ${it.kind}`;
     this.version.hidden = it.variants.length < 2;
     this.version.textContent = `Версия: ${BOSS_TEXT[boss].name} (${this.v + 1} из ${it.variants.length})`;

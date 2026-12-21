@@ -35,6 +35,8 @@ export type Msg =
   // everyone -> everyone
   | { m: 'car'; c: CarWire }
   | { m: 'bump'; x: number; y: number }
+  /** System Restore where the healer stood: everybody alive close enough takes the HP. */
+  | { m: 'heal'; x: number; y: number; hp: number }
   | { m: 'bye' }
   // host -> clients
   | { m: 'pong'; c: number; h: number }

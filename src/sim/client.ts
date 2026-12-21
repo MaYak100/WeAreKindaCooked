@@ -1,11 +1,11 @@
-import { ARENA, CAR, LAP, NET, PLAYER, STRIKE } from '../config/game';
-import { ABILITIES, UPGRADES, type AbilityId } from '../config/upgrades';
+import { ARENA, CAR, LAP, NET, PAD, PLAYER, STRIKE } from '../config/game';
+import { ABILITIES, UPGRADES, upgradeDef, type AbilityId } from '../config/upgrades';
 import { Frame, Live, hazDist, instantiate, sampleAll, type Running, type SampleCtx } from '../attacks';
 import { clamp, hypot, lerp, lerpAngle, TAU, wrapAngle } from '../core/math';
 import type { PlayerInfo, RunPhase, RunSummary, Vec } from '../core/types';
 import { FLAG, type BossState, type CarWire, type DmgWire, type Msg, type PState } from '../net/messages';
 import { BossPath } from './bossPath';
-import { baseStats, bumpCars, newCar, repel, stepCar, type Bounds, type Car, type CarInput, type CarStats } from './car';
+import { baseStats, buildStats, bumpCars, newCar, repel, stepCar, type Bounds, type Car, type CarInput, type CarStats } from './car';
 import { emitEnt, receiveEnts, type EntView } from './ents';
 
 /** Things that happened, for visuals, UI and sound. */
@@ -26,6 +26,8 @@ export type GameEvent =
   | { e: 'lap'; id: string; body: number }
   | { e: 'wall'; x: number; y: number; power: number }
   | { e: 'ability'; id: AbilityId }
+  /** A ring of a player's colour growing to `r` (Ctrl+Z where it left and landed, System Restore's reach). */
+  | { e: 'pulse'; id: string; x: number; y: number; r: number }
   | { e: 'picked'; n: number; of: number }
   | { e: 'deny'; why: string };
 
@@ -80,6 +82,10 @@ export class Client {
   /** Per boss body: the angle driven around it so far, how far it went each way since the last lap, and the last bearing. */
   private orbit: { at: number; lo: number; hi: number; last: number | null }[] = [];
   private shovedAt = 0;
+  /** Where the car was, for Ctrl+Z: one entry a frame, as far back as it can go. */
+  private past: { t: number; x: number; y: number; vx: number; vy: number; a: number; ux: number; uy: number; hp: number }[] = [];
+  /** The last moment HP went down, for a regeneration. */
+  private hurtAt = 0;
   taken: string[] = [];
   /** Everybody's upgrades as the host last sent them (the own list is `taken`, which is ahead during a pick). */
   takenBy: Record<string, string[]> = {};
@@ -164,6 +170,12 @@ export class Client {
         this.on({ e: 'bump', x: this.car.x, y: this.car.y, power: hypot(m.x, m.y) });
         break;
       }
+      case 'heal': {
+        const def = ABILITIES.restore;
+        this.on({ e: 'pulse', id: from, x: m.x, y: m.y, r: def.reach! });
+        if (this.state === 'alive' && hypot(this.car.x - m.x, this.car.y - m.y) <= def.reach!) this.hp = Math.min(this.stats.maxHp, this.hp + m.hp);
+        break;
+      }
       case 'snap':
         this.bossHp = m.hp;
         this.clouds = m.cl.map(([id, x, y, fade, prog, from]) => ({ id, x, y, fade, prog, from: from ?? -Math.PI / 2 }));
@@ -196,6 +208,7 @@ export class Client {
     const i = Math.max(0, this.roster.findIndex((p) => p.id === this.selfId));
     const a = (i / Math.max(1, this.roster.length)) * TAU + Math.PI * 0.8;
     this.car = newCar(ARENA.w / 2 + Math.cos(a) * 130, ARENA.h / 2 + Math.sin(a) * 80, a + Math.PI / 2);
+    this.past.length = 0;
     this.state = 'alive';
     for (const r of this.remotes.values()) r.state = 'alive';
   }
@@ -209,6 +222,7 @@ export class Client {
         this.hp = by ? Math.round(this.stats.maxHp * PLAYER.reviveHp) : this.stats.maxHp;
         this.invuln = PLAYER.reviveIframes;
         for (const o of this.orbit) o.last = null; // it did not drive here
+        this.past.length = 0;
       }
       this.state = s;
     } else {
@@ -241,17 +255,18 @@ export class Client {
     if (u.ability) { this.ability = u.ability; this.abilityCd = 0; }
     this.send({ m: 'pick', i }, 'host');
   }
-  private recalc() {
-    const s = baseStats(PLAYER.maxHp, PLAYER.iframes);
-    for (const id of this.taken) {
-      const m = UPGRADES.find((q) => q.id === id)?.mod;
-      if (!m) continue;
-      for (const k of Object.keys(m) as (keyof typeof m)[]) {
-        if (k === 'maxHp' || k === 'iframes') s[k] += m[k]!; else s[k] *= m[k]!;
-      }
-    }
-    this.stats = s;
+  /** Lab: this exact list of upgrades, at once. The ability is the last one in it; HP keeps its share. */
+  setBuild(taken: string[]) {
+    const share = this.hp / this.stats.maxHp;
+    this.taken = [...taken];
+    this.recalc();
+    this.hp = Math.max(1, Math.round(this.stats.maxHp * share));
+    const ab = taken.map((id) => upgradeDef(id)?.ability).filter(Boolean).at(-1) ?? null;
+    if (ab !== this.ability) { this.ability = ab; this.abilityCd = this.abilityOn = 0; }
   }
+  /** Lab: the ability is ready again. */
+  rechargeAbility() { this.abilityCd = 0; }
+  private recalc() { this.stats = buildStats(this.taken); }
 
   // ------------------------------------------------------------ frame
   update(now: number, dt: number, input: CarInput) {
@@ -269,6 +284,8 @@ export class Client {
 
     if (this.state === 'alive') {
       this.drive(dt, this.autopilot ? this.circle() : input);
+      this.remember(now);
+      if (this.stats.regen && this.phase === 'fight' && now - this.hurtAt >= PLAYER.regenDelay) this.hp = Math.min(this.stats.maxHp, this.hp + this.stats.regen * dt);
       if (this.phase === 'fight') {
         this.lap();
         // A strike lasts STRIKE.live: on a slow frame it could fall between two looks, so the moments in between are looked at too.
@@ -301,10 +318,13 @@ export class Client {
     const solid = !ghost && (this.phase === 'fight' || this.phase === 'intro');
     let deep = 0, body = 0;
     this.acc = Math.min(this.acc + dt, 0.25);
+    const aim = input.aim, step = { ...input };
     while (this.acc >= STEP) {
       this.acc -= STEP;
+      // A stick shows where to go: the wheel turns towards it, the less the closer the nose is.
+      if (aim !== undefined) step.steer = clamp(wrapAngle(aim - c.a) * PAD.aimGain, -1, 1);
       this.frame.pushAt(c.x, c.y, this.push);
-      this.distance += stepCar(c, input, this.stats, STEP, HARD, ghost ? [] : this.frame.solids, this.push, ev);
+      this.distance += stepCar(c, step, this.stats, STEP, HARD, ghost ? [] : this.frame.solids, this.push, ev);
       if (solid) for (let i = 0; i < this.paths.length; i++) { const k = repel(c, this.bossAt(i, this.now), STEP); if (k > deep) { deep = k; body = i; } }
     }
     if (ev.boosted > 0) this.on({ e: 'boost', id: this.selfId, x: c.x, y: c.y, power: ev.boosted });
@@ -361,6 +381,14 @@ export class Client {
     return { steer: hypot(dx, dy) > 85 ? clamp(off * 2, -1, 1) : 0.45, drift: false, ability: false };
   }
 
+  /** Ctrl+Z: where the car was, kept as far back as it can go and not further. */
+  private remember(now: number) {
+    if (this.ability !== 'rewind') { this.past.length = 0; return; }
+    const c = this.car, back = ABILITIES.rewind.back! + 0.2;
+    this.past.push({ t: now, x: c.x, y: c.y, vx: c.vx, vy: c.vy, a: c.a, ux: c.ux, uy: c.uy, hp: this.hp });
+    while (this.past.length && this.past[0].t < now - back) this.past.shift();
+  }
+
   /** 0..1, 1 = the ability can be used. */
   get abilityReady() { return 1 - this.abilityCd / this.abilityFull; }
   private useAbility() {
@@ -369,14 +397,36 @@ export class Client {
     const def = ABILITIES[this.ability], c = this.car;
     this.abilityCd = this.abilityFull = (def.cooldown + (def.perMate ?? 0) * Math.max(0, this.roster.length - 1)) * this.stats.abilityCd;
     this.abilityOn = def.duration;
-    if (this.ability === 'ebrake') {
-      c.a = wrapAngle(c.a + Math.PI);
-      c.boost = CAR.boost * this.stats.boost;
-      const v = CAR.speed * this.stats.speed + c.boost * 0.5;
-      c.vx = Math.cos(c.a) * v; c.vy = Math.sin(c.a) * v;
-      this.invuln = Math.max(this.invuln, def.duration);
+    if (def.dash) {
+      // Along the heading, like a small drift boost that does not need a drift.
+      c.boost = Math.max(c.boost, def.dash);
+      c.vx += Math.cos(c.a) * def.dash; c.vy += Math.sin(c.a) * def.dash;
     }
     if (this.ability === 'wipe') { this.invuln = Math.max(this.invuln, def.duration); this.send({ m: 'wipe' }, 'host'); }
+    if (this.ability === 'rewind') {
+      // The oldest place within `back` seconds: right after a revive there is less to go back to.
+      const p = this.past.find((q) => q.t >= this.now - def.back!) ?? this.past[0];
+      if (p) {
+        this.on({ e: 'pulse', id: this.selfId, x: c.x, y: c.y, r: 14 });
+        Object.assign(c, { x: p.x, y: p.y, vx: p.vx, vy: p.vy, a: p.a, ux: p.ux, uy: p.uy, boost: 0, charge: 0, drifting: false });
+        this.hp = Math.max(this.hp, p.hp);
+        this.past.length = 0;
+        for (const o of this.orbit) o.last = null; // it did not drive back round the boss
+        this.on({ e: 'pulse', id: this.selfId, x: c.x, y: c.y, r: 20 });
+      }
+      this.invuln = Math.max(this.invuln, def.duration);
+    }
+    if (this.ability === 'brake') {
+      // Only the momentum: the car speeds up again at once, as after any slowdown.
+      c.boost = 0; c.ux = c.uy = 0;
+      const k = Math.min(1, (CAR.speed * this.stats.speed * def.slow!) / Math.max(1, hypot(c.vx, c.vy)));
+      c.vx *= k; c.vy *= k;
+    }
+    if (this.ability === 'restore') {
+      this.hp = Math.min(this.stats.maxHp, this.hp + def.heal!);
+      this.on({ e: 'pulse', id: this.selfId, x: c.x, y: c.y, r: def.reach! });
+      this.send({ m: 'heal', x: Math.round(c.x), y: Math.round(c.y), hp: def.heal! }, 'all');
+    }
     this.on({ e: 'ability', id: this.ability });
   }
 
@@ -394,6 +444,7 @@ export class Client {
       if (this.invuln > 0) continue;
       if (shield) { this.abilityOn = 0; this.invuln = this.stats.iframes; this.logDmg(h.src, h.dmg, 2); this.on({ e: 'hit', x: c.x, y: c.y, shield: true }); continue; }
       this.hp -= h.dmg;
+      this.hurtAt = this.now;
       this.hits++;
       this.invuln = this.stats.iframes;
       this.onDamage?.(h.src, h.dmg);
@@ -403,6 +454,7 @@ export class Client {
     }
     if (drain && !shield && this.invuln <= 0) {
       this.hp -= drain * dt;
+      this.hurtAt = this.now;
       this.onDamage?.(drainSrc, drain * dt);
       this.logDmg(drainSrc, drain * dt, 1);
       this.on({ e: 'drain' });

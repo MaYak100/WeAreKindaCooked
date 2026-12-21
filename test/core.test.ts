@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ABILITIES } from '../src/config/upgrades';
 import { CODE, Frame, Live, Tele, fieldGain, hazDist, instantiate, TEMPO, resolveKnobs, sampleAll, type Atk, type SampleCtx } from '../src/attacks';
 import { TAU, surge } from '../src/attacks/util';
 import { BOSSES, BOSS_IDS } from '../src/config/bosses';
@@ -730,14 +731,15 @@ expect(DIFFICULTY.holds(2, { mul: 1, shift: -9 })).toBeCloseTo(2 * DIFFICULTY.wi
     step(true); step();
     expect(wiped).toEqual(['h']);
     expect(client.running).toHaveLength(0);
-    expect(client.abilityCd).toBeGreaterThan(19.8);
-    expect(client.abilityCd).toBeLessThanOrEqual(20);
-    // 10 s more for every friend.
+    const W = ABILITIES.wipe;
+    expect(client.abilityCd).toBeGreaterThan(W.cooldown - 0.2);
+    expect(client.abilityCd).toBeLessThanOrEqual(W.cooldown);
+    // More for every friend.
     client.abilityCd = 0;
     host.addPlayer('b', 'b', 1);
     step(); step(true);
-    expect(client.abilityCd).toBeGreaterThan(29.8);
-    expect(client.abilityCd).toBeLessThanOrEqual(30);
+    expect(client.abilityCd).toBeGreaterThan(W.cooldown + W.perMate! - 0.2);
+    expect(client.abilityCd).toBeLessThanOrEqual(W.cooldown + W.perMate!);
   });
   it('an attack is not much longer than what it shows', () => {
     const f = new Frame(), men = [{ id: 'a', x: 100, y: 60, vx: 80, vy: 0, a: 0 }];

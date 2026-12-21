@@ -1,16 +1,35 @@
-import { BOSS, CAR, GRAVITY } from '../config/game';
+import { BOSS, CAR, GRAVITY, PLAYER } from '../config/game';
+import { upgradeDef } from '../config/upgrades';
 import { clamp01, damp, hypot, wrapAngle } from '../core/math';
 
 /** Per-player numbers after upgrades. */
 export interface CarStats {
   maxHp: number; speed: number; grip: number; turn: number; boost: number; charge: number;
-  iframes: number; abilityCd: number; hitbox: number;
+  iframes: number; abilityCd: number; hitbox: number; drift: number; gravity: number; regen: number;
 }
 export const baseStats = (maxHp: number, iframes: number): CarStats => ({
-  maxHp, speed: 1, grip: 1, turn: 1, boost: 1, charge: 1, iframes, abilityCd: 1, hitbox: 1,
+  maxHp, speed: 1, grip: 1, turn: 1, boost: 1, charge: 1, iframes, abilityCd: 1, hitbox: 1, drift: 1, gravity: 1, regen: 0,
 });
+/** Additions, the rest multiply. */
+const ADDED = new Set<keyof CarStats>(['maxHp', 'iframes', 'regen']);
+/** The stats of a run's list of upgrades. Every next copy of one with `fade` does that share of what the one before did. */
+export function buildStats(taken: readonly string[]): CarStats {
+  const s = baseStats(PLAYER.maxHp, PLAYER.iframes), seen = new Map<string, number>();
+  for (const id of taken) {
+    const u = upgradeDef(id);
+    if (!u?.mod) continue;
+    const n = seen.get(id) ?? 0, k = (u.fade ?? 1) ** n;
+    seen.set(id, n + 1);
+    for (const key of Object.keys(u.mod) as (keyof CarStats)[]) {
+      const m = u.mod[key as keyof typeof u.mod]!;
+      if (ADDED.has(key)) s[key] += m * k; else s[key] *= 1 + (m - 1) * k;
+    }
+  }
+  return s;
+}
 
-export interface CarInput { steer: number; drift: boolean; ability: boolean }
+/** `aim`: a stick held in some direction, the heading wanted (rad, screen). The client turns it into `steer`. */
+export interface CarInput { steer: number; drift: boolean; ability: boolean; aim?: number }
 
 export interface Bounds { l: number; t: number; r: number; b: number }
 export interface Solid { x: number; y: number; hw: number; hh: number }
@@ -64,7 +83,7 @@ export function stepCar(
   const grip = (c.drifting ? CAR.driftGrip : CAR.grip) * s.grip;
   const lost = Math.abs(lat) * damp(grip, dt);
   lat *= Math.exp(-grip * dt);
-  const target = CAR.speed * s.speed * (c.drifting ? CAR.driftSpeed : 1) + c.boost;
+  const target = CAR.speed * s.speed * (c.drifting ? CAR.driftSpeed * s.drift : 1) + c.boost;
   along += lost * CAR.slideKeep;
   along += (target - along) * damp(CAR.accel, dt);
   c.boost *= Math.exp(-CAR.boostDecay * dt);
@@ -73,8 +92,8 @@ export function stepCar(
 
   const driven = hypot(c.vx, c.vy) * dt;
   // Gravity speeds the car up little by little and lets go just as slowly.
-  c.ux += ((push.ax ?? 0) - c.ux * GRAVITY.drag) * dt;
-  c.uy += ((push.ay ?? 0) - c.uy * GRAVITY.drag) * dt;
+  c.ux += ((push.ax ?? 0) * s.gravity - c.ux * GRAVITY.drag) * dt;
+  c.uy += ((push.ay ?? 0) * s.gravity - c.uy * GRAVITY.drag) * dt;
   c.x += (c.vx + push.x + c.ux) * dt;
   c.y += (c.vy + push.y + c.uy) * dt;
 

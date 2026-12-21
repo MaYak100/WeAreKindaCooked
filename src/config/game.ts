@@ -34,6 +34,12 @@ export const CAR = {
   carRestitution: 0.75,
 };
 
+/**
+ * Gamepad. The stick is the direction to drive in, not a steering wheel: past `dead` (0..1 of its travel) it sets the heading wanted,
+ * and the wheel turns by `aimGain` per radian the nose is off (2.2: full lock from 26 degrees off). The d-pad still steers left and right.
+ */
+export const PAD = { dead: 0.35, aimGain: 2.2 };
+
 export const PLAYER = {
   maxHp: 100,
   /** Standard hit: three hits kill a fresh car. */
@@ -50,6 +56,8 @@ export const PLAYER = {
   maxPlayers: 4,
   /** At or below this HP one more standard hit kills: the HP bar blinks and the sticker shows a folded corner. */
   lowHp: 34,
+  /** Seconds without losing HP before a regeneration (Garbage Collection) starts. */
+  regenDelay: 4,
 };
 
 /**

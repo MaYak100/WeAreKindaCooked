@@ -9,7 +9,7 @@ TypeScript, Vite, Phaser 4, WebRTC through Trystero. No game server.
 
 | | Keyboard | Gamepad |
 |---|---|---|
-| Steer | A / D or arrows | stick or d-pad |
+| Steer | A / D or arrows | stick points where to go (`PAD`), d-pad turns |
 | Drift (hold), boost (release) | Space, Shift or S | A, RB or RT |
 | Ability | E, Enter, Q or W | X, B, LB or LT |
 | Pick an upgrade | 1 / 2 / 3, mouse, or steer + Space | stick + A |
@@ -21,7 +21,9 @@ tight laps pay best. The boss is not a wall, it gently eases viruses out (`BOSS.
 cut through. Touching it is fine, only its very middle (`LAP.core`, 14 px) does not count. Holding one key next to it farms nothing: the push
 throws you out after a lap or two.
 
-**Wiping the screen.** A new third of the boss's HP does not clear the attacks. The ability *Format C:* does: 20 s of recharge, +10 s per friend.
+**Wiping the screen.** A new third of the boss's HP does not clear the attacks. The ability *Format C:* does: 30 s of recharge, +15 s per friend.
+
+**Upgrades.** Passives and the six abilities are data in `src/config/upgrades.ts`; candidates that only the lab offers are `UPGRADE_DRAFTS` there.
 
 A dead friend is a pile of paper scraps: drive a full circle around it to bring them back. It is counted like a lap around the boss:
 either way, at any distance inside the dashed area (`CLOUD.radius`, 90 px), and turning back takes nothing away. The lap starts

@@ -5,6 +5,7 @@ import { SKIN_DEFAULT, type SkinId } from '../config/skins';
 import { TAU, clamp, clamp01, hypot, lerp } from '../core/math';
 import type { BossId } from '../core/types';
 import type { Client, GameEvent } from '../sim/client';
+import { buildStats } from '../sim/car';
 import { FLAG } from '../net/messages';
 import { Fx } from './fx';
 import { HazardPainter } from './hazards';
@@ -75,6 +76,10 @@ export class GameScene extends Phaser.Scene {
   /** The boss swells for a moment when it pushes somebody away. */
   private shoved = { body: 0, t: 0 };
   private rings: { body: number; color: number; t: number }[] = [];
+  /** Rings of a player's colour where an ability acted (GameEvent 'pulse'). */
+  private pulses: { x: number; y: number; r: number; color: number; t: number }[] = [];
+  /** How big each virus is drawn: its hitbox, from the upgrades the host last sent (Archived makes it smaller). */
+  private sizes = new Map<string, { key: string; k: number }>();
   private viruses = new Map<string, VirusPieces>();
   /** Desktop units over everything, last camera: the Recycle Bin and the boss halves flying to it (no window clips them). */
   private fly!: Phaser.Cameras.Scene2D.Camera;
@@ -260,6 +265,7 @@ export class GameScene extends Phaser.Scene {
       case 'wall': fx.shake(Math.min(0.25, e.power / 600)); break;
       case 'boost': this.look(e.id).pop = 0.9; break;
       case 'ability': this.look(me).pop = 1; break;
+      case 'pulse': this.pulses.push({ x: e.x, y: e.y, r: e.r, color: PLAYER_COLORS[this.colorOf(e.id)].main, t: 0 }); break;
       case 'clear': {
         // A wiped screen: the red sheets are torn where they were.
         if (!e.by) break;
@@ -493,6 +499,12 @@ export class GameScene extends Phaser.Scene {
   /** A finished lap: one small ring of the player's colour, once. Nothing while circling: three players may do it all the time. */
   private drawLaps(c: Client, dt: number) {
     const g = this.under;
+    this.pulses = this.pulses.filter((q) => (q.t += dt) < 0.4);
+    for (const q of this.pulses) {
+      const u = q.t / 0.4;
+      g.lineStyle(3.2 * (1 - u), q.color, 1);
+      g.strokeCircle(q.x, q.y, q.r * (1 - (1 - u) ** 3));
+    }
     this.rings = this.rings.filter((q) => (q.t += dt) < 0.32);
     for (const q of this.rings) {
       const b = c.bossAt(q.body, c.now), u = q.t / 0.32, out = 1 - (1 - u) ** 2;
@@ -553,7 +565,7 @@ export class GameScene extends Phaser.Scene {
       if (drifting || boost) { k.trail.unshift({ x, y }); if (k.trail.length > 16) k.trail.length = 16; } else if (k.trail.length) k.trail.length = Math.max(0, k.trail.length - 2);
       this.ribbon(k.trail, boost ? 12 : 8, col.dark);
 
-      const scale = 1 + Math.sin(k.pop * Math.PI) * 0.22 - (drifting ? 0.05 : 0), alpha = ghost ? 0.4 : 1, hurt = inv && !ghost && c.phase === 'fight' && Math.floor(t * 12) % 2 === 0;
+      const size = this.sizeOf(c, p.id), scale = (1 + Math.sin(k.pop * Math.PI) * 0.22 - (drifting ? 0.05 : 0)) * size, alpha = ghost ? 0.4 : 1, hurt = inv && !ghost && c.phase === 'fight' && Math.floor(t * 12) % 2 === 0;
       const hp = self ? c.hp : r!.hp, max = self ? c.stats.maxHp : r!.maxHp;
       // One more hit kills: the sticker itself is damaged, like a boss in its second phase. A plain state swap.
       const low = hp <= PLAYER.lowHp;
@@ -567,8 +579,37 @@ export class GameScene extends Phaser.Scene {
       if (drifting && charge > 0.12) { f.lineStyle(2.4, PAL.ink0, 0.8); f.beginPath(); f.arc(x, y, 13, Math.PI * 0.2, Math.PI * 0.8); f.strokePath(); f.lineStyle(2.4, charge > 0.97 ? PAL.white : col.main, 1); f.beginPath(); f.arc(x, y, 13, Math.PI * 0.8 - Math.PI * 0.6 * charge, Math.PI * 0.8); f.strokePath(); }
       // HP appears over a virus only when it is hurt.
       if (hp < max) { const w = 20; f.fillStyle(PAL.ink0, 1); f.fillRect(x - w / 2 - 1, y - 18, w + 2, 4.4); f.fillStyle(low && Math.floor(t * 5) % 2 ? PAL.white : col.main, 1); f.fillRect(x - w / 2, y - 17, (w * Math.max(0, hp)) / max, 2.4); }
-      if (self && (c.phase === 'intro' || c.roster.length > 1)) { const o = y - 23 + Math.sin(t * 5); f.fillStyle(PAL.white, 1); f.fillTriangle(x - 3.4, o - 3, x + 3.4, o - 3, x, o + 1.4); }
+      if (self && (c.phase === 'intro' || c.roster.length > 1 || c.ability)) this.drawPointer(c, x, y, t, dt, size);
     }
+  }
+  private ptrPop = 0;
+  private ptrReady = true;
+  /**
+   * The own virus: a small flat white arrow just ahead of its nose, pointing where it looks. With an ability it is the recharge too:
+   * grey once used, filling with white from the base to the tip, and a small swell when it is ready again.
+   */
+  private sizeOf(c: Client, id: string): number {
+    if (id === c.selfId) return c.stats.hitbox;
+    const taken = c.takenBy[id] ?? [], key = taken.join(), got = this.sizes.get(id);
+    if (got?.key === key) return got.k;
+    const k = buildStats(taken).hitbox;
+    this.sizes.set(id, { key, k });
+    return k;
+  }
+  private drawPointer(c: Client, x: number, y: number, t: number, dt: number, size: number) {
+    const q = c.car, a = q.a, ready = c.ability ? clamp01(c.abilityReady) : 1;
+    if (ready >= 1 && !this.ptrReady) this.ptrPop = 1;
+    this.ptrReady = ready >= 1;
+    this.ptrPop = Math.max(0, this.ptrPop - dt / 0.35);
+    const k = 1 + Math.sin(this.ptrPop * Math.PI) * 0.4, d = 16 * (0.4 + 0.6 * size) + Math.sin(t * 5) * 0.6, len = 3.8 * k, w = 4.2 * k;
+    const ux = Math.cos(a), uy = Math.sin(a), bx = x + ux * d, by = y + uy * d;
+    const x1 = bx - uy * w, y1 = by + ux * w, x2 = bx + uy * w, y2 = by - ux * w, tx = bx + ux * len, ty = by + uy * len, f = this.carFx;
+    f.fillStyle(PAL.ink0, 0.55); f.fillTriangle(x1 + 1.2, y1 + 1.2, x2 + 1.2, y2 + 1.2, tx + 1.2, ty + 1.2);
+    if (ready >= 1) { f.fillStyle(PAL.white, 1); f.fillTriangle(x1, y1, x2, y2, tx, ty); return; }
+    f.fillStyle(PAL.grey, 1); f.fillTriangle(x1, y1, x2, y2, tx, ty);
+    if (ready <= 0) return;
+    const p1x = x1 + (tx - x1) * ready, p1y = y1 + (ty - y1) * ready, p2x = x2 + (tx - x2) * ready, p2y = y2 + (ty - y2) * ready;
+    f.fillStyle(PAL.white, 1); f.fillTriangle(x1, y1, x2, y2, p2x, p2y); f.fillTriangle(x1, y1, p2x, p2y, p1x, p1y);
   }
   private ribbon(pts: { x: number; y: number }[], w: number, color: number) {
     const g = this.under, n = pts.length;

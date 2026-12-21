@@ -290,7 +290,7 @@ export class Host {
       // Over and over: wait for the end (endless ones are cut after a while), a short breath, again.
       if (!this.running.length && !lab.at) lab.at = now + 0.9;
       if (this.running.length && now > lab.cut) { this.clearAll([]); lab.at = now + 0.6; }
-      if (lab.at && now >= lab.at) { lab.at = 0; lab.cut = now + 22; this.director!.castOnly(dh, lab.move!, lab.intensity, lab.size); }
+      if (lab.at && now >= lab.at && lab.move) { lab.at = 0; lab.cut = now + 22; this.director!.castOnly(dh, lab.move, lab.intensity, lab.size); }
     } else if (lab && this.hp <= 0) {
       // The boss is dead: the same fight from the beginning.
       const { focusFree, window } = this.director!;

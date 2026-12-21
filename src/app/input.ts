@@ -1,3 +1,5 @@
+import { PAD } from '../config/game';
+import { hypot } from '../core/math';
 import type { CarInput } from '../sim/car';
 
 const LEFT = ['KeyA', 'ArrowLeft'], RIGHT = ['KeyD', 'ArrowRight'];
@@ -33,7 +35,7 @@ export class Input {
 
   read(): CarInput {
     const has = (k: string[]) => k.some((c) => this.down.has(c));
-    let steer = (has(RIGHT) ? 1 : 0) - (has(LEFT) ? 1 : 0), drift = has(DRIFT), ability = has(ABILITY) || ABILITY.some((c) => this.tapped.has(c));
+    let steer = (has(RIGHT) ? 1 : 0) - (has(LEFT) ? 1 : 0), drift = has(DRIFT), ability = has(ABILITY) || ABILITY.some((c) => this.tapped.has(c)), aim: number | undefined;
     this.tapped.clear();
     for (const p of navigator.getGamepads?.() ?? []) {
       if (!p?.connected) continue;
@@ -43,13 +45,16 @@ export class Input {
       if (r && !this.pad.r) this.onNav(1);
       if (ok && !this.pad.ok) this.onNav(0);
       this.pad = { l, r, ok };
-      const s = b(14) ? -1 : b(15) ? 1 : Math.abs(ax) > 0.18 ? Math.sign(ax) * Math.min(1, (Math.abs(ax) - 0.18) / 0.62) : 0;
-      if (s || b(0) || b(2)) this.device = 'pad';
-      if (s) steer = s;
+      // The d-pad turns left and right; the stick points where to go (PAD).
+      const dp = b(14) ? -1 : b(15) ? 1 : 0, ay = p.axes[1] ?? 0, held = hypot(ax, ay) > PAD.dead;
+      if (dp || held || b(0) || b(2)) this.device = 'pad';
+      if (dp) steer = dp;
+      else if (held) aim = Math.atan2(ay, ax);
       drift ||= b(0) || b(5) || b(7);
       ability ||= b(2) || b(1) || b(4) || b(6);
       break;
     }
-    return { steer, drift, ability };
+    // Keys win over a stick that is held at the same time.
+    return { steer, drift, ability, aim: steer ? undefined : aim };
   }
 }

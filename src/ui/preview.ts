@@ -169,7 +169,7 @@ switch (state) {
     break;
   case 'upgrade': {
     runHud();
-    const pick = [UPGRADES[0], UPGRADES[11], UPGRADES[3]];
+    const pick = ['ram', 'cron', 'turn'].map((id) => UPGRADES.find((u) => u.id === id)!);
     ui.showUpgrades(pick.map((u) => ({ id: u.id, name: u.name, desc: u.desc, tag: u.tag, glyph: u.glyph })), 12);
     ui.setPickStatus(1, 3);
     if (q.has('pick')) setTimeout(() => ui.navUpgrade(1), 1500), setTimeout(() => ui.navUpgrade(0), 2000);

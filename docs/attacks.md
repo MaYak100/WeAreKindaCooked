@@ -166,6 +166,11 @@ one entry (29 shared + 38 of the bosses' own), its versions for other bosses are
 *Скопировать новое* puts on the clipboard everything that changed since the last copy (`sent` in the file keeps track). `node tools/lab.mjs`
 checks the lab itself and saves nothing to the file.
 
+*Пассивки и абилки*, a folding section at the top of the panel, puts any build on the virus at once (`Client.setBuild`), kept between visits
+(`localStorage` key `wakc-lab-build`): a click adds one more of a passive up to its max and then none, an ability replaces the other one.
+*Перезарядить* makes the ability ready, *Пустая арена* plays no attack at all. Candidate upgrades (`UPGRADE_DRAFTS` in `src/config/upgrades.ts`)
+are offered only there; the game never deals them.
+
 The author's notes word for word and what was changed after each batch are in `feedback/history.md`: add every new batch there.
 
 ## Balance tools
