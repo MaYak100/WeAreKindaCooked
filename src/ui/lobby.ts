@@ -1,4 +1,4 @@
-import { SKINS } from '../config/skins';
+import type { Look } from '../config/skins';
 import { T } from '../text';
 import type { PlayerInfo } from '../core/types';
 import type { UiCallbacks } from './api';
@@ -7,7 +7,7 @@ import { loader } from './connecting';
 import { h, setPlayerVars, txt } from './dom';
 import { rand } from './motion';
 import type { Screen } from './screen';
-import { Slip, playSound, slip, slipButton } from './slip';
+import { Slip, slip, slipButton } from './slip';
 
 export interface LobbyOpts {
   code: string | null; link: string | null; players: PlayerInfo[]; selfId: string; isHost: boolean; maxPlayers: number;
@@ -22,7 +22,7 @@ interface Seat {
   tag?: HTMLElement;
 }
 
-export function createLobby(cb: UiCallbacks): Screen<LobbyOpts> {
+export function createLobby(cb: UiCallbacks, wardrobe: (look: Look, taken: () => number[]) => void): Screen<LobbyOpts> {
   const el = h('div', 'screen screen-lobby');
   let entered = false;
   let o: LobbyOpts | null = null;
@@ -63,20 +63,17 @@ export function createLobby(cb: UiCallbacks): Screen<LobbyOpts> {
 
   function fillSeat(seat: Seat, p: PlayerInfo, animate: boolean) {
     const card = slip({ paper: 'white', cls: 'seat-card', cut: 8, maxTilt: 3, sticker: true });
-    const av = virusAvatar(p.color, p.skin, 110, 'seat-av');
+    const av = virusAvatar(p, 110, 'seat-av av--front');
     const name = h('span', 'seat-name');
     const tag = h('span', 'seat-tag');
-    // The own card has arrows: try on another skin while waiting.
-    const turn = (d: number) => {
-      const b = h('button', 'seat-arrow', { type: 'button', 'aria-label': d < 0 ? T().prevSkin : T().nextSkin, title: T().anotherSkin }, d < 0 ? '<' : '>');
-      b.addEventListener('click', () => {
-        const worn = o?.players.find((q) => q.id === p.id)?.skin, i = SKINS.findIndex((s) => s.id === worn);
-        playSound('press');
-        cb.onSkin(SKINS[(i + d + SKINS.length) % SKINS.length].id);
+    card.face.append(av.el, name, tag);
+    if (o?.selfId === p.id) { // the whole own card opens the wardrobe; the button in it says so and takes the keyboard
+      card.face.append(slipButton(T().wd.enter, { paper: 'white', size: 'small', tilt: -1.5, cls: 'wd-enter' }).root);
+      card.root.addEventListener('click', () => {
+        const me = o?.players.find((q) => q.id === p.id);
+        if (me) wardrobe(me, () => (o?.players ?? []).filter((q) => q.id !== p.id).map((q) => q.color));
       });
-      return b;
-    };
-    card.face.append(o?.selfId === p.id ? h('div', 'seat-look', null, turn(-1), av.el, turn(1)) : av.el, name, tag);
+    }
     seat.el.append(card.root);
     Object.assign(seat, { id: p.id, card, av, name, tag });
     updateSeat(seat, p);
@@ -87,7 +84,7 @@ export function createLobby(cb: UiCallbacks): Screen<LobbyOpts> {
     const self = o?.selfId === p.id;
     txt(seat.name!, p.name || 'virus');
     seat.name!.title = p.name;
-    seat.av!.setLook(p.color, p.skin);
+    seat.av!.setLook(p);
     setPlayerVars(seat.card!.root, p.color);
     const tag = [p.host ? T().hostTag : '', self ? T().youTag : ''].filter(Boolean).join(' · ');
     txt(seat.tag!, tag);

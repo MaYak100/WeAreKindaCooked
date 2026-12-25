@@ -7,8 +7,6 @@ export const EN = {
   // --- menu ---
   name: 'Name',
   namePlaceholder: 'your name',
-  virusColour: 'Virus colour',
-  virusSkin: 'Virus skin',
   solo: 'Solo',
   host: 'Host',
   join: 'Join',
@@ -30,6 +28,8 @@ export const EN = {
   soundOn: 'Sound on',
   soundOff: 'Sound off',
   mute: 'Mute sound',
+  arrow: 'Arrow',
+  arrows: { look: 'Where you look', move: 'Where you go', above: 'Above you' },
 
   // --- guide ---
   gotIt: 'Got it',
@@ -61,14 +61,30 @@ export const EN = {
   copyHint: 'click to copy the invite link',
   copied: 'link copied',
   freeSeat: 'free seat',
-  prevSkin: 'Previous skin',
-  nextSkin: 'Next skin',
-  anotherSkin: 'another skin',
   hostTag: 'host',
   youTag: 'you',
   start: 'Start',
   waitHost: 'waiting for the host',
   leave: 'Leave',
+
+  // --- wardrobe ---
+  wd: {
+    enter: 'Change look',
+    title: 'Wardrobe',
+    scripts: 'Scripts',
+    done: 'Done',
+    tabs: { skin: 'Shape', color: 'Colour', eyes: 'Eyes' },
+    archive: { skin: 'Random shape', color: 'Random colour', eyes: 'Random eyes' },
+    open: 'Open',
+    lack: (n: number) => `${n} short`,
+    all: 'All collected',
+    locked: 'Not found yet',
+    taken: (name: string) => `${name}: taken in this room`,
+    notSaved: 'This browser does not let the game save anything',
+    wear: 'Wear',
+    again: 'Once more',
+    back: 'Back',
+  },
 
   // --- intro buttons ---
   powerOn: 'Power on',
@@ -110,6 +126,7 @@ export const EN = {
   colHits: 'hits',
   colDeleted: 'deleted',
   colRevives: 'revives',
+  scripts: 'scripts',
   backToLobby: 'Back to lobby',
   thousand: 'k',
   million: 'M',

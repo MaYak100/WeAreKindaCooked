@@ -1,4 +1,4 @@
-import type { SkinId } from '../config/skins';
+import { sameLook, type Look } from '../config/skins';
 import { EASE_IN, reduced } from '../ui/motion';
 import { CHASE_END, chase } from './chase';
 import { crewOf } from './crew';
@@ -14,13 +14,13 @@ export class Backdrop {
   private timer = 0;
   private raf = 0;
 
-  constructor(private color: number, private skin: SkinId) {
+  constructor(private look: Look) {
     Object.assign(this.cv.style, { position: 'fixed', inset: '0', width: '100%', height: '100%', zIndex: '4', visibility: 'hidden' });
     document.body.append(this.cv);
     addEventListener('resize', () => { if (this.on) { this.size(); this.draw(); } });
   }
   private size() { fitScreen(this.cv, innerWidth, innerHeight, devicePixelRatio || 1); }
-  private draw() { onScreen(this.c, this.cv.width, this.cv.height, () => chase().draw(this.c, crewOf(this.color, this.skin), CHASE_END, { shut: this.shut, pop: this.pop })); }
+  private draw() { onScreen(this.c, this.cv.width, this.cv.height, () => chase().draw(this.c, crewOf(this.look), CHASE_END, { shut: this.shut, pop: this.pop })); }
 
   show() {
     if (this.on) return;
@@ -39,9 +39,9 @@ export class Backdrop {
     const gone = () => { if (!this.on) this.cv.style.visibility = 'hidden'; };
     this.cv.animate(reduced() ? [{ opacity: 1 }, { opacity: 0 }] : [{ transform: 'none' }, { transform: 'translateY(-118%) rotate(-5deg)' }], { duration: reduced() ? 160 : 420, easing: EASE_IN }).finished.then(gone, gone);
   }
-  setLook(color: number, skin: SkinId) {
-    if (color === this.color && skin === this.skin) return;
-    this.color = color; this.skin = skin;
+  setLook(look: Look) {
+    if (sameLook(look, this.look)) return;
+    this.look = { ...look };
     if (!this.on) return;
     if (reduced()) { this.draw(); return; }
     const t0 = performance.now();

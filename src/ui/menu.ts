@@ -1,9 +1,7 @@
 import { INTRO } from '../config/intro';
-import { PLAYER_COLORS } from '../config/palette';
-import { SKINS, SKIN_DEFAULT, type SkinId } from '../config/skins';
+import type { Look } from '../config/skins';
 import { T } from '../text';
 import type { UiCallbacks } from './api';
-import { virusAvatar, type Avatar } from './avatar';
 import { fmtTime, h } from './dom';
 import { openGuide, type Guide } from './guide';
 import { EASE_OUT, rand, reduced } from './motion';
@@ -11,7 +9,7 @@ import type { Screen } from './screen';
 import { Slip, slip, slipButton } from './slip';
 
 export interface MenuOpts {
-  name: string; color: number; skin: SkinId; joinCode?: string; notice?: string; grand?: boolean;
+  name: string; look: Look; joinCode?: string; notice?: string; grand?: boolean;
   /** The best run of this browser (src/app/best.ts). */
   best?: { tier: number; bosses: number; time: number } | null;
 }
@@ -39,10 +37,9 @@ function buildLogo(): { el: HTMLElement; slips: Slip[] } {
   return { el, slips: [we, are, kinda, cooked] };
 }
 
-export function createMenu(cb: UiCallbacks): Screen<MenuOpts> {
+export function createMenu(cb: UiCallbacks, wardrobe: (look: Look) => void): Screen<MenuOpts> {
   let name = '';
-  let color = -1;
-  let skin: SkinId = SKIN_DEFAULT;
+  let look!: Look;
   let joinCode: string | undefined;
   let notice: string | undefined;
   let noticeSlip: Slip | null = null;
@@ -61,31 +58,6 @@ export function createMenu(cb: UiCallbacks): Screen<MenuOpts> {
   const nameLabel = h('label', 'field-label', { for: 'wakc-name' }, T().name);
   nameSlip.face.append(nameLabel, nameInput);
 
-  // --- colour ---
-  const colorSlip = slip({ paper: 'lilac', tilt: 1.4, cls: 'menu-colors', cut: 7 });
-  const swatches = h('div', 'swatches', { role: 'radiogroup', 'aria-label': T().virusColour });
-  const swatchSlips: Slip[] = [];
-  const swatchAvs: Avatar[] = [];
-  PLAYER_COLORS.forEach((c, i) => {
-    const s = new Slip({ tag: 'button', paper: 'white', sticker: false, cls: 'swatch', cut: 5, maxTilt: 5,
-      attrs: { role: 'radio', 'aria-label': c.name } });
-    const av = virusAvatar(i, skin, 56, 'swatch-av');
-    s.face.append(av.el);
-    swatchAvs.push(av);
-    s.root.addEventListener('click', () => { if (color !== i) { setLook(i, skin); pushProfile(true); } });
-    s.root.addEventListener('keydown', (e) => {
-      const d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
-      if (!d) return;
-      e.preventDefault();
-      const n = (i + d + PLAYER_COLORS.length) % PLAYER_COLORS.length;
-      setLook(n, skin); pushProfile(true);
-      swatchSlips[n].root.focus();
-    });
-    swatches.append(s.root);
-    swatchSlips.push(s);
-  });
-  colorSlip.face.append(swatches);
-
   // --- actions ---
   const soloBtn = slipButton(T().solo, { paper: 'yellow', size: 'big', tilt: -2 });
   const hostBtn = slipButton(T().host, { paper: 'mint', size: 'big', tilt: 1.5 });
@@ -98,7 +70,7 @@ export function createMenu(cb: UiCallbacks): Screen<MenuOpts> {
   joinBox.face.append(codeInput, joinBtn.root);
   const actions = h('div', 'menu-actions', null, soloBtn.root, hostBtn.root, joinBox.root);
 
-  const flush = () => { clearTimeout(profileTimer); cb.onProfile({ name: name.trim(), color, skin }); };
+  const flush = () => { clearTimeout(profileTimer); cb.onProfile({ name: name.trim() }); };
   const pushProfile = (now = false) => {
     clearTimeout(profileTimer);
     if (now) flush(); else profileTimer = window.setTimeout(flush, 250);
@@ -134,7 +106,7 @@ export function createMenu(cb: UiCallbacks): Screen<MenuOpts> {
   const showGuide = (after?: () => void) => {
     if (guide) return;
     const root = (el.closest('.ui-root') as HTMLElement | null) ?? el;
-    guide = openGuide(root, { color, skin, onClose: () => { guide = null; el.inert = false; after?.(); } });
+    guide = openGuide(root, { look, onClose: () => { guide = null; el.inert = false; after?.(); } });
     el.inert = true; // after openGuide: it remembers the focused button to give the focus back
   };
   /** Nobody opens a guide on their own: the very first game starts with it. Never in browser tests. */
@@ -148,31 +120,13 @@ export function createMenu(cb: UiCallbacks): Screen<MenuOpts> {
   const bestTier = h('b'), bestTime = h('span', 'menu-best-time');
   bestSlip.face.append(h('span', 'menu-best-k', null, h('span', null, null, T().topTier), bestTime), bestTier);
 
-  // --- skins, under the player's virus (the virus itself is a part of the background, see src/intro/backdrop.ts) ---
-  const skinSlip = slip({ paper: 'lilac', tilt: -1.2, cls: 'menu-skins', cut: 7 });
-  const skinRow = h('div', 'swatches', { role: 'radiogroup', 'aria-label': T().virusSkin });
-  const skinTiles = SKINS.map((k, i) => {
-    const s = new Slip({ tag: 'button', paper: 'white', sticker: false, cls: 'swatch', cut: 5, maxTilt: 5, attrs: { role: 'radio', 'aria-label': k.name, title: k.name } });
-    const av = virusAvatar(0, k.id, 72, 'swatch-av');
-    s.face.append(av.el);
-    const pick = (id: SkinId) => { if (id !== skin) { setLook(color, id); pushProfile(true); } };
-    s.root.addEventListener('click', () => pick(k.id));
-    s.root.addEventListener('keydown', (e) => {
-      const d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
-      if (!d) return;
-      e.preventDefault();
-      const n = (i + d + SKINS.length) % SKINS.length;
-      pick(SKINS[n].id);
-      skinTiles[n].s.root.focus();
-    });
-    skinRow.append(s.root);
-    return { id: k.id, s, av };
-  });
-  skinSlip.face.append(skinRow);
-  const heroWrap = h('div', 'menu-hero', null, skinSlip.root);
+  // --- the wardrobe, under the player's virus (the virus itself is a part of the background, see src/intro/backdrop.ts) ---
+  const lookBtn = slipButton(T().wd.enter, { paper: 'white', size: 'mid', tilt: -1.5, cls: 'wd-enter' });
+  lookBtn.root.addEventListener('click', () => { flush(); wardrobe(look); });
+  const heroWrap = h('div', 'menu-hero', null, lookBtn.root);
 
   const noticeSpot = h('div', 'menu-notice-spot');
-  const profileRow = h('div', 'menu-row', null, nameSlip.root, colorSlip.root);
+  const profileRow = h('div', 'menu-row', null, nameSlip.root);
   const board = h('div', 'menu-board', null); // a dark sheet under the left side, so everything on it is easy to read
   const col = h('div', 'menu-col', null, board, logo.el, noticeSpot, profileRow, actions, bestSlip.root);
   const replay = slipButton(T().intro, { paper: 'white', size: 'small', tilt: -2, cls: 'menu-replay', attrs: { title: T().introTitle } });
@@ -188,25 +142,6 @@ export function createMenu(cb: UiCallbacks): Screen<MenuOpts> {
     // An invite link makes Join the obvious choice.
     joinBox.setPaper(jc ? 'yellow' : 'sky');
     soloBtn.setPaper(jc ? 'white' : 'yellow');
-  }
-
-  function setLook(i: number, wear: SkinId) {
-    const n = ((i % PLAYER_COLORS.length) + PLAYER_COLORS.length) % PLAYER_COLORS.length;
-    color = n; skin = wear;
-    swatchSlips.forEach((s, j) => {
-      const on = j === n;
-      s.root.classList.toggle('is-picked', on);
-      s.root.setAttribute('aria-checked', String(on));
-      s.root.tabIndex = on ? 0 : -1;
-      swatchAvs[j].setLook(j, skin);
-    });
-    for (const k of skinTiles) {
-      const on = k.id === skin;
-      k.s.root.classList.toggle('is-picked', on);
-      k.s.root.setAttribute('aria-checked', String(on));
-      k.s.root.tabIndex = on ? 0 : -1;
-      k.av.setLook(n, k.id);
-    }
   }
 
   function setNotice(text: string | undefined, animate: boolean) {
@@ -230,7 +165,7 @@ export function createMenu(cb: UiCallbacks): Screen<MenuOpts> {
     el,
     update(o) {
       if (document.activeElement !== nameInput && (first || o.name !== name)) { name = o.name.slice(0, NAME_MAX); nameInput.value = name; }
-      if (first || o.color !== color || o.skin !== skin) setLook(o.color, o.skin);
+      look = o.look;
       const jc = o.joinCode ? cleanCode(o.joinCode) : undefined;
       if (first || jc !== joinCode) setJoinCode(jc);
       setNotice(o.notice || undefined, !first);
@@ -250,8 +185,7 @@ export function createMenu(cb: UiCallbacks): Screen<MenuOpts> {
       board.animate([{ transform: 'translateX(-112%)' }, { transform: 'none' }], { duration: reduced() ? 0 : 420, delay: grand ? late + 60 : 0, easing: EASE_OUT, fill: 'backwards' });
       noticeSlip?.slap(late + 300);
       nameSlip.slap(late + 300, { sound: false });
-      colorSlip.slap(late + 370, { sound: false });
-      skinSlip.slap(late + 520, { sound: false });
+      lookBtn.slap(late + 520, { sound: false });
       replay.slap(late + 560, { sound: false, from: 1.3 });
       guideBtn.slap(late + 520, { sound: false, from: 1.3 });
       [soloBtn, hostBtn, joinBox].forEach((s, i) => s.slap(late + 460 + i * 80, { sound: i === 0 && !grand }));

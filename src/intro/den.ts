@@ -1,7 +1,7 @@
 import { INTRO } from '../config/intro';
-import type { SkinId } from '../config/skins';
+import type { Look } from '../config/skins';
 import { TAU, poly, rng, type Pt } from '../render/paper/util';
-import { M, MID, ROW, SHADE, crewOf, eyes, masks, type Crew, type Face } from './crew';
+import { LOOK0, M, MID, ROW, SHADE, crewOf, eyes, masks, type Crew, type Face } from './crew';
 import { CARD, FOLDER, TASK, TaskManager, Terminals, WALL, card, chips, coin, explorer, folder, hardHat, headphones, pickaxe, saw } from './props';
 import { canvas, clamp01, easeIn, easeInOut, easeOut, lerp, mix, ring, seg, sheet, smooth, type Ctx } from './util';
 
@@ -50,8 +50,8 @@ export class Den {
   private layer = canvas(2, 2);
   private floor = canvas(3000, SH.near - HZ + 260); // reaches past the near edge: tall screens see more floor
   private slid = '';
-  constructor() { this.setLook(0); }
-  setLook(color: number, skin?: SkinId) { this.crew = crewOf(color, skin); }
+  constructor() { this.setLook(LOOK0); }
+  setLook(look: Look) { this.crew = crewOf(look); }
 
   /** From the saw to the terminals, to the miner, and back until everybody is in the picture. */
   private camera(t: number) {

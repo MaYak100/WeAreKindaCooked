@@ -1,4 +1,5 @@
-import type { SkinId } from '../config/skins';
+import type { ArrowMode } from '../config/arrow';
+import type { Look } from '../config/skins';
 import type { BossId, PlayerInfo, RunSummary } from '../core/types';
 
 /** What the game asks the UI to show. The UI is DOM-only and knows nothing about the simulation. */
@@ -6,9 +7,8 @@ export interface UiCallbacks {
   onSolo(): void;
   onHost(): void;
   onJoin(code: string): void;
-  onProfile(p: { name: string; color: number; skin: SkinId }): void;
-  /** Lobby: another skin for the own virus. */
-  onSkin(skin: SkinId): void;
+  /** The name or a part of the look has changed. */
+  onProfile(p: Partial<{ name: string } & Look>): void;
   onStart(): void;
   onLeave(): void;
   onPick(index: number): void;
@@ -16,6 +16,8 @@ export interface UiCallbacks {
   onMute(muted: boolean): void;
   /** The volume slider, 0..1. The game stores it. */
   onVolume(volume: number): void;
+  /** The arrow of the own virus. The game stores it. */
+  onArrow(a: ArrowMode): void;
   /** UI sounds: the game plays them. */
   onSound(s: 'hover' | 'press' | 'slap' | 'tear'): void;
   /** Menu: watch the intro again. */
@@ -64,7 +66,7 @@ export interface Ui {
   // --- screens (only one visible at a time; hideScreens() for gameplay) ---
   /** `grand`: the end of the intro. First only the logo, as the line of the virus; the rest follows when the scene has stopped. */
   showMenu(o: {
-    name: string; color: number; skin: SkinId; joinCode?: string; notice?: string; grand?: boolean;
+    name: string; look: Look; joinCode?: string; notice?: string; grand?: boolean;
     /** The best run of this browser; hidden when null. */
     best?: { tier: number; bosses: number; time: number } | null;
   }): void;
@@ -75,7 +77,8 @@ export interface Ui {
     code: string | null; link: string | null; players: PlayerInfo[]; selfId: string; isHost: boolean; maxPlayers: number;
   }): void;
   hideScreens(): void;
-  showSummary(s: RunSummary & { isHost: boolean; selfId: string }): void;
+  /** `scripts`: what the player has earned in this run; left out when it was a test. */
+  showSummary(s: RunSummary & { isHost: boolean; selfId: string; scripts?: number }): void;
 
   // --- in-fight HUD ---
   showHud(on: boolean): void;
@@ -94,14 +97,14 @@ export interface Ui {
    */
   bossIntro(o: { id: BossId; name: string; title: string; quip: string; tier: number; spots?: { x: number; y: number }[]; arena?: { w: number; h: number }; peel?: number }): void;
   phaseCall(o: { attack: string; phase: number }): void;
-  bossDeleted(o: { name: string; time: number }): void;
+  bossDeleted(o: { name: string; time: number; scripts?: number }): void;
   showUpgrades(cards: UpgradeCard[], seconds: number): void;
   /** Keyboard/gamepad navigation forwarded by the game: -1 left, +1 right, 0 confirm. */
   navUpgrade(dir: -1 | 0 | 1): void;
   setPickStatus(picked: number, total: number): void;
   hideUpgrades(): void;
   /** Small system notification. */
-  toast(text: string, kind?: 'info' | 'bad' | 'good'): void;
+  toast(text: string, kind?: 'info' | 'bad' | 'good', scripts?: number): void;
   /** Dead: a small persistent note explaining what to do. null hides it. */
   setDeadNote(text: string | null): void;
 }

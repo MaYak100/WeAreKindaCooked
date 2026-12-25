@@ -70,12 +70,13 @@
 .gd-grow { position: absolute; inset: 0; background: var(--c-hazDim); }
 .gd-strike { background: var(--c-haz); box-shadow: inset 0 0 0 2px var(--c-hazHot), 3px 4px 0 rgb(10 8 34 / 0.6); }
 
-/* the controls card */
+/* the controls card: as wide as a scene, so the column keeps its width in every language; long lists of keys wrap */
 .gd-keys { width: calc(240px * var(--gk)); border-collapse: collapse; font: 500 0.82em/1.25 'Rubik', sans-serif; }
-.gd-keys th, .gd-keys td { padding: 0.5em 0.3em; text-align: left; vertical-align: top; }
-.gd-keys thead th { font: 700 0.85em/1 'Rubik', sans-serif; letter-spacing: 0.08em; text-transform: uppercase; color: var(--soft); }
-.gd-keys tbody th, .gd-keys td { white-space: nowrap; }
-.gd-keys tbody th { font-weight: 700; }
+.gd-keys th, .gd-keys td { padding: 0.5em 0.25em; text-align: left; vertical-align: top; }
+.gd-keys thead th { font: 700 0.78em/1 'Rubik', sans-serif; letter-spacing: 0.03em; text-transform: uppercase; color: var(--soft); }
+.gd-keys tbody th { font-weight: 700; white-space: nowrap; }
+.gd-keys th:first-child { padding-left: 0; }
+.gd-keys th:last-child, .gd-keys td:last-child { padding-right: 0; }
 .gd-keys tbody tr + tr > * { border-top: calc(1.5px * var(--k)) solid var(--c-frameLo); }
 .guide-card--keys .gd-head { margin-bottom: 0.1em; }
 

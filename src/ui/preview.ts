@@ -1,5 +1,6 @@
 /**
- * Dev-only preview of every UI state: ui-preview.html?s=menu|guide|connecting|lobby|hud|intro|deleted|upgrade|summary
+ * Dev-only preview of every UI state: ui-preview.html?s=menu|guide|connecting|lobby|wardrobe|hud|intro|deleted|upgrade|summary
+ * wardrobe: with a wallet of its own that is not kept, &from=lobby, &tab=skin|color|eyes, &scripts=0, &all (everything found)
  * Extras: &n=1..4 players, &static, &dead, &toast, &join, &notice, &guest, &solo, &full, &pick, &phase, &boss=<id>, &best
  */
 import { BOSS_TEXT } from '../config/bossText';
@@ -8,6 +9,9 @@ import { UPGRADES } from '../config/upgrades';
 import type { HudPlayer, LayoutInfo, UiCallbacks } from './api';
 import { Backdrop } from '../intro/backdrop';
 import { createUi } from './index';
+import { CATALOG, KINDS, STARTER, type Kind } from '../config/shop';
+import type { Look } from '../config/skins';
+import { Wallet } from '../app/wallet';
 
 const q = new URLSearchParams(location.search);
 const state = q.get('s') ?? 'menu';
@@ -15,15 +19,21 @@ const log = (...a: unknown[]) => console.log('[ui]', ...a);
 
 const cb: UiCallbacks = {
   onSolo: () => log('solo'), onHost: () => log('host'), onJoin: (c) => log('join', c),
-  onProfile: (p) => log('profile', p), onSkin: (s) => log('skin', s), onStart: () => log('start'), onLeave: () => log('leave'),
-  onPick: (i) => log('pick', i), onBackToLobby: () => log('back'), onMute: (m) => log('mute', m), onVolume: (v) => log('volume', v),
+  onProfile: (p) => { log('profile', p); onLook(p); }, onStart: () => log('start'), onLeave: () => log('leave'),
+  onPick: (i) => log('pick', i), onBackToLobby: () => log('back'), onMute: (m) => log('mute', m), onVolume: (v) => log('volume', v), onArrow: (a) => log('arrow', a),
   onSound: () => {}, onIntro: () => log('intro'), onIntroStart: () => log('intro start'), onIntroSkip: () => log('intro skip'),
 };
 
-const ui = createUi(document.getElementById('ui')!, cb);
+/** A wallet that lives as long as the page. */
+const box = new Map<string, string>(), wallet = new Wallet({ getItem: (k) => box.get(k) ?? null, setItem: (k, v) => { box.set(k, v); } });
+const fill = (scripts: number, all = false) => { box.clear(); box.set('wakc-wallet', JSON.stringify({ v: 1, scripts, found: Object.fromEntries(KINDS.map((k) => [k, all ? CATALOG[k].filter((id) => !STARTER[k].includes(id)) : []])) })); wallet.refresh(); };
+fill(Number(q.get('scripts') ?? 250), q.has('all'));
+let onLook: (l: Partial<Look>) => void = () => {};
+
+const ui = createUi(document.getElementById('ui')!, cb, wallet);
 (window as unknown as { ui: typeof ui }).ui = ui;
 
-const screens = ['menu', 'guide', 'connecting', 'lobby', 'summary'];
+const screens = ['menu', 'guide', 'connecting', 'lobby', 'summary', 'wardrobe'];
 
 /** Same maths as computeLayout() in src/render/scene.ts (dpr 1), so the preview matches the game. */
 function layout(): LayoutInfo {
@@ -70,11 +80,12 @@ apply();
 addEventListener('resize', apply);
 
 const P: PlayerInfo[] = [
-  { id: 'a', name: 'Mayak', color: 1, skin: 'mace', host: true },
-  { id: 'b', name: 'xX_DriftLord_Xx_extremely_long_name', color: 3, skin: 'sun', host: false },
-  { id: 'c', name: 'Котик', color: 0, skin: 'club', host: false },
-  { id: 'd', name: 'snowball', color: 4, skin: 'cog', host: false },
+  { id: 'a', name: 'Mayak', color: 1, skin: 'mace', eyes: 'ink', host: true },
+  { id: 'b', name: 'xX_DriftLord_Xx_extremely_long_name', color: 3, skin: 'sun', eyes: 'white', host: false },
+  { id: 'c', name: 'Котик', color: 0, skin: 'club', eyes: 'sly', host: false },
+  { id: 'd', name: 'snowball', color: 4, skin: 'cog', eyes: 'visor', host: false },
 ];
+const ME: Look = { color: 2, skin: 'scallop', eyes: 'ink' };
 const nPlayers = Math.max(1, Math.min(4, Number(q.get('n') ?? 4)));
 
 const bossId = (q.get('boss') ?? 'defender') as BossId;
@@ -122,9 +133,9 @@ function runHud(opts: { hp?: boolean } = {}) {
 switch (state) {
   case 'menu':
   case 'guide': // the menu with the guide open (&best: with a best run)
-    new Backdrop(2, 'scallop').show();
+    new Backdrop(ME).show();
     ui.showMenu({
-      name: q.get('name') ?? 'Mayak', color: 2, skin: 'scallop',
+      name: q.get('name') ?? 'Mayak', look: ME,
       joinCode: q.has('join') ? 'K7QX' : undefined,
       notice: q.has('notice') ? 'The host closed the laptop. Everyone was deleted.' : undefined,
       best: q.has('best') ? { tier: 4, bosses: 7, time: 754 } : null,
@@ -146,12 +157,32 @@ switch (state) {
     }
     break;
   }
+  case 'wardrobe': {
+    if (q.get('from') === 'lobby') {
+      const show = () => ui.showLobby({ code: 'K7QX', link: 'https://example.test/#K7QX', players: P.slice(0, 3), selfId: 'a', isHost: true, maxPlayers: 4 });
+      show(); onLook = (l) => { Object.assign(P[0], l); show(); };
+    } else {
+      const back = new Backdrop(ME); let look = ME;
+      back.show(); ui.showMenu({ name: 'Mayak', look, best: { tier: 4, bosses: 7, time: 754 } });
+      onLook = (l) => { look = { ...look, ...l }; back.setLook(look); ui.showMenu({ name: 'Mayak', look, best: { tier: 4, bosses: 7, time: 754 } }); };
+    }
+    document.querySelector<HTMLElement>('.wd-enter')!.click();
+    const tab = q.get('tab') as Kind | null;
+    if (tab) document.querySelectorAll<HTMLElement>('.wd-tab')[KINDS.indexOf(tab)]?.click();
+    const bar = document.createElement('div');
+    bar.style.cssText = 'position:fixed;right:12px;bottom:10px;z-index:99;display:flex;gap:6px';
+    for (const [name, f] of [['Закрыть всё', () => fill(250)], ['Открыть всё', () => fill(wallet.scripts, true)], ['+100', () => wallet.earn(100)]] as const) {
+      const b = document.createElement('button'); b.textContent = name; b.onclick = f; bar.append(b);
+    }
+    document.body.append(bar);
+    break;
+  }
   case 'hud':
     runHud();
     ui.setDeadNote(q.has('dead') ? 'You got deleted. Wait for a friend to drive through your file.' : null);
     if (q.has('toast')) {
       ui.toast('snowball left the room', 'bad');
-      ui.toast('Link copied', 'good');
+      ui.toast('Mayak restored snowball', 'good', 1);
       ui.toast('Gamepad connected');
     }
     break;
@@ -159,13 +190,13 @@ switch (state) {
     runHud();
     ui.setBossHp(1, 0);
     ui.bossIntro({ id: bossId, name: boss.name, title: boss.title, quip: boss.quips[1], tier: 3 });
-    if (q.has('deleted')) setTimeout(() => ui.bossDeleted({ name: boss.name, time: 83 }), 2600);
+    if (q.has('deleted')) setTimeout(() => ui.bossDeleted({ name: boss.name, time: 83, scripts: 5 }), 2600);
     if (q.has('phase')) setTimeout(() => ui.phaseCall({ attack: 'Real-time Protection', phase: 2 }), 100);
     break;
   case 'deleted':
     runHud({ hp: false });
     ui.setBossHp(0, 2);
-    ui.bossDeleted({ name: boss.name, time: 83 });
+    ui.bossDeleted({ name: boss.name, time: 83, scripts: 5 });
     break;
   case 'upgrade': {
     runHud();
@@ -177,7 +208,7 @@ switch (state) {
   }
   case 'summary':
     ui.showSummary({
-      isHost: !q.has('guest'), selfId: 'a',
+      isHost: !q.has('guest'), selfId: 'a', scripts: 42,
       bosses: (['defender', 'kaspersky', 'taskmgr', 'claude', 'defrag'] as BossId[]).map((id) => ({ id, name: BOSS_TEXT[id].name })),
       tier: 5, time: 754, killer: BOSS_TEXT.update.name, killerId: 'update',
       // n=2: Absolute + two leader tags; n=3: a runner-up; n=4: Idle Process. The second name is 16 characters, the longest a host lets through.

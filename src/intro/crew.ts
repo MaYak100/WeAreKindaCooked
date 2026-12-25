@@ -1,9 +1,9 @@
-import { SKIN_DEFAULT, type SkinId } from '../config/skins';
+import { EYES_DEFAULT, SKIN_DEFAULT, type Look } from '../config/skins';
 import type { BossId } from '../core/types';
 import { BOSS_SIZE, VIRUS_SIZE } from '../render/paper/api';
 import { BOSS_ART } from '../render/paper/bosses';
 import { INK, TAU, type Pt } from '../render/paper/util';
-import { virusPieces } from '../render/paper/virus';
+import { eyeArt, eyeSize, lookKey, virusPieces } from '../render/paper/virus';
 import { canvas, lerp, type Ctx } from './util';
 
 /** Who is in the picture: three viruses and the row of bosses. Shared by the scene in the folder and by the chase. */
@@ -52,10 +52,11 @@ export const masks = () => (made ??= ROW.map(mask));
 export class Body {
   private img: HTMLCanvasElement;
   private dark: HTMLCanvasElement;
-  constructor(color: number, skin: SkinId) {
-    const k = 28, v = virusPieces(color, skin).body, make = (ink: boolean) => {
+  /** `front`: nose down, the way the player sees it in the wardrobe. */
+  constructor(look: Look, front = false) {
+    const k = 28, v = virusPieces(look).body, make = (ink: boolean) => {
       const [cv, c] = canvas(v.w * k, v.h * k);
-      c.translate(cv.width / 2, cv.height / 2); c.scale(k, k); v.draw(c);
+      c.translate(cv.width / 2, cv.height / 2); c.scale(k, k); if (front) c.rotate(Math.PI); v.draw(c);
       if (ink) { c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'source-in'; c.fillStyle = 'rgba(8,4,30,0.5)'; c.fillRect(0, 0, cv.width, cv.height); }
       return cv;
     };
@@ -66,14 +67,20 @@ export class Body {
   }
 }
 
-export interface Crew { sawyer: Body; hacker: Body; miner: Body }
+export interface Crew {
+  sawyer: Body; hacker: Body; miner: Body;
+  /** The player's own eyes, when they are more than the plain ones: those play their part, wide with fear, like everybody's. `u` = 1 game unit. */
+  own: ((c: Ctx, shut: boolean) => void) | null;
+}
+export const LOOK0: Look = { color: 0, skin: SKIN_DEFAULT, eyes: EYES_DEFAULT };
 let crew: { key: string; crew: Crew } | null = null;
 /** The sawyer is the player; the other two take colours that differ from it, and the miner never matches its yellow hat. */
-export function crewOf(color: number, skin: SkinId = SKIN_DEFAULT): Crew {
-  const key = color + skin;
+export function crewOf(look: Look): Crew {
+  const key = lookKey(look);
   if (crew?.key !== key) {
-    const [a, b] = [1, 3, 2].filter((x) => x !== color);
-    crew = { key, crew: { sawyer: new Body(color, skin), hacker: new Body(a, 'scallop'), miner: new Body(b, 'cog') } };
+    const [a, b] = [1, 3, 2].filter((x) => x !== look.color), art = eyeArt(look), k = eyeSize(look.skin) * 1.25;
+    const own = look.eyes === 'ink' || look.eyes === 'white' ? null : (c: Ctx, shut: boolean) => { c.save(); c.rotate(Math.PI); c.scale(k, k); (shut ? art.blink : art.open)(c); c.restore(); };
+    crew = { key, crew: { sawyer: new Body(look, true), hacker: new Body({ ...LOOK0, color: a, skin: 'scallop' }), miner: new Body({ ...LOOK0, color: b, skin: 'cog' }), own } };
   }
   return crew.crew;
 }

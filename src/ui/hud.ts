@@ -94,7 +94,7 @@ export function createHud(layer: HTMLElement) {
 
   function makeCard(p: HudPlayer): Card {
     const s = slip({ paper: 'white', cls: 'pw', cut: 5, maxTilt: 1.6, sticker: true });
-    const av = virusAvatar(p.color, p.skin, 64, 'pw-av');
+    const av = virusAvatar(p, 64, 'pw-av av--front');
     const name = h('span', 'pw-name');
     const chips = h('span', 'pw-chips');
     const statusText = h('span', 'pw-status-text');
@@ -132,13 +132,13 @@ export function createHud(layer: HTMLElement) {
     const revF = clamp01(p.revive);
     const upsKey = (p.taken ?? []).join(',');
     if (upsKey !== c.upsKey) { c.upsKey = upsKey; fillBuild(c.ups, p.taken ?? [], UPS_CAP); }
-    const key = [p.name, p.color, p.skin, p.state, hpF.toFixed(3), max, Math.round(fadeF * 100), revF.toFixed(2), p.self].join('|');
+    const key = [p.name, p.color, p.skin, p.eyes, p.state, hpF.toFixed(3), max, Math.round(fadeF * 100), revF.toFixed(2), p.self].join('|');
     if (key === c.last) return;
     c.last = key;
     const r = c.slip.root;
     txt(c.name, p.name || 'virus');
     r.title = p.name;
-    c.av.setLook(p.color, p.skin);
+    c.av.setLook(p);
     setPlayerVars(r, p.color);
     r.dataset.state = p.state;
     r.classList.toggle('is-self', p.self);

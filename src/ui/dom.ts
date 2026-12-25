@@ -37,6 +37,9 @@ export function paletteVars(el: HTMLElement) {
   for (const [k, v] of Object.entries(PAL)) el.style.setProperty('--c-' + k, css(v));
 }
 
+/** A script and a number: `+` for what has just been earned. */
+export const scriptsEl = (n: number, plus = true) => h('span', 'scripts', null, h('i', 'script-ic', { 'aria-hidden': 'true' }), `${plus ? '+' : ''}${n}`);
+
 export function fmtTime(sec: number): string {
   const s = Math.max(0, Math.floor(sec));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;

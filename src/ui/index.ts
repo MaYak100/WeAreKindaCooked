@@ -4,6 +4,8 @@ import '@fontsource/rubik/900-italic.css';
 import './ui.css';
 import './cursor.css';
 
+import type { Wallet } from '../app/wallet';
+import type { Look } from '../config/skins';
 import type { LayoutInfo, Ui, UiCallbacks } from './api';
 import { onLang } from '../text';
 import { createConnecting } from './connecting';
@@ -19,11 +21,12 @@ import { createSettings } from './settings';
 import { clearAway, setSoundHook } from './slip';
 import { createSummary, type SummaryOpts } from './summary';
 import { createUpgrades } from './upgrades';
+import { openWardrobe, type Wardrobe } from './wardrobe';
 
 export type { Ui, UiCallbacks, LayoutInfo } from './api';
 
 /** Builds the DOM UI layer inside `root` (usually a full-page container above the canvas). */
-export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
+export function createUi(root: HTMLElement, cb: UiCallbacks, wallet: Wallet): Ui {
   setSoundHook((s) => cb.onSound(s));
   const ui = h('div', 'ui-root');
   paletteVars(ui);
@@ -49,6 +52,14 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
   let cur: Screen<any> | null = null;
   /** How the current screen was made and its last options: a change of language makes it again. */
   let remake: { make: () => Screen<any>; o: unknown } | null = null;
+  /** The wardrobe lies over the menu or the lobby and goes with it, for example when the host starts the run. */
+  let ward: Wardrobe | null = null;
+  const wardrobe = (look: Look, taken?: () => number[]) => {
+    const under = cur?.el;
+    if (ward || !under) return;
+    ward = openWardrobe(ui, { look, wallet, taken, onWear: (l) => cb.onProfile(l), onClose: () => { ward = null; under.inert = false; } });
+    under.inert = true;
+  };
   const withSettings = (kind: string) => kind === 'menu' || kind === 'lobby';
   function show<T>(kind: string, make: () => Screen<T>, o: T, setDelay?: number) {
     if (cur && cur.kind === kind) { cur.update(o); remake = { make, o }; return; }
@@ -62,6 +73,7 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
     settings.show(withSettings(kind), setDelay);
   }
   function leaveScreen(keep = false) {
+    ward?.close(false); ward = null;
     if (!cur) return;
     cur.destroy?.();
     void clearAway(cur.el);
@@ -109,10 +121,10 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
 
   return {
     setLayout(l) { hasLayout = true; layout(l); },
-    showMenu(o: MenuOpts) { show('menu', () => createMenu(cb), o, o.grand ? GRAND_MS + 500 : undefined); },
+    showMenu(o: MenuOpts) { show('menu', () => createMenu(cb, wardrobe), o, o.grand ? GRAND_MS + 500 : undefined); },
     showIntro(o: IntroOpts) { show('intro', () => createIntro(cb), o); },
     showConnecting(text: string) { show('connecting', () => createConnecting(cb), text); },
-    showLobby(o: LobbyOpts) { show('lobby', () => createLobby(cb), o); },
+    showLobby(o: LobbyOpts) { show('lobby', () => createLobby(cb, wardrobe), o); },
     hideScreens() { leaveScreen(); },
     showSummary(s: SummaryOpts) { show('summary', () => createSummary(cb), s); },
 
@@ -130,7 +142,7 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
     navUpgrade(dir) { upgrades.nav(dir); },
     setPickStatus(p, t) { upgrades.status(p, t); },
     hideUpgrades() { upgrades.hide(); },
-    toast(text, kind) { moments.toast(text, kind); },
+    toast(text, kind, scripts) { moments.toast(text, kind, scripts); },
     setDeadNote(text) { moments.setDeadNote(text); },
   };
 }

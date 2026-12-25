@@ -1,7 +1,7 @@
 import type { BossId } from '../core/types';
 import { T } from '../text';
 import { BOSS_AV_UNITS, bossAvatar, bossMask } from './avatar';
-import { fmtTime, h, txt } from './dom';
+import { scriptsEl, fmtTime, h, txt } from './dom';
 import { rand, reduced, sign } from './motion';
 import { Slip, slip, slipOf, type Paper } from './slip';
 
@@ -109,24 +109,24 @@ export function createMoments(layer: HTMLElement, toastLayer: HTMLElement) {
         if (phase === s) phase = null;
       }, hold(1300));
     },
-    bossDeleted(o: { name: string; time: number }) {
+    bossDeleted(o: { name: string; time: number; scripts?: number }) {
       clearTimeout(deletedTimer);
       deleted?.flick();
       dropIntro();
       const s = slip({ paper: 'mint', tilt: rand(-2.5, 2.5), cls: 'mo-deleted', cut: 9, sticker: true });
       const name = h('span', 'mo-del-name', null, o.name);
-      s.face.append(name, h('span', 'mo-del-time', null, T().deletedIn(fmtTime(o.time))));
+      s.face.append(name, h('span', 'mo-del-time', null, T().deletedIn(fmtTime(o.time)), o.scripts ? scriptsEl(o.scripts) : null));
       upper.append(s.root);
       deleted = s;
       s.slap(0);
       setTimeout(() => name.classList.add('is-struck'), reduced() ? 0 : 320);
       deletedTimer = window.setTimeout(() => { s.tear(); if (deleted === s) deleted = null; }, hold(1900));
     },
-    toast(text: string, kind: 'info' | 'bad' | 'good' = 'info') {
+    toast(text: string, kind: 'info' | 'bad' | 'good' = 'info', scripts = 0) {
       const paper: Paper = kind === 'good' ? 'mint' : 'white';
       const s = slip({ paper, tilt: rand(-2.5, 2.5), cls: `toast toast--${kind}`, cut: 6 });
       if (kind === 'bad') s.face.append(h('span', 'toast-mark', { 'aria-hidden': 'true' }, '!'));
-      s.face.append(h('span', 'toast-text', null, text));
+      s.face.append(h('span', 'toast-text', null, text, scripts ? scriptsEl(scripts) : null));
       s.root.setAttribute('role', 'status');
       toastLayer.prepend(s.root);
       const all = toastLayer.querySelectorAll('.toast');

@@ -86,7 +86,7 @@ function fight(boss: BossId, tier: number, seed: number) {
   client = new Client('p', (m) => host.receive('p', m), (e) => { if (e.e === 'run' && e.phase === 'outro') over = true; });
   client.god = true;
   host.forceBoss = boss; host.tier0 = tier;
-  host.addPlayer('p', 'p', 0, true);
+  host.addPlayer('p', 'p', { color: 0 }, true);
   host.start(now);
   const bot = new Bot(client, 0.15, 5), rng = new Rng(seed);
   let states: Car[] = [], stuck = 0, steps = 0;

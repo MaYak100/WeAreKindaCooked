@@ -5,13 +5,13 @@ import type { UiCallbacks } from './api';
 import { bossAvatar, bossTornAvatar, virusAvatar } from './avatar';
 import { fillBuild } from './build';
 import { loader } from './connecting';
-import { fmtTime, h } from './dom';
+import { scriptsEl, fmtTime, h } from './dom';
 import type { Screen } from './screen';
 import { slip, slipButton } from './slip';
 import { tagSticker, tagTooltip } from './tags';
 import './summary.css';
 
-export type SummaryOpts = RunSummary & { isHost: boolean; selfId: string };
+export type SummaryOpts = RunSummary & { isHost: boolean; selfId: string; scripts?: number };
 
 function fmtNum(n: number): string {
   if (!Number.isFinite(n)) return '0';
@@ -33,13 +33,15 @@ export function createSummary(cb: UiCallbacks): Screen<SummaryOpts> {
   const tier = h('b', 'sum-stat-v');
   const time = h('b', 'sum-stat-v');
   const count = h('b', 'sum-stat-v');
+  const scripts = h('b', 'sum-stat-v'), scriptStat = h('span', 'sum-stat', null, scripts, h('span', 'sum-stat-k', null, T().scripts));
   const bosses = h('ul', 'sum-bosses', { 'aria-label': T().deletedBosses });
   const table = h('table', 'sum-table');
   card.face.append(
     h('div', 'sum-stats', null,
       h('span', 'sum-stat', null, tier, h('span', 'sum-stat-k', null, T().tier)),
       h('span', 'sum-stat', null, time, h('span', 'sum-stat-k', null, T().time)),
-      h('span', 'sum-stat', null, count, h('span', 'sum-stat-k', null, T().bossesDeleted))),
+      h('span', 'sum-stat', null, count, h('span', 'sum-stat-k', null, T().bossesDeleted)),
+      scriptStat),
     bosses,
     table,
   );
@@ -66,6 +68,8 @@ export function createSummary(cb: UiCallbacks): Screen<SummaryOpts> {
       tier.textContent = String(s.tier);
       time.textContent = fmtTime(s.time);
       count.textContent = String(s.bosses.length);
+      scriptStat.hidden = s.scripts === undefined;
+      scripts.replaceChildren(scriptsEl(s.scripts ?? 0));
       // An older host sends plain names: those stay text chips.
       bosses.replaceChildren(...s.bosses.map((b) => typeof b === 'string'
         ? h('li', 'sum-boss', null, b)
@@ -87,7 +91,7 @@ export function createSummary(cb: UiCallbacks): Screen<SummaryOpts> {
         fillBuild(build, p.taken ?? []);
         const name = h('td', 'sum-name', null, h('span', 'sum-who', null, nm, tagRow), build);
         return h('tr', p.id === s.selfId ? 'is-self' : null, null,
-          h('td', 'sum-av', null, virusAvatar(p.color, p.skin, 40).el), name,
+          h('td', 'sum-av', null, virusAvatar(p, 40, 'av--front').el), name,
           h('td', null, null, fmtNum(p.damage ?? p.distance)), h('td', null, null, fmtNum(p.laps)), h('td', null, null, fmtNum(p.hits)),
           h('td', null, null, fmtNum(p.deaths)), h('td', null, null, fmtNum(p.revives)));
       });

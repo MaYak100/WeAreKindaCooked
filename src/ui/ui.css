@@ -141,6 +141,13 @@
 .av { --av-sx: calc(var(--px) * 1.2); --av-sy: calc(var(--px) * 1.8); position: relative; display: block; flex: none; width: 2em; height: 2em; }
 .av canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .av .av-shadow { translate: var(--av-sx) var(--av-sy); }
+/* Nose down, as a virus that drives towards you: its face is the right way up, at the front edge (3 of 24 units). The shadow stays down-right. */
+.av--front canvas { rotate: 180deg; }
+.av--front .av-eyes { translate: 0 12.5%; }
+.scripts { display: inline-flex; align-items: center; gap: 0.3em; white-space: nowrap; }
+/* the money of the game: a sheet of code */
+.script-ic { display: inline-block; flex: none; width: 1.1em; height: 1.1em; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M2 1H16L22 7V23H2Z' fill='%231b1836'/%3E%3Cpath d='M16 1L22 7H16Z' fill='%238e88b3'/%3E%3Cpath d='M8.500 10.500L4.800 14.500L8.500 18.500M15.500 10.500L19.200 14.500L15.500 18.500M13.300 9.500L10.700 19.5' fill='none' stroke='%23ffd23c' stroke-width='2.1'/%3E%3C/svg%3E") center / contain no-repeat; vertical-align: -0.16em; }
+.mo-del-time .scripts, .toast-text .scripts { margin-left: 0.7em; color: var(--c-text); font-weight: 700; }
 
 /* ----------------------------- screens ----------------------------- */
 .screen {
@@ -164,6 +171,7 @@
 .set-panel .slip-face { display: flex; flex-direction: column; gap: 0.9em; padding: 1em 1.15em 1.05em; }
 .set-row { display: flex; flex-direction: column; gap: 0.5em; }
 .set-langs { display: flex; gap: 0.5em; }
+.set-arrows { display: flex; flex-direction: column; align-items: flex-start; gap: 0.4em; }
 .set-sound { display: flex; align-items: center; gap: 0.8em; }
 .mute-btn .slip-face { display: grid; place-items: center; padding: 0.6em 0.7em; }
 .mute-icon { position: relative; display: block; width: 1.5em; height: 1.2em; }
@@ -223,7 +231,7 @@
 /* the dark sheet under the left side; behind it is the last frame of the intro */
 .menu-board { position: absolute; inset: -4% -3.6em -4% -30vw; z-index: -1; filter: drop-shadow(calc(9px * var(--k)) 0 0 rgb(8 4 30 / 0.45)); }
 .menu-board::before { content: ''; position: absolute; inset: 0; background: #17104a; clip-path: polygon(0 0, 100% 0, calc(100% - 5.2em) 100%, 0 100%); }
-/* the skins stand under the player's virus, which is drawn at x = 1450 of a 1920 x 1080 picture */
+/* the way to the wardrobe is under the player's virus, which is drawn at x = 1450 of a 1920 x 1080 picture */
 .menu-hero { --s: min(100vw, 100vh * 16 / 9); position: absolute; left: calc(50% + var(--s) * 0.2552); top: calc(50% + var(--s) * 0.2245); translate: -50% -50%; }
 
 .logo { display: flex; flex-direction: column; align-items: flex-start; margin-bottom: 0.3em; }
@@ -257,16 +265,6 @@
 .menu-row { display: flex; align-items: center; gap: 1.1em; }
 .menu-name .slip-face { display: flex; flex-direction: column; gap: 0.45em; padding: 0.85em 1.1em 0.95em; }
 .name-input { width: 9.5em; }
-.menu-colors .slip-face, .menu-skins .slip-face { padding: 0.75em 0.9em; }
-.swatches { display: flex; gap: 0.25em; }
-.swatch { --shx: 0px; --shy: 0px; }
-.swatch .slip-face { padding: 0.3em; }
-.swatch:not(.is-picked) .slip-face, .swatch:not(.is-picked) .slip-face::before { background: transparent; }
-.swatch:not(.is-picked) .slip-shadow { opacity: 0; }
-.swatch:not(.is-picked).is-hot .slip-face::before { background: rgb(255 255 255 / 0.4); }
-.swatch-av { width: 2.4em; height: 2.4em; }
-.swatch:not(.is-picked) .swatch-av { opacity: 0.8; scale: 0.86; }
-.swatch.is-picked { --shx: calc(2px * var(--k)); --shy: calc(3px * var(--k)); --sc: 1.12; z-index: 2; }
 
 .menu-actions { display: flex; align-items: center; gap: 1.1em; }
 .join-box .slip-face { display: flex; align-items: center; gap: 0.6em; padding: 0.7em 0.75em 0.7em 0.9em; }
@@ -297,7 +295,7 @@
 .room-code.is-solo .room-code-text { font-size: 3.4em; }
 
 .seats { display: flex; gap: 1.2em; }
-.seat { display: grid; grid-template-columns: minmax(0, 1fr); width: 10.5em; height: 10.5em; }
+.seat { display: grid; grid-template-columns: minmax(0, 1fr); width: 10.5em; height: 12em; }
 .seat > * { grid-area: 1 / 1; }
 .seat-empty {
   display: grid; place-items: center;
@@ -310,12 +308,6 @@
 .seat-card .slip-body { grid-template-columns: minmax(0, 1fr); min-width: 0; }
 .seat-card .slip-face { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.35em; padding: 0.7em 0.9em 0.8em; height: 100%; }
 .seat-av { width: 4.6em; height: 4.6em; margin-bottom: 0.15em; }
-.menu-skins .swatch-av { width: 3.1em; height: 3.1em; }
-.menu-skins .swatch:not(.is-picked) .swatch-av { opacity: 1; scale: 0.95; }
-.seat-look { display: flex; align-items: center; gap: 0.15em; }
-.seat-arrow { pointer-events: auto; width: 1.7em; height: 2.4em; padding: 0; border: 0; background: none; color: var(--c-text); font: 900 italic 1.15em/1 'Rubik', sans-serif; opacity: 0.6; cursor: pointer; }
-.seat-arrow:hover { opacity: 1; scale: 1.2; }
-.seat-arrow:focus-visible { outline: 2px solid var(--c-text); outline-offset: -2px; opacity: 1; }
 .seat-name { font: 700 1.15em/1.15 'Rubik', sans-serif; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .seat-tag { font: 700 0.74em/1 'Rubik', sans-serif; letter-spacing: 0.14em; text-transform: uppercase; color: var(--soft); }
 .seat-card.is-self .slip-face::before { background: var(--pc); }
@@ -337,6 +329,7 @@
 .sum-stat { display: flex; flex-direction: column; gap: 0.2em; }
 .sum-stat-k { font: 700 0.74em/1 'Rubik', sans-serif; letter-spacing: 0.14em; text-transform: uppercase; color: var(--soft); }
 .sum-stat-v { font: var(--display); font-size: 2.2em; }
+.sum-stat-v .script-ic { margin-block: -0.2em; }
 .sum-bosses { display: flex; flex-wrap: wrap; gap: 0.4em 0.5em; list-style: none; margin: 0; padding: 0; }
 .sum-boss {
   position: relative;

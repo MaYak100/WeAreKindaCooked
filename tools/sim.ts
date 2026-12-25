@@ -53,7 +53,7 @@ export function fight(boss: BossId, seed: number, st: Stat, lag = 0.05) {
   }
   host.forceBoss = boss;
   host.tier0 = tier;
-  ids.forEach((id, i) => host.addPlayer(id, id, i, i === 0));
+  ids.forEach((id, i) => host.addPlayer(id, id, { color: i }, i === 0));
   const bots = ids.map((id) => new Bot(clients.get(id)!, react, noise, horizon, process.argv.includes('--laps')));
   host.start(now);
   const end = now + 240;

@@ -4,12 +4,14 @@ import '@fontsource/rubik/900-italic.css';
 import { PAL, PLAYER_COLORS, css } from '../../config/palette';
 import type { Piece } from './api';
 import { FONT, cutGlyph } from './util';
-import { SKINS, SKIN_DEFAULT } from '../../config/skins';
+import { CAR } from '../../config/game';
+import { EYES, SKINS, type EyesId, type SkinId } from '../../config/skins';
 import * as P from './index';
+import { DRAFT_HATS } from './hatDrafts';
 
 const W = 1920, H = 1080;
 const sect = new URLSearchParams(location.search).get('s') ?? 'virus';
-const SECTIONS = ['virus', 'bosses', 'states', 'world', 'menu', 'props', 'scene'];
+const SECTIONS = ['virus', 'bosses', 'states', 'cuts', 'world', 'menu', 'props', 'scene', 'colours', 'shapes', 'eyes', 'hats'];
 document.getElementById('nav')!.innerHTML = SECTIONS.map((s) => `<a href="?s=${s}" class="${s === sect ? 'on' : ''}">${s}</a>`).join('');
 
 const cv = document.createElement('canvas');
@@ -55,32 +57,33 @@ function turned(v: P.VirusPieces, x: number, y: number, k: number, a: number, lo
 // ------------------------------------------------------------------ sections
 const DIRS: [number, number][] = [[1, 0], [0, -1], [-1, 0], [0, 1]];
 
+const vp = (color: number, skin: SkinId = 'mace', eyes: EyesId = 'ink') => P.virusPieces({ color, skin, eyes });
 function drawVirus() {
   bg();
-  const n = SKINS.length;
+  const list = SKINS.slice(Math.max(0, Number(new URLSearchParams(location.search).get('from')) || 0)), n = Math.min(5, list.length); // five at a time: &from=5
   for (let i = 0; i < n; i++) {
     const cx = 190 + i * 385;
-    const { id, name } = SKINS[i];
-    label(`${name} · ${id}`, cx, 40, 20, id === SKIN_DEFAULT ? '#ffd23c' : '#eeebf8');
+    const { id, name } = list[i];
+    label(`${name} · ${id}`, cx, 40, 20, '#eeebf8');
     // big
-    virus(P.virusPieces(i % 6, id), cx, 210, 15, 0.3, [0.6, 0.4]);
+    virus(vp(i % 6, id), cx, 210, 15, 0.3, [0.6, 0.4]);
     // real size: 2.3 and 3.2 px per unit, 4 directions
     for (let s = 0; s < 2; s++) {
       const k = s ? 3.2 : 2.3;
       for (let d = 0; d < 4; d++) {
         const ci = (d + s * 2) % 6;
-        virus(P.virusPieces(ci, id), cx - 120 + d * 80, 430 + s * 90, k, d * 1.1 + s, DIRS[d]);
+        virus(vp(ci, id), cx - 120 + d * 80, 430 + s * 90, k, d * 1.1 + s, DIRS[d]);
       }
     }
     // blink + hurt + all six colours
-    virus(P.virusPieces(4, id), cx - 60, 640, 4, 0.5, null, 'blink');
-    virus(P.virusPieces(5, id), cx + 60, 640, 4, 1.5, [0, 0], 'hurt');
+    virus(vp(4, id), cx - 60, 640, 4, 0.5, null, 'blink');
+    virus(vp(5, id), cx + 60, 640, 4, 1.5, [0, 0], 'hurt');
     // low HP: the folded corner, big and in all six colours at real size (front up, as the renderer turns it)
-    turned(P.virusPieces(i % 6, id), cx + 150, 640, 4, 0, true);
-    for (let c = 0; c < 6; c++) virus(P.virusPieces(c, id), cx - 150 + c * 60, 740, 2.8, c, DIRS[c % 4]);
-    for (let c = 0; c < 6; c++) turned(P.virusPieces(c, id), cx - 150 + c * 60, 810, 2.3, (c - 2) * 0.9, true);
+    turned(vp(i % 6, id), cx + 150, 640, 4, 0, true);
+    for (let c = 0; c < 6; c++) virus(vp(c, id), cx - 150 + c * 60, 740, 2.8, c, DIRS[c % 4]);
+    for (let c = 0; c < 6; c++) turned(vp(c, id), cx - 150 + c * 60, 810, 2.3, (c - 2) * 0.9, true);
     // scraps, exploded
-    const v = P.virusPieces(i % 6, id);
+    const v = vp(i % 6, id);
     for (const sc of v.scraps) put(sc.piece, cx - 80 + sc.x * 6, 940 + sc.y * 6, 6, { shadow: false });
     for (const pass of [0, 1]) for (const sc of v.scraps) {
       put(sc.piece, cx + 95 + sc.x * 6 * 1.6, 940 + sc.y * 6 * 1.6, 6, { rot: (sc.x - sc.y) * 0.04, shadow: pass === 0, only: pass === 0 });
@@ -94,8 +97,7 @@ function boss(b: P.BossPieces, x: number, y: number, k: number, o: { rot?: numbe
   const st = o.state ?? 'idle', rot = o.rot ?? 0;
   if (st === 'torn') {
     const sep = (o.sep ?? 3) * k;
-    put(b.torn[0], x - sep, y + sep * 0.3, k, { rot: rot - 0.08 });
-    put(b.torn[1], x + sep, y - sep * 0.2, k, { rot: rot + 0.07 });
+    for (const side of [0, 1]) { const d = (side ? 1 : -1); put(b.torn[side], x + b.apart.x * d * sep, y + b.apart.y * d * sep, k, { rot: rot + d * 0.06 }); }
     return;
   }
   put(st === 'worn' ? b.worn : b.body, x, y, k, { rot });
@@ -129,9 +131,19 @@ function drawStates() {
     const b = P.BOSS_ART[id];
     boss(b, cx - 160, cy, 2.7);
     boss(b, cx, cy, 2.7, { state: 'worn', spin: 0.5 });
-    boss(b, cx + 160, cy, 2.7, { state: 'torn', sep: 4 });
+    boss(b, cx + 160, cy, 2.7, { state: 'torn', sep: 2.6 });
     label(NAMES[id], cx, cy + 105, 15);
     label('idle · worn · torn', cx, cy + 125, 12, '#8e88b3', 'center', 500);
+  });
+}
+
+/** Every damaged boss big, on the floor colour: the places where a cut meets the rim. */
+function drawCuts() {
+  bg();
+  P.BOSS_ORDER.forEach((id, i) => {
+    const cx = 165 + (i % 6) * 318, cy = 140 + Math.floor(i / 6) * 540;
+    boss(P.BOSS_ART[id], cx, cy, 4.9, { state: 'worn' });
+    boss(P.BOSS_ART[id], cx, cy + 265, 4.9, { state: 'torn', sep: 2.2 });
   });
 }
 
@@ -209,12 +221,53 @@ function drawScene() {
   put(P.popup(80, 40, 6), ...u(330, 205), k, { rot: 0.03 });
   g.restore();
   // viruses
-  virus(P.virusPieces(0), ...u(120, 120), k, 0.7, [0.9, -0.3]);
-  virus(P.virusPieces(1), ...u(300, 60), k, 2.1, [-0.7, 0.6]);
-  virus(P.virusPieces(2), ...u(390, 140), k, 4.0, [0, 1]);
+  virus(vp(0), ...u(120, 120), k, 0.7, [0.9, -0.3]);
+  virus(vp(1), ...u(300, 60), k, 2.1, [-0.7, 0.6]);
+  virus(vp(2), ...u(390, 140), k, 4.0, [0, 1]);
 }
 
-const SECTION: Record<string, () => void> = { virus: drawVirus, bosses: drawBosses, states: drawStates, world: drawWorld, menu: drawMenu, props: drawProps, scene: drawScene };
+// ------------------------------------------------------------------ what the wardrobe holds
+const col = (name: string) => PLAYER_COLORS.findIndex((c) => c.name === name);
+/** A whole look turned to heading `a` (0 = up) as the scene does it. */
+function look(skin: SkinId, color: number, eyes: EyesId, x: number, y: number, k: number, a = 0, mood: 'eyes' | 'blink' | 'hurt' = 'eyes') {
+  const v = vp(color, skin, eyes);
+  put(v.body, x, y, k, { rot: a });
+  put(v[mood], x + Math.sin(a) * 3 * k, y - Math.cos(a) * 3 * k, k, { rot: a, shadow: false });
+}
+function drawColours() {
+  bg();
+  PLAYER_COLORS.forEach((c, i) => { const x = 120 + (i % 8) * 240, y = 92 + Math.floor(i / 8) * 214; look('mace', i, 'ink', x - 24, y, 7); look('mace', i, 'ink', x + 72, y + 34, 2.4, 0.7); label(c.name, x - 24, y + 90, 19); });
+}
+function drawShapes() {
+  bg();
+  SKINS.forEach((s, i) => {
+    const x = 130 + (i % 7) * 272, y = 120 + Math.floor(i / 7) * 350;
+    look(s.id, (i * 3) % 40, 'ink', x, y, 8); look(s.id, (i * 3 + 4) % 40, 'white', x - 74, y + 128, 2.6, 0.7); look(s.id, (i * 3 + 9) % 40, 'ink', x - 14, y + 128, 2.6, 3.9);
+    // The one collider of everybody: hits (solid) and walls, cars (dashed).
+    look(s.id, col('silver'), 'ink', x + 66, y + 128, 4);
+    g.strokeStyle = '#ffd23c'; g.lineWidth = 2; g.beginPath(); g.arc(x + 66, y + 128, CAR.hitRadius * 4, 0, 7); g.stroke();
+    g.setLineDash([5, 4]); g.beginPath(); g.arc(x + 66, y + 128, CAR.radius * 4, 0, 7); g.stroke(); g.setLineDash([]);
+    label(s.name, x, y + 188, 20);
+  });
+}
+/** All eyes: open, blinking, hurt; at the size of the game, heading aside and down. */
+function drawEyes() {
+  bg();
+  EYES.forEach((e, i) => {
+    const x = 170 + (i % 6) * 316, y = 200 + Math.floor(i / 6) * 480;
+    look('mace', col('sky'), e.id, x - 40, y, 9.4); look('mace', col('yolk'), e.id, x + 78, y - 34, 3, 0.6); look('mace', col('mint'), e.id, x + 78, y + 40, 3, Math.PI);
+    look('mace', col('snow'), e.id, x - 70, y + 180, 6, 0, 'blink'); look('mace', col('cobalt'), e.id, x + 60, y + 180, 6, 0, 'hurt');
+    label(e.name, x, y - 120, 19);
+  });
+}
+/** Drawings only, not for the game. */
+function drawHats() {
+  bg();
+  label('Шапки: только рисунки, в игру не идут', 30, 34, 24, '#eeebf8', 'left');
+  DRAFT_HATS.forEach((e, i) => { const x = 170 + (i % 6) * 316, y = 210 + Math.floor(i / 6) * 440; look('mace', col('snow'), 'ink', x, y, 11); put(e.p, x, y, 11, { shadow: false }); look('mace', col('mint'), 'ink', x + 110, y + 100, 2.6, 0.6); put(e.p, x + 110, y + 100, 2.6, { rot: 0.6, shadow: false }); label(e.name, x, y + 160, 20); });
+}
+
+const SECTION: Record<string, () => void> = { virus: drawVirus, bosses: drawBosses, states: drawStates, cuts: drawCuts, world: drawWorld, menu: drawMenu, props: drawProps, scene: drawScene, colours: drawColours, shapes: drawShapes, eyes: drawEyes, hats: drawHats };
 
 async function main() {
   await Promise.all([document.fonts.load(`500 10px Rubik`), document.fonts.load(`700 10px Rubik`), document.fonts.load(`italic 900 10px Rubik`)]);

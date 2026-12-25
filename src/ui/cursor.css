@@ -8,6 +8,6 @@
 }
 html, body { cursor: var(--cur-arrow); }
 button, select, a[href], label[for], [role='button'], [role='radio'], input[type='range'], input[type='checkbox'],
-.ui-root .slip--live, .ui-root .vol-range, .ui-root .seat-arrow, .lab-open { cursor: var(--cur-press); }
+.ui-root .slip--live, .ui-root .vol-range, .lab-open { cursor: var(--cur-press); }
 .ui-root .slip--live:disabled, button:disabled { cursor: var(--cur-arrow); }
 input[type='text'], input:not([type]), textarea, .ui-root .field-input { cursor: text; }

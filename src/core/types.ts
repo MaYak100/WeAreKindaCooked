@@ -1,4 +1,4 @@
-import type { SkinId } from '../config/skins';
+import type { Look } from '../config/skins';
 
 export type BossId =
   | 'defender' | 'kaspersky' | 'firewall' | 'gc' | 'taskmgr' | 'defrag'
@@ -6,12 +6,9 @@ export type BossId =
 
 export interface Vec { x: number; y: number }
 
-export interface PlayerInfo {
+export interface PlayerInfo extends Look {
   id: string;
   name: string;
-  /** Index into PLAYER_COLORS. */
-  color: number;
-  skin: SkinId;
   host: boolean;
 }
 
@@ -30,8 +27,8 @@ export interface RunSummary {
   players: SummaryPlayer[];
 }
 
-export interface SummaryPlayer {
-  id: string; name: string; color: number; skin: SkinId;
+export interface SummaryPlayer extends Look {
+  id: string; name: string;
   distance: number; laps: number; hits: number; deaths: number; revives: number;
   /** Boss HP this player took away: distance plus lap bonuses. Absent from an older host. */
   damage?: number;

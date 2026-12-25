@@ -1,7 +1,10 @@
 import { PLAYER_COLORS, css } from '../../config/palette';
-import { SKIN_DEFAULT, type SkinId } from '../../config/skins';
+import type { Look, SkinId } from '../../config/skins';
+import { circle, disc, fillAll, radial, rot, type Design, type Shape } from './design';
+import { EYE_ART, EYE_BOX } from './eyes';
+import { FOUND_DESIGNS } from './shapes';
 import { VIRUS_SIZE, type Piece, type VirusPieces } from './api';
-import { INK, TAU, cutCorner, flap, piece, poly, rng, type Pt } from './util';
+import { C, INK, TAU, cutCorner, flap, piece, poly, rng, type Pt } from './util';
 
 /**
  * Viruses: flat paper discs with a ring of blunt receptors, one second tone, an even white sticker border
@@ -15,33 +18,10 @@ const OUT = VIRUS_SIZE / 2 - B - HAIR; // outer radius of the coloured shape (7.
  * a round virus has no corner, and deeper than this the fold covers half of it. The eyes sit at the front (up), far from it. */
 const WORN_DEPTH = 0.17;
 
-type Shape = Path2D[];
-interface Design {
-  /** Silhouette parts (filled one by one, so overlaps never cancel). */
-  shape(): Shape;
-  /** Paints the face inside the silhouette (already clipped): main colour first, then the second tone. */
-  face(c: CanvasRenderingContext2D, main: string, dark: string, light: string): void;
-  eyes: 'ink' | 'white';
-}
-
-// ------------------------------------------------------------------ path builders
-const circle = (p: Path2D, x: number, y: number, r: number) => { p.moveTo(x + r, y); p.arc(x, y, r, 0, TAU); };
-const rot = ([x, y]: Pt, a: number): Pt => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)];
-/** Polygon given in a frame where +x points outwards along angle a. */
-function radial(a: number, pts: Pt[]) {
-  const p = new Path2D();
-  pts.map((q) => rot(q, a)).forEach(([x, y], i) => (i ? p.lineTo(x, y) : p.moveTo(x, y)));
-  p.closePath();
-  return p;
-}
-const disc = (r: number, x = 0, y = 0) => { const p = new Path2D(); circle(p, x, y, r); return p; };
-const fillAll = (c: CanvasRenderingContext2D, s: Shape) => s.forEach((p) => c.fill(p));
-
 // ------------------------------------------------------------------ the designs, one per skin (config/skins.ts)
-const DESIGNS: Record<SkinId, Design> = {
+export const SKIN_DESIGNS: Record<SkinId, Design> = {
   // club: 8 receptors with round heads in the darker tone
   club: {
-    eyes: 'ink',
     shape() {
       const s: Shape = [disc(5.4)], n = 8;
       for (let i = 0; i < n; i++) {
@@ -59,7 +39,6 @@ const DESIGNS: Record<SkinId, Design> = {
   },
   // cog: 10 short blunt nubs, three darker spots that show the roll
   cog: {
-    eyes: 'ink',
     shape() {
       const s: Shape = [disc(6.1)], n = 10;
       for (let i = 0; i < n; i++) s.push(radial((i / n) * TAU, [[5.4, -1.45], [OUT, -1.0], [OUT, 1.0], [5.4, 1.45]]));
@@ -73,7 +52,6 @@ const DESIGNS: Record<SkinId, Design> = {
   },
   // scallop: a ring of fused bumps, the lower part a darker sheet with a straight cut
   scallop: {
-    eyes: 'ink',
     shape() {
       const s: Shape = [disc(6.3)], n = 11;
       for (let i = 0; i < n; i++) { const [x, y] = rot([OUT - 1.65, 0], (i / n) * TAU); s.push(disc(1.65, x, y)); }
@@ -86,7 +64,6 @@ const DESIGNS: Record<SkinId, Design> = {
   },
   // mace: six T-shaped receptors in the darker tone around a bright disc
   mace: {
-    eyes: 'ink',
     shape() {
       const s: Shape = [disc(5.5)], n = 6;
       for (let i = 0; i < n; i++) {
@@ -103,7 +80,6 @@ const DESIGNS: Record<SkinId, Design> = {
   },
   // sun: seven wide blunt spikes, a ring of darker sockets near the rim
   sun: {
-    eyes: 'white',
     shape() {
       const s: Shape = [disc(5.9)], n = 7;
       for (let i = 0; i < n; i++) s.push(radial((i / n) * TAU, [[4.9, -2.1], [OUT - 0.2, -0.75], [OUT, 0], [OUT - 0.2, 0.75], [4.9, 2.1]]));
@@ -115,10 +91,11 @@ const DESIGNS: Record<SkinId, Design> = {
       for (let i = 0; i < 7; i++) { const [x, y] = rot([5.6, 0], (i / 7) * TAU); c.beginPath(); c.arc(x, y, 0.95, 0, TAU); c.fill(); }
     },
   },
+  ...FOUND_DESIGNS,
 };
 
 // ------------------------------------------------------------------ pieces
-function bodyDraw(d: Design, col: (typeof PLAYER_COLORS)[number]) {
+export function bodyDraw(d: Design, col: { main: number; dark: number; light: number }) {
   const shape = d.shape(), main = css(col.main), dark = css(col.dark), light = css(col.light);
   return (c: CanvasRenderingContext2D) => {
     c.save();
@@ -131,31 +108,6 @@ function bodyDraw(d: Design, col: (typeof PLAYER_COLORS)[number]) {
     c.save(); c.clip(u, 'nonzero'); d.face(c, main, dark, light); c.restore();
     c.restore();
   };
-}
-
-const EX = 1.85; // eye spacing (half)
-function eyesDraw(kind: Design['eyes']) {
-  return (c: CanvasRenderingContext2D) => {
-    for (const s of [-1, 1]) {
-      if (kind === 'white') {
-        c.fillStyle = '#fff'; c.beginPath(); c.ellipse(s * EX, 0, 1.35, 1.65, 0, 0, TAU); c.fill();
-        c.fillStyle = INK; c.beginPath(); c.ellipse(s * EX, 0.25, 0.85, 1.1, 0, 0, TAU); c.fill();
-      } else {
-        c.fillStyle = INK; c.beginPath(); c.ellipse(s * EX, 0, 1.05, 1.52, 0, 0, TAU); c.fill();
-      }
-    }
-  };
-}
-function blinkDraw(c: CanvasRenderingContext2D) {
-  c.strokeStyle = INK; c.lineWidth = 0.62; c.lineCap = 'round';
-  for (const s of [-1, 1]) { c.beginPath(); c.moveTo(s * EX - 1.0, 0.2); c.quadraticCurveTo(s * EX, 0.75, s * EX + 1.0, 0.2); c.stroke(); }
-}
-function hurtDraw(c: CanvasRenderingContext2D) {
-  c.strokeStyle = INK; c.lineWidth = 0.66; c.lineCap = 'round'; c.lineJoin = 'round';
-  for (const s of [-1, 1]) {
-    // > <  (pointing at each other)
-    c.beginPath(); c.moveTo(s * EX + s * 0.85, -1.1); c.lineTo(s * EX - s * 0.75, 0); c.lineTo(s * EX + s * 0.85, 1.1); c.stroke();
-  }
 }
 
 // ------------------------------------------------------------------ scraps
@@ -185,19 +137,36 @@ function scraps(full: (c: CanvasRenderingContext2D) => void, seed = 11) {
   });
 }
 
-/** One skin in one player colour. */
-export function virusPieces(colorIndex: number, skin: SkinId = SKIN_DEFAULT): VirusPieces {
-  const d = DESIGNS[skin];
-  const col = PLAYER_COLORS[((colorIndex % PLAYER_COLORS.length) + PLAYER_COLORS.length) % PLAYER_COLORS.length];
-  const body = bodyDraw(d, col), eyes = eyesDraw(d.eyes);
-  const S = VIRUS_SIZE, whole = piece(S, S, body);
+/** Ink eyes drown on a dark body: there the white ones. */
+const isDark = (m: number) => (m >> 16) * 0.3 + ((m >> 8) & 255) * 0.59 + (m & 255) * 0.11 < 112;
+export const playerColor = (i: number) => PLAYER_COLORS[((i % PLAYER_COLORS.length) + PLAYER_COLORS.length) % PLAYER_COLORS.length];
+export const eyeArt = (l: Pick<Look, 'color' | 'eyes'>) => EYE_ART[l.eyes === 'ink' && isDark(playerColor(l.color).main) ? 'white' : l.eyes];
+export const eyeSize = (skin: SkinId) => SKIN_DESIGNS[skin].eye ?? 1;
+
+export const lookKey = (l: Look) => `${l.skin}-${l.color}-${l.eyes}`;
+/** One virus: a skin in a player colour with its eyes. */
+export function virusPieces(look: Look): VirusPieces {
+  const d = SKIN_DESIGNS[look.skin], body = bodyDraw(d, playerColor(look.color)), art = eyeArt(look), k = eyeSize(look.skin);
+  const S = VIRUS_SIZE, whole = piece(S, S, body), eyes = (draw: (c: CanvasRenderingContext2D) => void) => piece(EYE_BOX.w, EYE_BOX.h, (c) => { c.save(); c.scale(k, k); draw(c); c.restore(); });
+  const open = eyes(art.open);
   return {
     body: whole,
     worn: cutCorner(whole, S * WORN_DEPTH),
-    fold: flap(whole, S * WORN_DEPTH),
-    eyes: piece(8.2, 4.6, eyes),
-    blink: piece(8.2, 4.6, blinkDraw),
-    hurt: piece(8.2, 4.6, hurtDraw),
-    scraps: scraps((c) => { body(c); c.save(); c.translate(0, -0.6); eyes(c); c.restore(); }),
+    fold: flap(whole, HAIR, S * WORN_DEPTH),
+    eyes: open, blink: eyes(art.blink), hurt: eyes(art.hurt),
+    scraps: scraps((c) => { body(c); c.save(); c.translate(0, -0.6); open.draw(c); c.restore(); }),
   };
+}
+
+/** The sheet under your own virus while its ability is ready: a yellow gear of blunt teeth, one darker tone at the rim. */
+export function abilitySheet(): Piece {
+  const n = 10, OUTER = 13.6, INNER = 11.7;
+  const gear = (d: number): Pt[] => Array.from({ length: n }, (_, i) => ([[-0.3, INNER], [-0.17, OUTER], [0.17, OUTER], [0.3, INNER]] as const)
+    .map(([k, r]): Pt => rot([r - d, 0], ((i + k) / n) * TAU))).flat();
+  return piece(29, 29, (c) => {
+    c.lineJoin = 'round';
+    poly(c, gear(0)); c.strokeStyle = INK; c.lineWidth = 0.9; c.stroke();
+    c.fillStyle = '#e0a310'; c.fill();
+    poly(c, gear(1)); c.fillStyle = C.yellow; c.fill();
+  });
 }

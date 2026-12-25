@@ -1,7 +1,8 @@
 /**
  * Settings: one small paper button with a cog in the top right corner (menu and lobby). It opens a slip with the language
- * and the sound (volume and mute). Both are kept by the game in localStorage; the language in src/text.
+ * the sound (volume and mute) and the arrow of the own virus. All are kept by the game in localStorage; the language in src/text.
  */
+import { ARROWS, ARROW_KEY, savedArrow } from '../config/arrow';
 import { savedVolume } from '../config/audio';
 import { LANGS, T, lang, onLang, setLang } from '../text';
 import type { UiCallbacks } from './api';
@@ -32,8 +33,8 @@ function cog(): SVGSVGElement {
 }
 
 export function createSettings(host: HTMLElement, cb: UiCallbacks) {
-  let muted = false, volume = savedVolume(null);
-  try { muted = localStorage.getItem('wakc-mute') === '1'; volume = savedVolume(localStorage.getItem('wakc-volume')); } catch { /* private mode */ }
+  let muted = false, volume = savedVolume(null), arrow = savedArrow(null);
+  try { muted = localStorage.getItem('wakc-mute') === '1'; volume = savedVolume(localStorage.getItem('wakc-volume')); arrow = savedArrow(localStorage.getItem(ARROW_KEY)); } catch { /* private mode */ }
 
   const btn = slipButton('', { paper: 'white', size: 'small', tilt: 2.5, cls: 'set-btn', attrs: { 'aria-haspopup': 'dialog', 'aria-expanded': 'false' } });
   btn.face.querySelector('.btn-label')!.remove();
@@ -106,16 +107,34 @@ export function createSettings(host: HTMLElement, cb: UiCallbacks) {
     });
     const sound = h('div', 'set-sound', null, range, mute.root);
 
-    p.face.append(h('div', 'set-row', null, langLabel, langs), h('div', 'set-row', null, soundLabel, sound));
+    // --- the arrow of the own virus: one slip per place, the chosen one is yellow ---
+    const arrowLabel = h('span', 'field-label');
+    const arrows = h('div', 'set-arrows', { role: 'radiogroup' });
+    const places = ARROWS.map((id) => {
+      const b = slipButton('', { paper: 'white', size: 'small', sticker: false, maxTilt: 1.5, attrs: { role: 'radio' } });
+      b.root.addEventListener('click', () => { if (arrow === id) return; arrow = id; syncArrows(); b.bump(0.4); cb.onArrow(id); });
+      arrows.append(b.root);
+      return { id, b };
+    });
+    const syncArrows = () => places.forEach(({ id, b }) => {
+      b.setPaper(id === arrow ? 'yellow' : 'white');
+      b.root.setAttribute('aria-checked', String(id === arrow));
+    });
+
+    p.face.append(h('div', 'set-row', null, langLabel, langs), h('div', 'set-row', null, soundLabel, sound), h('div', 'set-row', null, arrowLabel, arrows));
     relabel = () => {
       const t = T();
       langLabel.textContent = t.language;
       soundLabel.textContent = t.sound;
+      arrowLabel.textContent = t.arrow;
+      arrows.setAttribute('aria-label', t.arrow);
+      places.forEach(({ id, b }) => { b.face.querySelector('.btn-label')!.textContent = t.arrows[id]; });
       p.root.setAttribute('aria-label', t.settings);
       langs.setAttribute('aria-label', t.language);
       range.setAttribute('aria-label', t.volume);
       mute.root.setAttribute('aria-label', t.mute);
       syncLangs();
+      syncArrows();
       syncMute();
     };
     relabel();

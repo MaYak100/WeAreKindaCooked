@@ -3,12 +3,15 @@ import { Audio } from './audio/sfx';
 import { Input } from './app/input';
 import { Session } from './app/session';
 import { loadBest, saveBest } from './app/best';
+import { WALLET_KEY, Wallet } from './app/wallet';
 import { tabIcon, tabTitle } from './app/tab';
 import { hiddenTicker } from './app/ticker';
 import { ARENA, BOSS, OVER, PLAYER, bossSpawn } from './config/game';
-import { PAL } from './config/palette';
+import { PAL, PLAYER_COLORS } from './config/palette';
+import { ARROW_KEY, savedArrow } from './config/arrow';
 import { BOSS_TEXT } from './config/bossText';
-import { skinOf } from './config/skins';
+import { REVIVE_SCRIPTS, STARTER, bossScripts } from './config/shop';
+import { eyesOf, skinOf, type Look } from './config/skins';
 import { ABILITIES, UPGRADES } from './config/upgrades';
 import { T, upgradeText } from './text';
 import type { BossId } from './core/types';
@@ -35,8 +38,22 @@ let roomParam = cleanCode(q.get('room') ?? '');
 
 const audio = new Audio();
 const input = new Input();
-const saved = (() => { try { return JSON.parse(localStorage.getItem('wakc-profile') ?? '{}'); } catch { return {}; } })();
-const profile = { name: String(q.get('name') ?? saved.name ?? ''), color: Number(q.get('color') ?? saved.color ?? Math.floor(Math.random() * 6)) % 6, skin: skinOf(q.get('skin') ?? saved.skin) };
+/** Null when the browser does not let us store anything: the game works, nothing is kept. */
+const store = (() => { try { localStorage.getItem('wakc-profile'); return localStorage; } catch { return null; } })();
+const remember = (key: string, value: string) => { try { store?.setItem(key, value); } catch { /* full or private */ } };
+const saved = (() => { try { return JSON.parse(store?.getItem('wakc-profile') ?? '{}') ?? {}; } catch { return {}; } })();
+const wallet = new Wallet(store, !!(store?.getItem('wakc-profile') || store?.getItem('wakc-best')));
+addEventListener('storage', (e) => { if (e.key === WALLET_KEY) wallet.refresh(); });
+/** Test modes earn nothing. */
+const TEST = ['bot', 'god', 'boss', 'tier'].some((k) => q.has(k));
+/** What the URL asks for goes on as it is, for tests. What was saved has to be in the wallet; a newcomer gets a random free colour. */
+const wearable = (kind: 'skin' | 'eyes', url: string | null, was: unknown) => url ?? (typeof was === 'string' && wallet.has(kind, was) ? was : undefined);
+function firstColor(): number {
+  const n = Number(q.get('color') ?? saved.color ?? NaN), c = PLAYER_COLORS[n];
+  return c && (q.has('color') || wallet.has('color', c.name)) ? n : Math.floor(Math.random() * STARTER.color.length);
+}
+const profile = { name: String(q.get('name') ?? saved.name ?? ''), color: firstColor(), skin: skinOf(wearable('skin', q.get('skin'), saved.skin)), eyes: eyesOf(wearable('eyes', q.get('eyes'), saved.eyes)) };
+const lookOf = (): Look => ({ color: profile.color, skin: profile.skin, eyes: profile.eyes });
 
 let session: Session | null = null;
 let opening = 0;
@@ -48,7 +65,8 @@ let bot: Bot | null = null;
 let hudOn = false;
 
 const scene = new GameScene();
-const backdrop = new Backdrop(profile.color, profile.skin);
+try { scene.arrow = savedArrow(localStorage.getItem(ARROW_KEY)); } catch { /* private mode */ }
+const backdrop = new Backdrop(lookOf());
 let lab: Lab | null = null;
 
 const ui = createUi(document.getElementById('ui')!, {
@@ -56,25 +74,25 @@ const ui = createUi(document.getElementById('ui')!, {
   onHost: () => void open(net, true, roomParam && q.get('auto') === 'host' ? roomParam : newRoomCode()),
   onJoin: (c) => void open(net, false, cleanCode(c)),
   onProfile: (p) => saveProfile(p),
-  onSkin: (skin) => saveProfile({ skin }),
   onStart: () => session?.startRun(),
   onLeave: () => leave(),
   onPick: (i) => pick(i),
   onBackToLobby: () => { if (solo) leave(); else session?.toLobby(); },
   onMute: (m) => audio.setMuted(m),
   onVolume: (v) => audio.setVolume(v),
+  onArrow: (a) => { scene.arrow = a; try { localStorage.setItem(ARROW_KEY, a); } catch { /* private mode */ } },
   onSound: (s) => audio.play(s),
   onIntro: () => playIntro(false),
   onIntroStart: () => intro?.start(),
   onIntroSkip: () => intro?.skip(),
-});
+}, wallet);
 function saveProfile(p: Partial<typeof profile>) {
   Object.assign(profile, p);
-  backdrop.setLook(profile.color, profile.skin);
-  tabIcon(profile.color, profile.skin);
-  localStorage.setItem('wakc-profile', JSON.stringify(profile));
+  backdrop.setLook(lookOf());
+  tabIcon(lookOf());
+  remember('wakc-profile', JSON.stringify(profile));
   // In a room the host may have given another colour because ours was taken: keep it.
-  session?.setProfile(nick(), session.client.self?.color ?? profile.color, profile.skin);
+  session?.setProfile(nick(), { ...lookOf(), color: p.color ?? session.client.self?.color ?? profile.color });
 }
 const nick = () => profile.name.trim() || 'virus' + (profile.color + 1);
 
@@ -83,8 +101,8 @@ function showMenu(notice?: string) {
   ui.showHud(false); ui.setBoss(null); ui.hideUpgrades(); ui.setDeadNote(null);
   audio.music(0);
   backdrop.show();
-  ui.showMenu({ ...profile, joinCode: roomParam || undefined, notice, best: loadBest() });
-  tabTitle(); tabIcon(profile.color, profile.skin);
+  ui.showMenu({ name: profile.name, look: lookOf(), joinCode: roomParam || undefined, notice, best: loadBest() });
+  tabTitle(); tabIcon(lookOf());
   showLabBtn(true);
 }
 
@@ -96,15 +114,14 @@ function playIntro(gate: boolean) {
   showLabBtn(false);
   audio.music(0);
   const me: Intro = (intro = new Intro({
-    color: profile.color,
-    skin: profile.skin,
+    look: lookOf(),
     gain: audio.gain,
     onStart: () => ui.showIntro({ gate: false }),
-    onLogo: () => { backdrop.show(); ui.showMenu({ ...profile, grand: true, best: loadBest() }); },
+    onLogo: () => { backdrop.show(); ui.showMenu({ name: profile.name, look: lookOf(), grand: true, best: loadBest() }); },
     onDone: () => {
       if (intro !== me) return;
       intro = null;
-      localStorage.setItem(INTRO_SEEN, '1');
+      remember(INTRO_SEEN, '1');
       showMenu(); // after a skip the menu is not there yet
     },
   }));
@@ -112,7 +129,7 @@ function playIntro(gate: boolean) {
   if (!gate) me.start();
 }
 /** Once per browser, and never in the way: not on an invite link, in tests, or when motion is reduced. */
-const wantsIntro = () => q.has('intro') || (!localStorage.getItem(INTRO_SEEN) && !['room', 'auto', 'lab', 'net', 'bot', 'boss'].some((k) => q.has(k)) && !navigator.webdriver && !reduced());
+const wantsIntro = () => q.has('intro') || (!store?.getItem(INTRO_SEEN) && !['room', 'auto', 'lab', 'net', 'bot', 'boss'].some((k) => q.has(k)) && !navigator.webdriver && !reduced());
 
 /**
  * Attack lab: every attack of every boss in turn, with ratings and notes, and a whole fight with a chosen boss.
@@ -144,8 +161,8 @@ async function open(kind: TransportKind, host: boolean, roomCode: string, run = 
   try {
     let own: Session | null = null;
     const s = await Session.open({
-      kind, host, code: roomCode, name: nick(), color: profile.color, skin: profile.skin,
-      test: ['bot', 'god', 'boss', 'tier'].some((k) => q.has(k)),
+      kind, host, code: roomCode, name: nick(), look: lookOf(),
+      test: TEST,
       onEvent: (e) => { if (!own || session === own) onEvent(e); },
       onProblem: (t) => ui.toast(t, 'bad'),
       onClosed: (why) => { if (own && session === own) { session = null; scene.client = null; roomParam = ''; showMenu(why); } },
@@ -173,6 +190,7 @@ function leave(menu = true) {
   lab = null;
   session?.close();
   session = null; bot = null;
+  wonHere = bossHere = 0;
   scene.client = null;
   if (menu) showMenu();
 }
@@ -220,7 +238,7 @@ function onEvent(e: GameEvent) {
     case 'bump': audio.play('bump', Math.min(1, 0.3 + e.power / 150)); break;
     case 'wall': audio.play('wall'); break;
     case 'shove': audio.play('bump', 0.35); break;
-    case 'lap': if (e.id === s.selfId) { audio.play('lap'); localStorage.setItem('wakc-lapped', '1'); } break;
+    case 'lap': if (e.id === s.selfId) { audio.play('lap'); remember('wakc-lapped', '1'); } break;
     case 'ability': audio.play('ability'); break;
     case 'clear': if (e.by) { audio.play('tear'); if (e.by !== s.selfId) ui.toast(T().wiped(nameOf(e.by)), 'good'); } break;
     case 'phase': {
@@ -240,11 +258,19 @@ function onEvent(e: GameEvent) {
       break;
     case 'alive':
       if (e.id === s.selfId) ui.setDeadNote(null);
-      if (e.by) { audio.play('revive'); ui.toast(T().restored(nameOf(e.by), e.id === s.selfId ? T().restoredYou : nameOf(e.id)), 'good'); }
+      if (e.by) { audio.play('revive'); ui.toast(T().restored(nameOf(e.by), e.id === s.selfId ? T().restoredYou : nameOf(e.id)), 'good', e.by === s.selfId ? earn(REVIVE_SCRIPTS) : 0); }
       break;
     case 'picked': ui.setPickStatus(e.n, e.of); break;
     case 'deny': break;
   }
+}
+/** Scripts of this run, for the summary; `bossHere`: the tier of the boss we are fighting, 0 = none. */
+let wonHere = 0, bossHere = 0;
+function earn(n: number): number {
+  if (TEST || lab) return 0;
+  wallet.earn(n);
+  wonHere += n;
+  return n;
 }
 const nameOf = (id: string) => session?.client.roster.find((p) => p.id === id)?.name ?? T().somebody;
 
@@ -256,8 +282,9 @@ function onRun(e: Extract<GameEvent, { e: 'run' }>) {
   if (e.phase !== 'upgrade') { offers = null; ui.hideUpgrades(); }
   c.autopilot = e.phase === 'upgrade' || e.phase === 'over';
   switch (e.phase) {
-    case 'lobby': lobby(); break;
+    case 'lobby': wonHere = bossHere = 0; lobby(); break;
     case 'intro':
+      bossHere = e.tier;
       ui.hideScreens(); ui.setDeadNote(null);
       hudOn = true; ui.showHud(true);
       ui.setBoss({ id: e.boss!.id, name: text!.name, title: text!.title });
@@ -272,12 +299,19 @@ function onRun(e: Extract<GameEvent, { e: 'run' }>) {
       audio.music(1, e.tier);
       break;
     case 'fight':
+      bossHere = e.tier;
       hudOn = true; ui.hideScreens(); ui.showHud(true);
       if (text) { ui.setBoss({ id: e.boss!.id, name: text.name, title: text.title }); ui.phaseCall({ attack: text.own[0], phase: 0 }); }
       ui.setTier(e.tier, false);
-      if (!localStorage.getItem('wakc-lapped')) ui.toast(T().lapHint, 'good');
+      if (!store?.getItem('wakc-lapped')) ui.toast(T().lapHint, 'good');
       break;
-    case 'outro': audio.play('bossOut'); audio.music(0); ui.bossDeleted({ name: text!.name, time: e.time }); ui.setDeadNote(null); break;
+    case 'outro': {
+      // Written down at once: closing the tab or losing the host after this takes nothing away. Once per boss, and only for a boss we have fought.
+      const scripts = bossHere === e.tier ? earn(bossScripts(e.tier)) : 0;
+      bossHere = 0;
+      audio.play('bossOut'); audio.music(0); ui.bossDeleted({ name: text!.name, time: e.time, scripts }); ui.setDeadNote(null);
+      break;
+    }
     case 'upgrade': {
       if (!e.offers) break;
       offers = e.offers;
@@ -290,7 +324,7 @@ function onRun(e: Extract<GameEvent, { e: 'run' }>) {
       hudOn = false; ui.showHud(false); ui.setBoss(null);
       if (e.sum) saveBest(e.sum);
       // The window closes first (the scene), then the summary lands on the bare desktop. Not if the run was left meanwhile.
-      if (e.sum) { const sum = e.sum; setTimeout(() => { if (session === s && s.client.phase === 'over') ui.showSummary({ ...sum, isHost: !!s.host, selfId: s.selfId }); }, reduced() ? 0 : (OVER.press + OVER.drop) * 1000); }
+      if (e.sum) { const sum = e.sum; setTimeout(() => { if (session === s && s.client.phase === 'over') ui.showSummary({ ...sum, isHost: !!s.host, selfId: s.selfId, scripts: TEST ? undefined : wonHere }); }, reduced() ? 0 : (OVER.press + OVER.drop) * 1000); }
       break;
   }
 }

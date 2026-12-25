@@ -4,14 +4,14 @@
  * Viruses follow CSS offset paths; the floor (ribbons, circles) is one SVG under them.
  */
 import './guide.css';
-import { SKINS, type SkinId } from '../config/skins';
+import { SKINS, type Look } from '../config/skins';
 import { T } from '../text';
 import { bossAvatar, virusAvatar } from './avatar';
 import { h, setPlayerVars } from './dom';
 import { reduced } from './motion';
 import { Slip, clearAway, slip, slipButton } from './slip';
 
-export interface GuideOpts { color: number; skin: SkinId; onClose(): void }
+export interface GuideOpts { look: Look; onClose(): void }
 export interface Guide {
   /** `fire` = false: just gone (the menu is leaving), without the onClose callback. */
   close(fire?: boolean): void;
@@ -33,8 +33,8 @@ const loop = (el: Element, frames: Keyframe[], T: number, o: KeyframeAnimationOp
 const along = (pts: [number, number][]): Keyframe[] => pts.map(([t, d]) => ({ offset: t, offsetDistance: `${d}px` }));
 
 /** A virus that drives along `path`. The art faces up, the path's heading is +x: the inner part turns it by 90 degrees. */
-function rider(color: number, skin: SkinId, path: string) {
-  const av = virusAvatar(color, skin, 44, 'gd-av');
+function rider(look: Look, path: string) {
+  const av = virusAvatar(look, 44, 'gd-av');
   const turn = h('span', 'gd-turn', null, av.el);
   const v = h('span', 'gd-v', null, turn);
   v.style.setProperty('offset-path', `path('${path}')`);
@@ -60,11 +60,11 @@ const EIGHT = 'M120 70 C150 22 214 26 214 70 C214 114 150 118 120 70 C90 22 26 2
 const STADIUM = 'M70 105 L170 105 A35 35 0 0 0 170 35 L70 35 A35 35 0 0 0 70 105'; // 100 + 110 + 100 + 110 = 420 px
 
 // --------------------------------------------------------------------------- 1. steer
-function steerScene(color: number, skin: SkinId, keys: { a: HTMLElement; d: HTMLElement }): Scene {
+function steerScene(look: Look, keys: { a: HTMLElement; d: HTMLElement }): Scene {
   const T = 4400;
   const { w, actors } = world();
   const hp = hpBar('defender');
-  const car = rider(color, skin, EIGHT);
+  const car = rider(look, EIGHT);
   actors.append(hp.el, car.v);
   return {
     el: w, T, still: 0.16,
@@ -82,14 +82,14 @@ function steerScene(color: number, skin: SkinId, keys: { a: HTMLElement; d: HTML
 }
 
 // --------------------------------------------------------------------------- 2. drift
-function driftScene(color: number, skin: SkinId, space: HTMLElement): Scene {
+function driftScene(look: Look, space: HTMLElement): Scene {
   const T = 4500;
   const { w, floor, actors } = world();
   // Times on the stadium: straight at speed v, the drift turn at 0.75 v, the boosted straight at 1.8 v, the last turn at v.
   const t1 = 0.2425, t2 = 0.5983, t3 = 0.7331;
   const ribbon = svg('path', { class: 'gd-ribbon', d: 'M170 105 A35 35 0 0 0 170 35 L70 35' });
   floor.append(ribbon);
-  const car = rider(color, skin, STADIUM);
+  const car = rider(look, STADIUM);
   actors.append(car.v);
   return {
     el: w, T, still: 0.45,
@@ -118,13 +118,13 @@ function driftScene(color: number, skin: SkinId, space: HTMLElement): Scene {
 }
 
 // --------------------------------------------------------------------------- 3. laps
-function lapScene(color: number, skin: SkinId): Scene {
+function lapScene(look: Look): Scene {
   const T = 3200;
   const { w, floor, actors } = world();
   const ring = svg('circle', { class: 'gd-lap', cx: 120, cy: 70, r: 30 });
   floor.append(ring);
   const boss = h('span', 'gd-boss', null, bossAvatar('defender', 70));
-  const car = rider(color, skin, 'M120 16 A54 54 0 1 1 120 124 A54 54 0 1 1 120 16');
+  const car = rider(look, 'M120 16 A54 54 0 1 1 120 124 A54 54 0 1 1 120 16');
   actors.append(boss, car.v);
   return {
     el: w, T, still: 0.03,
@@ -145,10 +145,10 @@ const SCRAPS: { x: number; y: number; a: number; clip: string }[] = [
   { x: 14, y: 11, a: 70, clip: 'polygon(0 0, 100% 15%, 50% 100%)' },
   { x: -11, y: 14, a: -50, clip: 'polygon(20% 0, 100% 40%, 60% 100%, 0 60%)' },
 ];
-function reviveScene(color: number, skin: SkinId): Scene {
+function reviveScene(look: Look): Scene {
   const T = 5600;
-  const friend = (color + 3) % 6; // three steps away: never the same colour, never too close
-  const fSkin = SKINS[(SKINS.findIndex((k) => k.id === skin) + 2) % SKINS.length].id;
+  const friend = (look.color + 3) % 6; // three steps away: never the same colour, never too close
+  const fSkin = SKINS[(SKINS.findIndex((k) => k.id === look.skin) + 2) % SKINS.length].id;
   const { w, floor, actors } = world();
   const circle = svg('g', { class: 'gd-rev' });
   circle.append(
@@ -167,8 +167,8 @@ function reviveScene(color: number, skin: SkinId): Scene {
     pile.append(b);
     return { b, s };
   });
-  const back = virusAvatar(friend, fSkin, 44, 'gd-back');
-  const car = rider(color, skin, 'M120 16 A54 54 0 1 1 120 124 A54 54 0 1 1 120 16');
+  const back = virusAvatar({ color: friend, skin: fSkin, eyes: 'white' }, 44, 'gd-back');
+  const car = rider(look, 'M120 16 A54 54 0 1 1 120 124 A54 54 0 1 1 120 16');
   actors.append(pile, back.el, car.v);
   const R = 0.5, BACK = 0.9; // the lap is done at R; at BACK the friend breaks again so the scene can loop
   return {
@@ -197,14 +197,14 @@ function reviveScene(color: number, skin: SkinId): Scene {
 }
 
 // --------------------------------------------------------------------------- 5. danger
-function dangerScene(color: number, skin: SkinId): Scene {
+function dangerScene(look: Look): Scene {
   const T = 3600;
   const { w, actors } = world();
   const grow = h('i', 'gd-grow');
   const tele = h('span', 'gd-tele', null, grow);
   const strike = h('span', 'gd-strike');
   const area = h('span', 'gd-area', null, tele, strike);
-  const car = rider(color, skin, STADIUM);
+  const car = rider(look, STADIUM);
   w.insertBefore(area, actors); // on the floor: the telegraph casts no shadow
   actors.append(car.v);
   const A = 0.08, S = 0.5, E = S + 0.12; // telegraph from A, strike at S, the sheet holds until E and is gone 0.15 s later
@@ -230,7 +230,7 @@ const controls = (): [string, string[]][] => {
 
 export function openGuide(root: HTMLElement, o: GuideOpts): Guide {
   const el = h('div', 'guide', { role: 'dialog', 'aria-modal': 'true', 'aria-label': T().guideTitle });
-  setPlayerVars(el, o.color);
+  setPlayerVars(el, o.look.color);
   const sheet = h('div', 'guide-sheet');
 
   const title = slip({ paper: 'yellow', tilt: -2, cls: 'guide-title', cut: 8 });
@@ -256,11 +256,11 @@ export function openGuide(root: HTMLElement, o: GuideOpts): Guide {
 
   const t = T();
   const grid = h('div', 'guide-grid', null,
-    card([kA, kD, h('b', null, null, t.steer)], steerScene(o.color, o.skin, { a: kA, d: kD }), t.guideSteer),
-    card([kSpace, h('b', null, null, t.drift)], driftScene(o.color, o.skin, kSpace), t.guideDrift),
-    card([h('b', null, null, t.laps)], lapScene(o.color, o.skin), t.guideLaps),
-    card([h('b', null, null, t.revive)], reviveScene(o.color, o.skin), t.guideRevive),
-    card([h('b', null, null, t.danger)], dangerScene(o.color, o.skin), t.guideDanger),
+    card([kA, kD, h('b', null, null, t.steer)], steerScene(o.look, { a: kA, d: kD }), t.guideSteer),
+    card([kSpace, h('b', null, null, t.drift)], driftScene(o.look, kSpace), t.guideDrift),
+    card([h('b', null, null, t.laps)], lapScene(o.look), t.guideLaps),
+    card([h('b', null, null, t.revive)], reviveScene(o.look), t.guideRevive),
+    card([h('b', null, null, t.danger)], dangerScene(o.look), t.guideDanger),
     card([h('b', null, null, t.controls)], null, table, 'guide-card--keys'),
   );
   const inner = h('div', 'guide-in', null, h('div', 'guide-top', null, title.root, done.root), grid);

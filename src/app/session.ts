@@ -1,7 +1,7 @@
 import { T } from '../text';
 import { NET } from '../config/game';
 import { BUILD } from '../config/net';
-import type { SkinId } from '../config/skins';
+import type { Look } from '../config/skins';
 import type { Msg } from '../net/messages';
 import { netFail, sendStats } from '../net/stats';
 import { createTransport, type Transport, type TransportKind } from '../net/transport';
@@ -11,7 +11,7 @@ import type { CarInput } from '../sim/car';
 import { HostClock } from './clock';
 
 export interface SessionOptions {
-  kind: TransportKind; code: string; host: boolean; name: string; color: number; skin: SkinId;
+  kind: TransportKind; code: string; host: boolean; name: string; look: Look;
   /** Bot, god mode or a forced boss/tier: the statistics keep this player apart. */
   test?: boolean;
   onEvent: (e: GameEvent) => void;
@@ -70,12 +70,12 @@ export class Session {
       this.host.recordMode = this.mode;
       this.host.onRecord = (r) => sendStats(r);
       this.clock.synced = true;
-      this.host.addPlayer(me, this.o.name, this.o.color, true, this.o.skin, !!this.o.test);
+      this.host.addPlayer(me, this.o.name, this.o.look, true, !!this.o.test);
     }
     addEventListener('pagehide', this.close);
   }
 
-  private hello(): Msg { return { m: 'hello', name: this.o.name, color: this.o.color, skin: this.o.skin, v: BUILD, x: this.o.test ? 1 : undefined }; }
+  private hello(): Msg { return { m: 'hello', name: this.o.name, ...this.o.look, v: BUILD, x: this.o.test ? 1 : undefined }; }
 
   /** Once the clock is synced: tell the host how long joining took and whether it goes through TURN. The pair settles in a few seconds. */
   private reportPath() {
@@ -128,7 +128,7 @@ export class Session {
     else if (id === this.hostId) this.finish(T().hostLeft);
   }
 
-  setProfile(name: string, color: number, skin: SkinId) { Object.assign(this.o, { name, color, skin }); this.fromClient({ m: 'prof', name, color, skin }, 'host'); }
+  setProfile(name: string, { color, skin, eyes }: Look) { Object.assign(this.o, { name, look: { color, skin, eyes } }); this.fromClient({ m: 'prof', name, color, skin, eyes }, 'host'); }
   startRun() { this.host?.start(this.clock.now()); }
   toLobby() { this.host?.toLobby(); }
 

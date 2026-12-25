@@ -57,6 +57,16 @@ export function silhouette(g: CanvasRenderingContext2D, p: Piece, col: string) {
   g.save(); g.globalCompositeOperation = 'source-in'; g.fillStyle = col; g.fillRect(-p.w, -p.h, p.w * 2, p.h * 2); g.restore();
 }
 
+/** Takes `d` units off the rim of everything drawn on `g` (origin and scale as `offscreen` sets them, a w x h box). */
+function shave(g: CanvasRenderingContext2D, w: number, h: number, d: number) {
+  const src = mk(g.canvas.width, g.canvas.height);
+  src.getContext('2d')!.drawImage(g.canvas, 0, 0);
+  g.save(); g.globalCompositeOperation = 'destination-in';
+  // Kept only where the shape shifted every way still covers.
+  for (let i = 0; i < 24; i++) { const a = (i / 24) * TAU; g.drawImage(src, -w / 2 + Math.cos(a) * d, -h / 2 + Math.sin(a) * d, w, h); }
+  g.restore();
+}
+
 /** Furthest extent of a piece's opaque pixels along direction (dx, dy) (unit vector), in units. */
 const extCache = new WeakMap<Piece, Map<string, number>>();
 export function extentAlong(p: Piece, dx: number, dy: number): number {
@@ -89,10 +99,6 @@ function clipKeep(c: CanvasRenderingContext2D, d: number, R: number) {
   const s = d * Math.SQRT2;
   poly(c, [[-R, -R], [R, -R], [R, s - R], [s - R, R], [-R, R]]); c.clip();
 }
-function clipAway(c: CanvasRenderingContext2D, d: number, R: number) {
-  const s = d * Math.SQRT2;
-  poly(c, [[R, s - R], [R, R], [s - R, R]]); c.clip();
-}
 
 /** The body with its bottom-right corner cut away. */
 export function cutCorner(body: Piece, depth = Math.max(body.w, body.h) * 0.24): Piece {
@@ -113,14 +119,19 @@ export function cutGlyph(body: Piece, glyph: Piece, angle: number, depth = Math.
   });
 }
 
-/** The cut-away corner folded over the cut line: the back of the sticker, flat pale paper. */
-export function flap(body: Piece, depth = Math.max(body.w, body.h) * 0.24, back = C.frame, crease = C.frameLo): Piece {
+/**
+ * The cut-away corner folded over the cut line: the back of the sticker, flat pale paper. `hair`: the ink hairline of the sticker;
+ * the pale sheet ends inside it, or its tips stick out of the outline.
+ */
+export function flap(body: Piece, hair: number, depth = Math.max(body.w, body.h) * 0.24, back = C.frame, crease = C.frameLo): Piece {
   return piece(body.w, body.h, (c) => {
     const d = cutDist(body, depth), R = Math.max(body.w, body.h) * 2, s = d * Math.SQRT2;
     offscreen(c, body.w, body.h, (g) => {
-      g.save();
-      g.transform(0, -1, -1, 0, s, s); // mirror over the line x + y = s
-      clipAway(g, d, R); body.draw(g);
+      g.save(); clipKeep(g, d, R);
+      offscreen(g, body.w, body.h, (b) => {
+        b.save(); b.transform(0, -1, -1, 0, s, s); body.draw(b); b.restore(); // mirror over the line x + y = s
+        shave(b, body.w, body.h, hair);
+      });
       g.restore();
       g.save(); g.globalCompositeOperation = 'source-in'; g.fillStyle = back; g.fillRect(-R, -R, 2 * R, 2 * R); g.restore();
       // one darker sheet along the crease
@@ -131,26 +142,53 @@ export function flap(body: Piece, depth = Math.max(body.w, body.h) * 0.24, back 
   });
 }
 
-/** A ragged tear line from top to bottom, roughly through the centre. */
-export function tearLine(h: number, seed: number, amp: number, n = 9): Pt[] {
-  const r = rng(seed), pts: Pt[] = [], tilt = (r() - 0.5) * amp * 1.6;
-  for (let i = 0; i <= n; i++) {
-    const k = i / n, y = -h / 2 - 2 + k * (h + 4);
-    pts.push([(i % 2 ? 1 : -1) * amp * (0.35 + r() * 0.65) + (k - 0.5) * tilt, y]);
+/** Clears everything on a canvas but its big connected shapes: a cut must not leave crumbs next to a half. */
+function dropCrumbs(g: CanvasRenderingContext2D, share = 0.05) {
+  const { width: W, height: H } = g.canvas, im = g.getImageData(0, 0, W, H), d = im.data, of = new Int32Array(W * H), size = [0], stack: number[] = [];
+  for (let i = 0; i < W * H; i++) {
+    if (of[i] || !d[i * 4 + 3]) continue;
+    const id = size.push(0) - 1;
+    of[i] = id; stack.push(i);
+    while (stack.length) {
+      const p = stack.pop()!, x = p % W;
+      size[id]++;
+      for (const n of [x ? p - 1 : -1, x < W - 1 ? p + 1 : -1, p - W, p + W]) if (n >= 0 && n < W * H && !of[n] && d[n * 4 + 3]) { of[n] = id; stack.push(n); }
+    }
   }
-  return pts;
+  const min = Math.max(...size) * share;
+  for (let i = 0; i < W * H; i++) if (of[i] && size[of[i]] < min) d[i * 4 + 3] = 0;
+  g.putImageData(im, 0, 0);
 }
 
-/** Splits any drawing into two halves along a ragged line, with a white torn fringe on each edge. */
-export function tornHalves(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void, seed = 5, fringe = 0, edge = '#ffffff'): [Piece, Piece] {
-  const line = tearLine(h, seed, Math.min(w, h) * 0.06);
-  const fr = fringe || Math.min(w, h) * 0.035;
+export interface Snap {
+  /** Direction of the cut, degrees (0 = to the right, 90 = straight down). Halves go apart at right angles to it. */ deg: number;
+  /** The kink in the middle: half its length along the cut and half its depth across it, units. */ along: number; across: number;
+}
+/** Unit vector from the first half to the second. */
+export const snapNormal = (s: Snap) => ({ x: Math.sin((s.deg * Math.PI) / 180), y: -Math.cos((s.deg * Math.PI) / 180) });
+
+/**
+ * A sticker snapped in two: straight scissor cuts with one big kink in the middle, like a bolt. The ends run straight out through the
+ * rim, so no hooks are left there. Every half gets the rim of the whole sticker along the cut: `rim` white, `hair` ink outside it.
+ * The white of the cut stops where the white of the outline does: over the ink hairline it would stick out of the shape on a dark floor.
+ */
+export function snapHalves(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void, s: Snap, rim: number, hair: number): [Piece, Piece] {
+  const n = snapNormal(s), u = { x: -n.y, y: n.x }, R = Math.max(w, h) * 2, out = Math.max(w, h) / 2;
+  const at = (a: number, q: number): Pt => [u.x * a + n.x * q, u.y * a + n.y * q];
+  // The end parts meet the middle of the cut again at the rim and go straight on.
+  const line = [at(-R, 0), at(-out, 0), at(-s.along, s.across), at(s.along, -s.across), at(out, 0), at(R, 0)];
+  const cut = (g: CanvasRenderingContext2D, col: string, d: number) => {
+    g.strokeStyle = col; g.lineWidth = d * 2; g.lineJoin = 'miter'; g.miterLimit = 8;
+    g.beginPath(); line.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke();
+  };
   const half = (side: -1 | 1) => piece(w, h, (c) => {
     offscreen(c, w, h, (g) => {
-      const R = Math.max(w, h) * 2;
-      g.save(); poly(g, [[side * R, -R], ...line, [side * R, R]]); g.clip(); draw(g); g.restore();
-      g.save(); g.globalCompositeOperation = 'source-atop'; g.strokeStyle = edge; g.lineWidth = fr * 2; g.lineJoin = 'round';
-      g.beginPath(); line.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke(); g.restore();
+      g.save(); poly(g, [at(-R, side * R), ...line, at(R, side * R)]); g.clip(); draw(g); g.restore();
+      dropCrumbs(g);
+      g.save(); g.globalCompositeOperation = 'source-atop';
+      offscreen(g, w, h, (b) => { draw(b); shave(b, w, h, hair); b.globalCompositeOperation = 'source-in'; cut(b, '#fff', rim + hair); });
+      cut(g, INK, hair);
+      g.restore();
     });
   });
   return [half(-1), half(1)];

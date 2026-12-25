@@ -31,12 +31,16 @@ Everything around it stays paper.
 ## Viruses
 A simple round paper cut with blunt receptors, flat, 2 tones, white sticker border, and two simple eyes at the front edge.
 Cute through simplicity: no eyebrows, teeth, gloss, 3D shading. Seen from above: the whole virus turns to its heading, body and eyes together (no rolling: direction must be obvious). Readable at 35 CSS px.
-Skins change only the silhouette and the second tone; the colour stays the player's, so a new skin must work in all six.
+Skins change only the silhouette and the second tone; the colour stays the player's, so a new skin must work in all of them. A skin is schematic: a thing one can name with one drawing inside, no animals, no empty squares, and it must show where its front is.
+Eyes are one layer over any skin; plain ink eyes turn white on a dark colour. Viruses outside the arena stand nose down.
 A finished lap around the boss: one small ring of the player's colour, once. Nothing while circling, no shake, no scraps: several players may circle all the time.
+Own virus only: a flat white arrow (settings) and, with an ability, a yellow gear under it when ready, a thin white ring while it recharges.
 Low HP: the same damage as the bosses, a corner at the back cut away and folded over. The eyes stay whole.
 
 ## Bosses
-The real app icon as a sticker, no faces. Life comes from motion: float, tilt, the inner sign turns. Damage: first a folded corner, then torn in two halves.
+The real app icon as a sticker, no faces. Life comes from motion: float, tilt, the inner sign turns. Damage: first a folded corner, then snapped in two along one
+big diagonal kink (straight cuts, the same white rim along the cut; `snap` in `bosses.ts` turns it where it would run along a ray or an arm).
+The white and the pale back of a sticker end inside its ink hairline: over it they stick out of the outline (`?s=cuts` in the paper preview).
 Arrival: a white strip across the arena, the backing sheet of the sticker, with the icon where the boss will stand. The strip is pulled away with a hole of the icon's shape and the boss stays. Defeat: the two halves fly into the Recycle Bin on the desktop, and the bin fills up over the run.
 The title bar of the window shows the process name (`chat.exe`), the human name is on the strip. The floor carries the boss's silhouette, barely visible.
 

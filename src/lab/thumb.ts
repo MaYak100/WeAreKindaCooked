@@ -42,7 +42,7 @@ function shoot(boss: BossId, move: Unique): Shot | null {
   const host: Host = new Host((m) => client.receive('h', structuredClone(m)), 7);
   client = new Client('h', (m) => host.receive('h', m), () => {});
   client.immortal = true;
-  host.addPlayer('h', 'thumb', 0, true);
+  host.addPlayer('h', 'thumb', { color: 0 }, true);
   host.tier = TIER;
   const all = 'meta' in move ? [] : sizesOf(move), size: Size = !all.length || all.includes('normal') ? 'normal' : all[0];
   host.labPlay({ id: boss, move, size, intensity: DIFFICULTY.intensity(TIER, 0), fight: false }, 1);

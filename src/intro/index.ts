@@ -1,12 +1,11 @@
 import { INTRO } from '../config/intro';
-import type { SkinId } from '../config/skins';
+import type { Look } from '../config/skins';
 import { Film } from './film';
 import { IntroSound, prepareSound } from './sound';
 
 export interface IntroHooks {
   /** How the player's virus looks. */
-  color: number;
-  skin: SkinId;
+  look: Look;
   /** The volume of the game, 0 when muted: Audio.gain. */
   gain: number;
   onStart(): void;
@@ -28,7 +27,7 @@ export class Intro {
 
   constructor(private o: IntroHooks) {
     Object.assign(this.cv.style, { position: 'fixed', inset: '0', width: '100%', height: '100%', zIndex: '5' });
-    this.film.setLook(o.color, o.skin);
+    this.film.setLook(o.look);
     document.body.append(this.cv);
     addEventListener('resize', this.size);
     this.size();

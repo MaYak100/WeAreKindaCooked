@@ -423,7 +423,7 @@ describe('host', () => {
     const host: Host = new Host((m, to) => { if (!to || to === 'h') client.receive('h', structuredClone(m)); }, 7);
     client = new Client('h', (m) => host.receive('h', m), (e) => { if (e.e === 'run') { phases.push(e.phase); offers = e.offers; } });
     client.god = true;
-    host.addPlayer('h', 'h', 0, true);
+    host.addPlayer('h', 'h', { color: 0 }, true);
     let now = 1;
     host.start(now);
     for (let i = 0; i < 60 * 120 && host.tier < 2; i++) {
@@ -442,7 +442,7 @@ describe('host', () => {
     client = new Client('h', (m) => host.receive('h', m), () => {});
     client.god = true;
     host.forceBoss = 'defender'; // one body: with twins a lap around each counts
-    host.addPlayer('h', 'h', 0, true);
+    host.addPlayer('h', 'h', { color: 0 }, true);
     let now = 1;
     host.start(now);
     while (host.phase !== 'fight') { now += 0.05; host.update(now, 0.05); client.update(now, 0.001, { steer: 0, drift: false, ability: false }); }
@@ -486,7 +486,7 @@ describe('host', () => {
       client = new Client('h', (m) => host.receive('h', m), () => {});
       client.god = true;
       host.forceBoss = boss; host.tier0 = tier;
-      host.addPlayer('h', 'h', 0, true);
+      host.addPlayer('h', 'h', { color: 0 }, true);
       let now = 1, seen = 0;
       host.start(now);
       while (now < 70 && host.tier === tier) {
@@ -508,7 +508,7 @@ describe('host', () => {
       const host: Host = new Host((m) => client.receive('h', structuredClone(m)), 11);
       client = new Client('h', (m) => host.receive('h', m), () => {});
       client.immortal = true;
-      host.addPlayer('h', 'h', 0, true);
+      host.addPlayer('h', 'h', { color: 0 }, true);
       host.tier = 4;
       host.labPlay({ id: 'firewall', move: { mod: 'comb' }, size: 'heavy', intensity: 0.4, fight: false }, 1);
       for (let now = 1; now < 90; now += 1 / fps) { host.update(now, 1 / fps); client.update(now, 1 / fps, { steer: 0.35, drift: false, ability: false }); }
@@ -652,7 +652,7 @@ expect(DIFFICULTY.holds(2, { mul: 1, shift: -9 })).toBeCloseTo(2 * DIFFICULTY.wi
       const host: Host = new Host((m) => client.receive('h', structuredClone(m)), 12); // a seed where the screen is not full all the time, so that there is something to compare
       client = new Client('h', (m) => host.receive('h', m), () => {});
       client.immortal = true;
-      host.addPlayer('h', 'h', 0, true);
+      host.addPlayer('h', 'h', { color: 0 }, true);
       host.tier = 4;
       host.labPlay({ id: 'defender', move: { mod: 'ring' }, size: 'normal', intensity: 0.4, fight: true }, 1);
       host.labWindow({ mul: 1, shift });
@@ -678,7 +678,7 @@ expect(DIFFICULTY.holds(2, { mul: 1, shift: -9 })).toBeCloseTo(2 * DIFFICULTY.wi
     const host: Host = new Host((m) => client.receive('h', structuredClone(m)), 7);
     client = new Client('h', (m) => host.receive('h', m), () => {});
     client.immortal = true;
-    host.addPlayer('h', 'h', 0, true);
+    host.addPlayer('h', 'h', { color: 0 }, true);
     host.tier = 5;
     host.labPlay({ id: 'taskmgr', move: null, size: 'normal', intensity: 0, fight: true }, 1);
     const names = new Set<string>(), first: string[] = [];
@@ -714,7 +714,7 @@ expect(DIFFICULTY.holds(2, { mul: 1, shift: -9 })).toBeCloseTo(2 * DIFFICULTY.wi
     client = new Client('h', (m) => host.receive('h', m), (e) => { if (e.e === 'clear') wiped.push(e.by); });
     client.god = true;
     host.forceBoss = 'defender'; host.tier0 = 4;
-    host.addPlayer('h', 'h', 0, true);
+    host.addPlayer('h', 'h', { color: 0 }, true);
     let now = 1;
     host.start(now);
     const step = (ability = false) => { now += 1 / 30; host.update(now, 1 / 30); client.update(now, 1 / 30, { steer: 0.5, drift: false, ability }); };
@@ -736,7 +736,7 @@ expect(DIFFICULTY.holds(2, { mul: 1, shift: -9 })).toBeCloseTo(2 * DIFFICULTY.wi
     expect(client.abilityCd).toBeLessThanOrEqual(W.cooldown);
     // More for every friend.
     client.abilityCd = 0;
-    host.addPlayer('b', 'b', 1);
+    host.addPlayer('b', 'b', { color: 1 });
     step(); step(true);
     expect(client.abilityCd).toBeGreaterThan(W.cooldown + W.perMate! - 0.2);
     expect(client.abilityCd).toBeLessThanOrEqual(W.cooldown + W.perMate!);
@@ -761,17 +761,30 @@ expect(DIFFICULTY.holds(2, { mul: 1, shift: -9 })).toBeCloseTo(2 * DIFFICULTY.wi
   it('skins travel to everybody, unknown ones become the default', () => {
     const sent: any[] = [];
     const host = new Host((m) => sent.push(structuredClone(m)), 3);
-    host.addPlayer('a', 'a', 0, true, 'sun');
+    host.addPlayer('a', 'a', { color: 0, skin: 'sun' }, true);
     host.receive('b', { m: 'hello', name: 'b', color: 0, skin: 'no such skin' as any });
     const skins = () => sent.filter((m) => m.m === 'roster').at(-1).players.map((p: any) => p.skin);
     expect(skins()).toEqual(['sun', 'mace']);
     host.receive('b', { m: 'prof', name: 'b', color: 1, skin: 'sun' });
     expect(skins()).toEqual(['sun', 'sun']);
   });
+  it('eyes and new colours travel too; a taken colour becomes a free one, and a later wish for it changes nothing', () => {
+    const sent: any[] = [];
+    const host = new Host((m) => sent.push(structuredClone(m)), 3);
+    const looks = () => sent.filter((m) => m.m === 'roster').at(-1).players.map((p: any) => [p.color, p.skin, p.eyes]);
+    host.addPlayer('a', 'a', { color: 38, skin: 'donut', eyes: 'visor' }, true);
+    host.receive('b', { m: 'hello', name: 'b', color: 38, skin: 'chip', eyes: 'no such eyes' as any });
+    expect(looks()[0]).toEqual([38, 'donut', 'visor']);
+    expect(looks()[1]).toEqual([2, 'chip', 'ink']); // one of the four free colours
+    host.receive('b', { m: 'prof', name: 'b', color: 38, skin: 'chip', eyes: 'trio' });
+    expect(looks()[1]).toEqual([2, 'chip', 'trio']);
+    host.receive('b', { m: 'prof', name: 'b', color: 999, skin: 'chip', eyes: 'trio' });
+    expect(looks()[1][0]).toBe(39);
+  });
   it('a guest from another build is turned away, an unstamped one is let in', () => {
     const sent: any[] = [];
     const host = new Host((m, to) => sent.push({ ...m, to }), 3);
-    host.addPlayer('a', 'a', 0, true);
+    host.addPlayer('a', 'a', { color: 0 }, true);
     host.receive('b', { m: 'hello', name: 'b', color: 1, skin: 'sun', v: 'some-other-build' });
     expect(sent.at(-1)).toMatchObject({ m: 'deny', why: 'version', to: 'b' });
     expect(host.players.has('b')).toBe(false);
@@ -780,7 +793,7 @@ expect(DIFFICULTY.holds(2, { mul: 1, shift: -9 })).toBeCloseTo(2 * DIFFICULTY.wi
   });
   it('attacks are scheduled further ahead for a slow guest, within limits', () => {
     const host = new Host(() => {}, 3);
-    host.addPlayer('a', 'a', 0, true); host.addPlayer('b', 'b', 1);
+    host.addPlayer('a', 'a', { color: 0 }, true); host.addPlayer('b', 'b', { color: 1 });
     expect(host.lead()).toBe(NET.lead);
     host.receive('b', { m: 'ping', c: 0, r: 0.3 });
     expect(host.lead()).toBeCloseTo(0.15 + NET.leadJitter);
@@ -792,7 +805,7 @@ expect(DIFFICULTY.holds(2, { mul: 1, shift: -9 })).toBeCloseTo(2 * DIFFICULTY.wi
   it('a full lap around a cloud brings a friend back', () => {
     const sent: any[] = [];
     const host = new Host((m) => sent.push(m), 3);
-    host.addPlayer('a', 'a', 0, true); host.addPlayer('b', 'b', 1);
+    host.addPlayer('a', 'a', { color: 0 }, true); host.addPlayer('b', 'b', { color: 1 });
     let now = 1;
     host.start(now);
     const car = (id: string, x: number, y: number) => host.receive(id, { m: 'car', c: [id, now, x, y, 0, 0, 0, 0, 100, 100, 0, 0, 0, 1, 0] });
@@ -807,7 +820,7 @@ expect(DIFFICULTY.holds(2, { mul: 1, shift: -9 })).toBeCloseTo(2 * DIFFICULTY.wi
   /** A fight with `b` dead at 224,126 (the middle); `drive(from, to, r)` moves `a` around it from turn `from` to turn `to` at radius `r`. */
   const withCloud = () => {
     const host = new Host(() => {}, 3);
-    host.addPlayer('a', 'a', 0, true); host.addPlayer('b', 'b', 1);
+    host.addPlayer('a', 'a', { color: 0 }, true); host.addPlayer('b', 'b', { color: 1 });
     let now = 1;
     host.start(now);
     const car = (id: string, x: number, y: number) => host.receive(id, { m: 'car', c: [id, now, x, y, 0, 0, 0, 0, 100, 100, 0, 0, 0, 1, 0] });
@@ -840,7 +853,7 @@ expect(DIFFICULTY.holds(2, { mul: 1, shift: -9 })).toBeCloseTo(2 * DIFFICULTY.wi
   it('the snapshot says where the lap began, and scraps at a wall crawl in until they can be driven around', () => {
     const sent: any[] = [];
     const host = new Host((m) => sent.push(m), 3);
-    host.addPlayer('a', 'a', 0, true); host.addPlayer('b', 'b', 1);
+    host.addPlayer('a', 'a', { color: 0 }, true); host.addPlayer('b', 'b', { color: 1 });
     let now = 1;
     host.start(now);
     const car = (id: string, x: number, y: number) => host.receive(id, { m: 'car', c: [id, now, x, y, 0, 0, 0, 0, 100, 100, 0, 0, 0, 1, 0] });

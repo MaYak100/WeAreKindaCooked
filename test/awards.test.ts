@@ -50,7 +50,7 @@ describe('run summary', () => {
     const sent: any[] = [];
     const host = new Host((m) => sent.push(structuredClone(m)), 3);
     host.forceBoss = 'defender';
-    host.addPlayer('a', 'a', 0, true); host.addPlayer('b', 'b', 1);
+    host.addPlayer('a', 'a', { color: 0 }, true); host.addPlayer('b', 'b', { color: 1 });
     let now = 1;
     host.start(now);
     // [id, t, x, y, vx, vy, angle, flags, hp, maxHp, charge, distance, hits, reviveSpeed, laps]

@@ -1,6 +1,6 @@
 import type { BossId } from '../../core/types';
 import { BOSS_SIZE, type BossArt, type BossPieces, type Piece } from './api';
-import { INK, TAU, cutCorner, extentAlong, flap, piece, rng, sticker, tornHalves } from './util';
+import { INK, TAU, cutCorner, extentAlong, flap, piece, rng, snapHalves, snapNormal, sticker, type Snap } from './util';
 
 /**
  * Boss stickers: the real app icons, ported from styles/b-cutout-glow.html.
@@ -30,12 +30,19 @@ function knot(c: CanvasRenderingContext2D, size: number, col: string) {
   const k = size / 24; c.save(); c.scale(k, k); c.translate(-12, -12); c.fillStyle = col; c.fill(knotPath); c.restore();
 }
 
-/** `w`, `h`: the box of the sticker when it is larger than BOSS_SIZE (the texture is cut at the box). `hub`: see build(). */
-interface Def { body: Draw; glyph?: Draw; spin: number; accent: number; w?: number; h?: number; seed: number; hub?: boolean }
+/**
+ * `w`, `h`: the box of the sticker when it is larger than BOSS_SIZE (the texture is cut at the box). `hub`: see build().
+ * `snap`: where phase 3 breaks the icon, when the usual diagonal would run along something thin (a ray, an arm).
+ */
+interface Def { body: Draw; glyph?: Draw; spin: number; accent: number; w?: number; h?: number; hub?: boolean; snap?: Partial<Snap> }
+const SNAP: Snap = { deg: 116, along: 5, across: 5 };
+
+/** Through the waist of the star: two arms each. */
+const STAR_SNAP: Partial<Snap> = { deg: 135, along: 2.5, across: 3.5 };
 
 const DEFS: Record<BossId | 'geminiAlt', Def> = {
   chatgpt: {
-    accent: 0x10a37f, spin: 0.35, seed: 3,
+    accent: 0x10a37f, spin: 0.35,
     body(c) {
       const sq = rrect(-S / 2, -S / 2, S, S, S * 0.23);
       stick(c, sq, '#10A37F');
@@ -45,7 +52,7 @@ const DEFS: Record<BossId | 'geminiAlt', Def> = {
   },
 
   defender: {
-    accent: 0x1c74d9, spin: 0, seed: 7,
+    accent: 0x1c74d9, spin: 0,
     body(c) {
       const sh: Draw = (g) => { g.beginPath(); g.moveTo(-S * 0.42, -S * 0.37); g.quadraticCurveTo(0, -S * 0.5, S * 0.42, -S * 0.37); g.lineTo(S * 0.42, S * 0.02); g.bezierCurveTo(S * 0.41, S * 0.28, S * 0.2, S * 0.42, 0, S * 0.52); g.bezierCurveTo(-S * 0.2, S * 0.42, -S * 0.41, S * 0.28, -S * 0.42, S * 0.02); g.closePath(); };
       stick(c, sh, '#3FA2F7');
@@ -60,7 +67,7 @@ const DEFS: Record<BossId | 'geminiAlt', Def> = {
   },
 
   claude: {
-    accent: 0xd97757, spin: 0, seed: 11, hub: true, w: 52, h: 52,
+    accent: 0xd97757, spin: 0, hub: true, w: 52, h: 52, snap: { deg: 113, along: 4, across: -5 }, // between the rays, not along one
     body(c) {
       const r = rng(31), N = 12, rays: { a: number; L: number; w: number }[] = [];
       for (let i = 0; i < N; i++) { const a = (i / N) * TAU + (r() - 0.5) * 0.22, L = S * (0.34 + r() * 0.16), w = S * (0.07 + r() * 0.03); r(); rays.push({ a, L, w }); }
@@ -74,7 +81,7 @@ const DEFS: Record<BossId | 'geminiAlt', Def> = {
   },
 
   kaspersky: {
-    accent: 0x00a88e, spin: 0, seed: 13,
+    accent: 0x00a88e, spin: 0,
     body(c) {
       const sq = rrect(-S / 2, -S / 2, S, S, S * 0.2);
       stick(c, sq, '#00A88E');
@@ -90,11 +97,11 @@ const DEFS: Record<BossId | 'geminiAlt', Def> = {
     },
   },
 
-  gemini: { accent: 0x7c6be6, spin: 0, seed: 17, w: 52, h: 52, body: geminiStar(['#2F7BF5', '#7C6BE6', '#B46BC4', '#D9707F']) },
-  geminiAlt: { accent: 0x1aa6b7, spin: 0, seed: 19, w: 52, h: 52, body: geminiStar(['#12A87A', '#1AA6B7', '#2F7BF5', '#5B6BE6']) },
+  gemini: { accent: 0x7c6be6, spin: 0, w: 52, h: 52, snap: STAR_SNAP, body: geminiStar(['#2F7BF5', '#7C6BE6', '#B46BC4', '#D9707F']) },
+  geminiAlt: { accent: 0x1aa6b7, spin: 0, w: 52, h: 52, snap: STAR_SNAP, body: geminiStar(['#12A87A', '#1AA6B7', '#2F7BF5', '#5B6BE6']) },
 
   update: {
-    accent: 0x0067c0, spin: 1.6, seed: 23,
+    accent: 0x0067c0, spin: 1.6,
     body(c) {
       const d: Draw = (g) => { g.beginPath(); g.arc(0, 0, S * 0.48, 0, TAU); };
       stick(c, d, '#E4EFFC');
@@ -116,7 +123,7 @@ const DEFS: Record<BossId | 'geminiAlt', Def> = {
 
   // Recycle Bin is the Garbage Collector
   gc: {
-    accent: 0x2b7be4, spin: 0, seed: 29,
+    accent: 0x2b7be4, spin: 0,
     body(c) {
       c.save(); c.translate(0, S * 0.04);
       const body: Draw = (g) => { g.beginPath(); g.moveTo(-S * 0.34, -S * 0.2); g.lineTo(S * 0.34, -S * 0.2); g.lineTo(S * 0.27, S * 0.5); g.lineTo(-S * 0.27, S * 0.5); g.closePath(); };
@@ -136,7 +143,7 @@ const DEFS: Record<BossId | 'geminiAlt', Def> = {
   },
 
   taskmgr: {
-    accent: 0x1a73e8, spin: 0, seed: 31,
+    accent: 0x1a73e8, spin: 0,
     body(c) {
       stick(c, rrect(-S * 0.5, -S * 0.44, S, S * 0.88, S * 0.14), '#F3F7FD');
       c.fillStyle = '#1A73E8'; c.beginPath(); c.roundRect(-S * 0.5, -S * 0.44, S, S * 0.17, [S * 0.14, S * 0.14, 0, 0]); c.fill();
@@ -153,7 +160,7 @@ const DEFS: Record<BossId | 'geminiAlt', Def> = {
 
   // ---------------------------------------------------------------- new, in the same manner
   firewall: {
-    accent: 0xb8612f, spin: 0, seed: 37,
+    accent: 0xb8612f, spin: 0,
     body(c) {
       const wall = rrect(-S * 0.48, -S * 0.42, S * 0.96, S * 0.76, S * 0.05);
       stick(c, wall, '#EADBCB');
@@ -184,7 +191,7 @@ const DEFS: Record<BossId | 'geminiAlt', Def> = {
   },
 
   defrag: {
-    accent: 0x2b6fd6, spin: 0, seed: 41, h: 52,
+    accent: 0x2b6fd6, spin: 0, h: 52, snap: { deg: 103, along: 4, across: -3 }, // in through the step of the stairs, clear of the loose block
     body(c) {
       const bs = S * 0.2, gp = S * 0.03, x0 = -S * 0.45, yb = S * 0.08;
       // block staircase: [col,row,colour]; row 0 sits on the drive
@@ -211,7 +218,7 @@ const DEFS: Record<BossId | 'geminiAlt', Def> = {
   },
 
   mcafee: {
-    accent: 0xe8e0d0, spin: 0, seed: 43,
+    accent: 0xe8e0d0, spin: 0,
     body(c) {
       const sq = rrect(-S / 2, -S / 2, S, S, S * 0.22);
       stick(c, sq, '#F6F2EA');
@@ -230,7 +237,7 @@ const DEFS: Record<BossId | 'geminiAlt', Def> = {
   },
 
   ccleaner: {
-    accent: 0xee7b22, spin: 0, seed: 47,
+    accent: 0xee7b22, spin: 0,
     body(c) {
       const d: Draw = (g) => { g.beginPath(); g.arc(0, 0, S * 0.48, 0, TAU); };
       stick(c, d, '#F6F2EA');
@@ -277,11 +284,11 @@ function build(d: Def): BossPieces {
   const centred = (p: Piece) => piece(w, h, (c) => { const o = mid(); c.save(); c.translate(-o.x, -o.y); p.draw(c); c.restore(); });
   const body = centred(raw);
   const glyph = d.glyph ? centred(scaled(w, h, d.glyph)) : undefined;
-  const whole = (c: CanvasRenderingContext2D) => { body.draw(c); glyph?.draw(c); };
+  const whole = (c: CanvasRenderingContext2D) => { body.draw(c); glyph?.draw(c); }, snap = { ...SNAP, ...d.snap };
   return {
     body, glyph, spin: d.spin,
-    worn: cutCorner(body), fold: flap(body),
-    torn: tornHalves(w, h, whole, d.seed),
+    worn: cutCorner(body), fold: flap(body, 2 * K),
+    torn: snapHalves(w, h, whole, snap, BRD * K, 2 * K), apart: snapNormal(snap),
     accent: d.accent,
   };
 }

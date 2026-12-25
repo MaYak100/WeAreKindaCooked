@@ -1,7 +1,7 @@
 import { INTRO } from '../config/intro';
-import type { SkinId } from '../config/skins';
+import type { Look } from '../config/skins';
 import { chase, chaseTime } from './chase';
-import { crewOf } from './crew';
+import { LOOK0, crewOf } from './crew';
 import { Den } from './den';
 import { Room } from './room';
 import { canvas, fitScreen, onScreen, seg, type Ctx } from './util';
@@ -14,8 +14,8 @@ export class Film {
   private half = canvas(2, 2);
   constructor(readonly cv: HTMLCanvasElement) { this.c = cv.getContext('2d', { alpha: false })!; }
 
-  private look: [number, SkinId?] = [0];
-  setLook(color: number, skin?: SkinId) { this.look = [color, skin]; this.den.setLook(color, skin); }
+  private look: Look = LOOK0;
+  setLook(look: Look) { this.look = look; this.den.setLook(look); }
   resize(w: number, h: number, dpr: number) {
     fitScreen(this.cv, w, h, dpr);
     this.half = canvas(this.cv.width / 2, this.cv.height / 2);
@@ -25,7 +25,7 @@ export class Film {
     onScreen(c, w, h, () => {
       if (t < (INTRO.dive[0] + INTRO.dive[1]) / 2) this.room.draw(c, t);
       else if (t < INTRO.chase) this.den.draw(c, t);
-      else chase().draw(c, crewOf(...this.look), chaseTime(t - INTRO.chase));
+      else chase().draw(c, crewOf(this.look), chaseTime(t - INTRO.chase));
     });
   }
 

@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
 import { ARENA, BOSS, CLOUD, OVER, PLAYER } from '../config/game';
 import { PAL, PLAYER_COLORS, css } from '../config/palette';
-import { SKIN_DEFAULT, type SkinId } from '../config/skins';
+import type { ArrowMode } from '../config/arrow';
+import { EYES_DEFAULT, SKIN_DEFAULT, type Look } from '../config/skins';
 import { TAU, clamp, clamp01, hypot, lerp } from '../core/math';
 import type { BossId } from '../core/types';
 import type { Client, GameEvent } from '../sim/client';
@@ -9,7 +10,7 @@ import { buildStats } from '../sim/car';
 import { FLAG } from '../net/messages';
 import { Fx } from './fx';
 import { HazardPainter } from './hazards';
-import { BOSS_ART, BOSS_SIZE, GEMINI_ALT, binPieces, binScrap, deskIcons, drawFloor, drawWallpaper, drawWindow, virusPieces, windowClose, type BossPieces, type VirusPieces } from './paper';
+import { BOSS_ART, BOSS_SIZE, GEMINI_ALT, abilitySheet, binPieces, binScrap, deskIcons, drawFloor, drawWallpaper, drawWindow, lookKey, virusPieces, windowClose, type BossPieces, type VirusPieces } from './paper';
 import { SHADOW, SpritePool, pieceTex, res } from './raster';
 import { cutGlyph } from './paper/util';
 
@@ -34,10 +35,10 @@ export function computeLayout(): Layout {
   return { px, w, h, ax: snap((room / px - ARENA.w) / 2), ay: snap(TOP + TITLE_H + (h - MIN_H) * 0.35), title: TITLE_H };
 }
 
-interface Ghost { x: number; y: number; born: number; color: number; skin: SkinId; bits: { x: number; y: number; ox: number; oy: number; a: number; k: number }[] }
+interface Ghost { x: number; y: number; born: number; look: Look; bits: { x: number; y: number; ox: number; oy: number; a: number; k: number }[] }
 /** A defeated boss body. `bin`: the halves fly to the Recycle Bin (x, y in desktop units then), otherwise they fall off the arena. */
-interface Torn { x: number; y: number; key: [string, string]; t: number; tilt: number; bin: boolean; delay: number; color: string }
-interface Look { blink: number; pop: number; hurt: number; trail: { x: number; y: number }[] }
+interface Torn { x: number; y: number; /** BossPieces.apart. */ n: { x: number; y: number }; key: [string, string]; t: number; tilt: number; bin: boolean; delay: number; color: string }
+interface Anim { blink: number; pop: number; hurt: number; trail: { x: number; y: number }[] }
 
 export class GameScene extends Phaser.Scene {
   client: Client | null = null;
@@ -67,7 +68,7 @@ export class GameScene extends Phaser.Scene {
   private night = false;
   private mode: 'menu' | 'game' | '' = '';
   private ghosts = new Map<string, Ghost>();
-  private looks = new Map<string, Look>();
+  private looks = new Map<string, Anim>();
   private torn: Torn[] = [];
   private windup = 0;
   private bossSeen = 0;
@@ -246,7 +247,7 @@ export class GameScene extends Phaser.Scene {
 
   // ---------------------------------------------------------------- events
   private colorOf = (id: string) => this.client?.roster.find((p) => p.id === id)?.color ?? 0;
-  private look(id: string): Look {
+  private look(id: string): Anim {
     let q = this.looks.get(id);
     if (!q) { q = { blink: 2 + Math.random() * 3, pop: 0, hurt: 0, trail: [] }; this.looks.set(id, q); }
     return q;
@@ -307,13 +308,13 @@ export class GameScene extends Phaser.Scene {
   private reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   private crumble(id: string, x: number, y: number, now: number) {
-    const color = this.colorOf(id), skin = this.client?.roster.find((p) => p.id === id)?.skin ?? SKIN_DEFAULT, bits = this.virus(color, skin).scraps.map((s) => {
+    const p = this.client?.roster.find((q) => q.id === id), look: Look = { color: p?.color ?? 0, skin: p?.skin ?? SKIN_DEFAULT, eyes: p?.eyes ?? EYES_DEFAULT }, bits = this.virus(look).scraps.map((s) => {
       const a = Math.atan2(s.y, s.x) + (Math.random() - 0.5) * 0.9, d = 9 + Math.random() * 12;
       return { x: s.x, y: s.y, ox: Math.cos(a) * d, oy: Math.sin(a) * d * 0.85, a: (Math.random() - 0.5) * 3, k: Math.random() };
     });
-    this.ghosts.set(id, { x, y, born: now, color, skin, bits });
+    this.ghosts.set(id, { x, y, born: now, look, bits });
   }
-  private virus(color: number, skin: SkinId) { const k = color + skin; let v = this.viruses.get(k); if (!v) { v = virusPieces(color, skin); this.viruses.set(k, v); } return v; }
+  private virus(look: Look) { const k = lookKey(look); let v = this.viruses.get(k); if (!v) { v = virusPieces(look); this.viruses.set(k, v); } return v; }
 
   // ---------------------------------------------------------------- boss
   private art(i: number): BossPieces { const id = this.client!.boss!.id; return id === 'gemini' && i === 1 ? GEMINI_ALT : BOSS_ART[id as BossId]; }
@@ -333,7 +334,7 @@ export class GameScene extends Phaser.Scene {
     for (let i = 0; i < c.bodies; i++) {
       const b = c.bossAt(i, c.now);
       // Flying halves live on the desktop camera, so their start is in desktop units.
-      this.torn.push({ x: b.x + (bin ? l.ax : 0), y: b.y + (bin ? l.ay : 0), key: [this.bossTex(i, 'torn0'), this.bossTex(i, 'torn1')], t: 0, tilt: 0, bin, delay: i * 0.12, color: css(this.art(i).accent) });
+      this.torn.push({ x: b.x + (bin ? l.ax : 0), y: b.y + (bin ? l.ay : 0), n: this.art(i).apart, key: [this.bossTex(i, 'torn0'), this.bossTex(i, 'torn1')], t: 0, tilt: 0, bin, delay: i * 0.12, color: css(this.art(i).accent) });
       this.fx.tear(b.x, b.y, 12, 130, [this.art(i).accent, PAL.white, this.art(i).accent], 7);
     }
   }
@@ -355,9 +356,10 @@ export class GameScene extends Phaser.Scene {
       const u = q.t - q.delay;
       for (const side of [0, 1]) {
         const d = side ? 1 : -1, key = q.key[side];
-        const ax = q.x + d * (3 + SPLIT * 40), ay = q.y - SPLIT * 20; // where the pop apart ends
+        const pop = (k: number) => [q.x + q.n.x * d * (3 + k * 40), q.y + q.n.y * d * (3 + k * 40) - k * 20] as const; // apart across the cut
+        const [ax, ay] = pop(SPLIT);
         const ex = b.x + d * 1.4, ey = b.y + P.rim - 10; // just above the open can
-        if (u < SPLIT) { const k = Math.max(0, u); front.push([key, q.x + d * (3 + k * 40), q.y - k * 20, d * k * 1.5, 1, 1.4]); continue; }
+        if (u < SPLIT) { const k = Math.max(0, u); front.push([key, ...pop(k), d * k * 1.5, 1, 1.4]); continue; }
         if (u < SPLIT + ARC) {
           const v = (u - SPLIT) / ARC, k = v * v * (3 - 2 * v), m = 1 - k;
           // A swoop that stays on the screen: up from the boss, then across to the bin. The bin sits near the top edge.
@@ -394,7 +396,7 @@ export class GameScene extends Phaser.Scene {
     for (const q of this.torn) {
       if (q.bin) continue; // drawBin
       q.t += dt;
-      for (const side of [0, 1]) { const d = side ? 1 : -1, k = q.t; s.put(q.key[side], q.x + d * (3 + k * 46), q.y - 34 * k + 150 * k * k, d * k * 1.5, 1, 1, 1.4); }
+      for (const side of [0, 1]) { const d = side ? 1 : -1, k = q.t; s.put(q.key[side], q.x + q.n.x * d * (3 + k * 46), q.y + q.n.y * d * (3 + k * 46) - 34 * k + 150 * k * k, d * k * 1.5, 1, 1, 1.4); }
     }
     this.torn = this.torn.filter((q) => q.bin || q.t < 1.6);
     if (!c.boss || this.bossDead || c.phase === 'over' || c.phase === 'upgrade' || c.phase === 'outro') return;
@@ -418,8 +420,9 @@ export class GameScene extends Phaser.Scene {
       const spinT = Math.max(0, now - this.bossSeen - BOSS.introPeel);
       if (this.shoved.t > 0 && this.shoved.body === i) scale += Math.sin((1 - this.shoved.t / 0.4) * Math.PI) * 0.08;
       if (c.phaseIdx >= 2) {
-        const gap = 1.6 + Math.sin(t * 6) * 0.5 + rage * 1.2;
-        for (const side of [0, 1]) { const d = side ? 1 : -1; s.put(this.bossTex(i, side ? 'torn1' : 'torn0'), p.x + d * gap, y + d * 0.8, tilt + d * (0.05 + Math.sin(t * 5) * 0.02), scale, alpha, lift); }
+        // Snapped: the halves breathe apart across the cut, wider as the HP runs out.
+        const gap = 1.9 + Math.sin(t * 5) * 0.5 + rage * 1.4;
+        for (const side of [0, 1]) { const d = side ? 1 : -1; s.put(this.bossTex(i, side ? 'torn1' : 'torn0'), p.x + a.apart.x * d * gap, y + a.apart.y * d * gap, tilt + d * (0.05 + Math.sin(t * 5) * 0.02), scale, alpha, lift); }
         continue;
       }
       const worn = c.phaseIdx === 1;
@@ -519,7 +522,7 @@ export class GameScene extends Phaser.Scene {
     for (const v of c.clouds) if (!this.ghosts.has(v.id) && dead(v.id)) this.crumble(v.id, v.x, v.y, c.now - 1); // a cloud that existed before we joined
     for (const [id, gh] of this.ghosts) {
       if (!dead(id)) { this.ghosts.delete(id); continue; }
-      const view = c.clouds.find((q) => q.id === id), age = c.now - gh.born, turn = view?.prog ?? 0, prog = Math.abs(turn), fade = view?.fade ?? 1, col = PLAYER_COLORS[gh.color], pieces = this.virus(gh.color, gh.skin).scraps;
+      const view = c.clouds.find((q) => q.id === id), age = c.now - gh.born, turn = view?.prog ?? 0, prog = Math.abs(turn), fade = view?.fade ?? 1, col = PLAYER_COLORS[gh.look.color], pieces = this.virus(gh.look).scraps, key = lookKey(gh.look);
       // The host moves scraps away from a wall.
       if (view) { gh.x = view.x; gh.y = view.y; }
       if (age > 0.4 && c.phase === 'fight') {
@@ -540,7 +543,7 @@ export class GameScene extends Phaser.Scene {
       const u = clamp01(age / 0.3), k = (1 - (1 - u) ** 3) * (1 - prog * 0.95);
       gh.bits.forEach((b, i) => {
         if (b.k > fade + 0.06) return; // the file is being deleted: scraps disappear one by one
-        this.virusSprites.put(pieceTex(this, `scrap-${gh.skin}-${gh.color}-${i}`, () => pieces[i].piece), gh.x + b.x + b.ox * k, gh.y + b.y + b.oy * k, b.a * k + Math.sin(t + i) * 0.06, 1, 1, 0.7);
+        this.virusSprites.put(pieceTex(this, `scrap-${key}-${i}`, () => pieces[i].piece), gh.x + b.x + b.ox * k, gh.y + b.y + b.oy * k, b.a * k + Math.sin(t + i) * 0.06, 1, 1, 0.7);
       });
     }
   }
@@ -550,7 +553,7 @@ export class GameScene extends Phaser.Scene {
     for (const p of order) {
       const self = p.id === c.selfId, r = self ? null : c.remotes.get(p.id), state = self ? c.state : r?.state;
       if (state !== 'alive' || (!self && !r?.buf.length)) { const q = this.looks.get(p.id); if (q) q.trail.length = 0; continue; }
-      const q = self ? c.car : r!, col = PLAYER_COLORS[p.color], art = this.virus(p.color, p.skin), tex = `virus-${p.skin}-${p.color}`, k = this.look(p.id), flags = self ? 0 : r!.flags;
+      const q = self ? c.car : r!, col = PLAYER_COLORS[p.color], art = this.virus(p), tex = `virus-${p.skin}-${p.color}`, eyesTex = `eyes-${lookKey(p)}`, k = this.look(p.id), flags = self ? 0 : r!.flags;
       const drifting = self ? c.car.drifting : !!(flags & FLAG.drift), charge = self ? c.car.charge : r!.charge, inv = self ? c.invuln > 0 : !!(flags & FLAG.inv), boost = self ? c.car.boost > 25 : !!(flags & FLAG.boost);
       const shield = self ? c.abilityOn > 0 && c.ability === 'shield' : !!(flags & FLAG.shield), ghost = self ? c.abilityOn > 0 && c.ability === 'phase' : !!(flags & FLAG.phase);
       const { x, y } = q;
@@ -569,25 +572,23 @@ export class GameScene extends Phaser.Scene {
       const hp = self ? c.hp : r!.hp, max = self ? c.stats.maxHp : r!.maxHp;
       // One more hit kills: the sticker itself is damaged, like a boss in its second phase. A plain state swap.
       const low = hp <= PLAYER.lowHp;
+      if (self && c.ability) this.drawAbility(c, x, y, t, dt, size); // under the body
       this.virusSprites.put(pieceTex(this, low ? `${tex}-worn` : tex, () => (low ? art.worn : art.body)), x, y, face, scale, hurt ? 0.45 : alpha, ghost ? 0 : 1);
       if (low) this.virusSprites.put(pieceTex(this, `${tex}-fold`, () => art.fold), x, y, face, scale, hurt ? 0.45 : alpha, ghost ? 0 : 0.5);
       const eyes = k.hurt > 0 && inv ? 'hurt' : k.blink < 0 ? 'blink' : 'eyes';
-      this.virusSprites.put(pieceTex(this, `${tex}-${eyes}`, () => art[eyes]), x + ex * scale, y + ey * scale, face, scale, alpha, 0);
+      this.virusSprites.put(pieceTex(this, `${eyesTex}-${eyes}`, () => art[eyes]), x + ex * scale, y + ey * scale, face, scale, alpha, 0);
 
       const f = this.carFx;
       if (shield) { f.lineStyle(2, PAL.white, 1); for (let i = 0; i < 6; i++) { const a = t * 2 + (i / 6) * TAU; f.beginPath(); f.arc(x, y, 13.5, a, a + 0.75); f.strokePath(); } }
-      if (drifting && charge > 0.12) { f.lineStyle(2.4, PAL.ink0, 0.8); f.beginPath(); f.arc(x, y, 13, Math.PI * 0.2, Math.PI * 0.8); f.strokePath(); f.lineStyle(2.4, charge > 0.97 ? PAL.white : col.main, 1); f.beginPath(); f.arc(x, y, 13, Math.PI * 0.8 - Math.PI * 0.6 * charge, Math.PI * 0.8); f.strokePath(); }
+      // The charge of a drift; outside the sheet or the ring of an ability.
+      const cr = self && c.ability ? 17 : 13;
+      if (drifting && charge > 0.12) { f.lineStyle(2.4, PAL.ink0, 0.8); f.beginPath(); f.arc(x, y, cr, Math.PI * 0.2, Math.PI * 0.8); f.strokePath(); f.lineStyle(2.4, charge > 0.97 ? PAL.white : col.main, 1); f.beginPath(); f.arc(x, y, cr, Math.PI * 0.8 - Math.PI * 0.6 * charge, Math.PI * 0.8); f.strokePath(); }
       // HP appears over a virus only when it is hurt.
       if (hp < max) { const w = 20; f.fillStyle(PAL.ink0, 1); f.fillRect(x - w / 2 - 1, y - 18, w + 2, 4.4); f.fillStyle(low && Math.floor(t * 5) % 2 ? PAL.white : col.main, 1); f.fillRect(x - w / 2, y - 17, (w * Math.max(0, hp)) / max, 2.4); }
-      if (self && (c.phase === 'intro' || c.roster.length > 1 || c.ability)) this.drawPointer(c, x, y, t, dt, size);
+      if (self) this.drawPointer(c, x, y, t, size);
     }
   }
-  private ptrPop = 0;
-  private ptrReady = true;
-  /**
-   * The own virus: a small flat white arrow just ahead of its nose, pointing where it looks. With an ability it is the recharge too:
-   * grey once used, filling with white from the base to the tip, and a small swell when it is ready again.
-   */
+  /** How big a virus is drawn: its hitbox, from the upgrades. */
   private sizeOf(c: Client, id: string): number {
     if (id === c.selfId) return c.stats.hitbox;
     const taken = c.takenBy[id] ?? [], key = taken.join(), got = this.sizes.get(id);
@@ -596,20 +597,42 @@ export class GameScene extends Phaser.Scene {
     this.sizes.set(id, { key, k });
     return k;
   }
-  private drawPointer(c: Client, x: number, y: number, t: number, dt: number, size: number) {
-    const q = c.car, a = q.a, ready = c.ability ? clamp01(c.abilityReady) : 1;
-    if (ready >= 1 && !this.ptrReady) this.ptrPop = 1;
-    this.ptrReady = ready >= 1;
-    this.ptrPop = Math.max(0, this.ptrPop - dt / 0.35);
-    const k = 1 + Math.sin(this.ptrPop * Math.PI) * 0.4, d = 16 * (0.4 + 0.6 * size) + Math.sin(t * 5) * 0.6, len = 3.8 * k, w = 4.2 * k;
-    const ux = Math.cos(a), uy = Math.sin(a), bx = x + ux * d, by = y + uy * d;
-    const x1 = bx - uy * w, y1 = by + ux * w, x2 = bx + uy * w, y2 = by - ux * w, tx = bx + ux * len, ty = by + uy * len, f = this.carFx;
-    f.fillStyle(PAL.ink0, 0.55); f.fillTriangle(x1 + 1.2, y1 + 1.2, x2 + 1.2, y2 + 1.2, tx + 1.2, ty + 1.2);
-    if (ready >= 1) { f.fillStyle(PAL.white, 1); f.fillTriangle(x1, y1, x2, y2, tx, ty); return; }
-    f.fillStyle(PAL.grey, 1); f.fillTriangle(x1, y1, x2, y2, tx, ty);
-    if (ready <= 0) return;
-    const p1x = x1 + (tx - x1) * ready, p1y = y1 + (ty - y1) * ready, p2x = x2 + (tx - x2) * ready, p2y = y2 + (ty - y2) * ready;
-    f.fillStyle(PAL.white, 1); f.fillTriangle(x1, y1, x2, y2, p2x, p2y); f.fillTriangle(x1, y1, p2x, p2y, p1x, p1y);
+
+  /** The arrow of the own virus (config/arrow.ts): only a direction, the ability has its own sheet around the virus. */
+  arrow: ArrowMode = 'look';
+  private drawPointer(c: Client, x: number, y: number, t: number, size: number) {
+    const q = c.car, above = this.arrow === 'above', moving = this.arrow === 'move' && hypot(q.vx, q.vy) > 8;
+    const a = above ? Math.PI / 2 : moving ? Math.atan2(q.vy, q.vx) : q.a, ux = Math.cos(a), uy = Math.sin(a), bob = Math.sin(t * 5);
+    // The base of the arrow: over the HP bar, or just ahead of the virus and of the sheet of a ready ability.
+    const d = above ? -(26 + bob) : (c.ability ? 16.4 : 16) * (0.4 + 0.6 * size) + bob * 0.6, len = 4.4, w = 4.4;
+    const bx = x + ux * d, by = y + uy * d, f = this.carFx;
+    const tri = (o: number) => f.fillTriangle(bx - uy * w + o, by + ux * w + o, bx + uy * w + o, by - ux * w + o, bx + ux * len + o, by + uy * len + o);
+    f.fillStyle(PAL.ink0, 0.55); tri(1.2);
+    f.fillStyle(PAL.white, 1); tri(0);
+  }
+
+  /** The ability of the own virus: `pop` runs 1..0 when it gets ready, `off` when it is used. */
+  private ab = { ready: true, pop: 0, off: 0 };
+  /**
+   * The ability around the own virus, the same with every arrow. Ready: a yellow toothed sheet lies under the virus and turns, slapped
+   * down with one ring. Used: the sheet flies off, and a thin ring closes clockwise until the next one.
+   */
+  private drawAbility(c: Client, x: number, y: number, t: number, dt: number, size: number) {
+    const q = this.ab, ready = clamp01(c.abilityReady), full = ready >= 1;
+    if (full !== q.ready) { q.ready = full; if (full) q.pop = 1; else q.off = 1; }
+    q.pop = Math.max(0, q.pop - dt / 0.4); q.off = Math.max(0, q.off - dt / 0.22);
+    const g = this.under, f = this.carFx, sheet = () => pieceTex(this, 'ability-ready', abilitySheet), rot = t * 0.9;
+    if (q.off > 0) this.virusSprites.put(sheet(), x, y, rot, size * (1 + (1 - q.off) * 0.8), q.off, 0);
+    if (full) {
+      const u = 1 - q.pop;
+      if (q.pop > 0) { g.lineStyle(4 * q.pop, PAL.yellow, 1); g.strokeCircle(x, y, (14 + 20 * (1 - (1 - u) ** 3)) * size); }
+      this.virusSprites.put(sheet(), x, y, rot, size * (1 + Math.sin(u * Math.PI) * 0.35 * (q.pop > 0 ? 1 : 0) + Math.sin(t * 5) * 0.025), 1, 0.7);
+      return;
+    }
+    if (c.abilityOn > 0) return; // it is working now: its own look is enough
+    const r = 12.4 * size, a0 = -Math.PI / 2;
+    f.lineStyle(3.4, PAL.ink0, 0.75); f.strokeCircle(x, y, r);
+    if (ready > 0.01) { f.lineStyle(1.9, PAL.white, 1); f.beginPath(); f.arc(x, y, r, a0, a0 + ready * TAU); f.strokePath(); }
   }
   private ribbon(pts: { x: number; y: number }[], w: number, color: number) {
     const g = this.under, n = pts.length;

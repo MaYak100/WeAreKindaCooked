@@ -1,0 +1,81 @@
+/* The wardrobe, see wardrobe.ts. */
+.wd { position: absolute; inset: 0; z-index: 30; pointer-events: auto; overflow: hidden; }
+.wd-back { position: absolute; inset: 0; background: #8f7bf2; }
+.wd-back::after { content: ''; position: absolute; inset: 0; background: var(--c-desk3); clip-path: polygon(100% 58%, 100% 100%, 52% 100%); }
+.wd-board { position: absolute; inset: 0; filter: drop-shadow(calc(9px * var(--k)) 0 0 rgb(8 4 30 / 0.45)); }
+.wd-board::before { content: ''; position: absolute; inset: 0; background: #17104a; clip-path: polygon(0 0, 65.5% 0, 62% 100%, 0 100%); }
+.wd-col { position: absolute; left: 0; top: 0; bottom: 0; width: 63%; display: flex; flex-direction: column; align-items: stretch; justify-content: center; gap: 0.9em; padding: 1.2em 2.2em 1.2em 3em; }
+.wd-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.3em; padding-right: 0.8em; }
+.wd-title { --shx: calc(5px * var(--k)); --shy: calc(7px * var(--k)); }
+.wd-title .slip-face { font: var(--display); font-size: 2.5em; text-transform: uppercase; padding: 0.22em 0.42em 0.16em 0.34em; }
+.wd-purse .slip-face { display: flex; align-items: center; gap: 0.5em; padding: 0.5em 0.9em; font: 700 1.5em/1 'Rubik', sans-serif; font-variant-numeric: tabular-nums; }
+
+.wd-tabs { display: flex; gap: 0.5em; margin-bottom: -1.35em; padding-left: 1em; z-index: 0; }
+.wd-tab .slip-face { display: flex; align-items: baseline; gap: 0.6em; padding: 0.6em 1.1em 1.15em; font: var(--display); font-size: 1.3em; text-transform: uppercase; }
+.wd-tab small { font: 700 0.62em/1 'Rubik', sans-serif; color: var(--soft); }
+.wd-tab { --shx: 0px; --shy: 0px; }
+
+.wd-sheet { z-index: 1; }
+.wd-sheet .slip-face { padding: 1em 1.1em; height: 24.4em; display: grid; }
+.wd-grid { display: grid; gap: 0.35em; align-content: space-evenly; }
+.wd-grid[data-kind='skin'] { grid-template-columns: repeat(7, 1fr); }
+.wd-grid[data-kind='color'] { grid-template-columns: repeat(10, 1fr); }
+.wd-grid[data-kind='eyes'] { grid-template-columns: repeat(6, 1fr); }
+.wd-tile { --shx: 0px; --shy: 0px; }
+.wd-sheet .wd-tile .slip-face { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0.35em 0.2em; height: auto; }
+.wd-tile:not(.is-worn) .slip-face, .wd-tile:not(.is-worn) .slip-face::before { background: transparent; }
+.wd-tile:not(.is-worn) .slip-shadow { opacity: 0; }
+.wd-tile.is-hot .slip-face::before { background: color-mix(in srgb, var(--c-lilac) 45%, transparent) !important; }
+.wd-tile.is-worn { --paper-c: var(--c-yellow); }
+.wd-tile.is-worn { --shx: calc(2px * var(--k)); --shy: calc(3px * var(--k)); z-index: 2; }
+.wd-av { width: 5.2em; height: 5.2em; }
+.wd-grid[data-kind='color'] .wd-av { width: 3.45em; height: 3.45em; }
+.wd-grid[data-kind='eyes'] .wd-av { width: 7em; height: 7em; margin: -0.3em; clip-path: circle(42%); }
+
+.wd-sheet, .wd-sheet > .slip-body, .wd-box, .wd-box > .slip-body { grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.wd-box > .slip-body > .slip-face { display: flex; align-items: center; gap: 1em; padding: 0.55em 1em 0.6em 0.9em; }
+.wd-box-art { flex: none; width: 5em; height: 5em; }
+.wd-zip svg { display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(3px 4.5px 0 rgb(10 8 34 / 0.5)); }
+.wd-box-text { flex: 1; min-width: 0; display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 0.6em 0.8em; }
+.wd-box-text b { white-space: nowrap; font: var(--display); font-size: 1.35em; text-transform: uppercase; }
+.wd-note { white-space: nowrap; font: 500 0.88em/1 'Rubik', sans-serif; color: var(--soft); }
+.wd-buy .btn-label { display: inline-flex; align-items: center; gap: 0.35em; }
+.wd .btn:disabled { opacity: 1; }
+
+.wd-right { position: absolute; left: 64%; right: 0; top: 0; bottom: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1em; padding-top: 2.4em; }
+.wd-stage { position: relative; width: 25em; height: 25em; display: grid; place-items: center; }
+.wd-stage > * { grid-area: 1 / 1; }
+.wd-disc { width: 19em; height: 19em; border-radius: 50%; background: #c9bdfb; }
+.wd-road { width: 22.75em; height: 22.75em; border-radius: 50%; border: calc(2px * var(--k)) dashed rgb(255 255 255 / 0.55); }
+.wd-hero { width: 17em; height: 17em; --av-sx: calc(5px * var(--k)); --av-sy: calc(8px * var(--k)); }
+.wd-mini { width: 3.6em; height: 3.6em; --av-sx: calc(1.5px * var(--k)); --av-sy: calc(2.5px * var(--k)); }
+.wd-label .slip-face { display: flex; align-items: center; gap: 0.8em; padding: 0.6em 1em; }
+.wd-label b { font: var(--display); font-size: 1.7em; text-transform: uppercase; }
+.wd-done { position: absolute !important; right: 1.6em; top: 1.3em; }
+
+/* an archive is opened */
+.wd-over { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.8em; }
+.wd-dim { position: absolute; inset: 0; background: rgb(10 7 32 / 0.86); }
+.wd-pack { position: absolute; }
+.wd-pack .slip-face, .wd-pack .slip-face::before { background: transparent; clip-path: none; padding: 0; }
+.wd-pack .slip-shadow { opacity: 0; }
+.wd-pack .wd-zip { display: block; width: 17em; height: 17em; }
+.wd-prize { --shx: calc(8px * var(--k)); --shy: calc(11px * var(--k)); --bw: calc(6px * var(--k)); }
+.wd-prize > .slip-body > .slip-face { display: flex; flex-direction: column; align-items: center; gap: 0.5em; padding: 1.4em 3em 1.4em; }
+.wd-prize-av { width: 15em; height: 15em; --av-sx: calc(4px * var(--k)); --av-sy: calc(6px * var(--k)); }
+.wd-prize b { font: var(--display); font-size: 2.6em; text-transform: uppercase; }
+.wd-row { position: relative; display: flex; align-items: center; gap: 1.1em; }
+
+.wd-box .wd-buy .slip-face { font-size: 1.12em; padding-inline: 0.7em; }
+.wd-prize-av.is-face { clip-path: circle(42%); margin: -0.8em 0; }
+.wd-tile.is-taken .wd-av { opacity: 0.3; }
+/* these draw the eyes at the front edge themselves */
+.wd .av--front .av-eyes { translate: none; }
+/* drives round the big one: turned by its way, not nose down */
+.wd .wd-mini canvas { rotate: var(--dir, 0rad); }
+
+/* the ways in: a button under the virus in the menu, the own card in the lobby */
+.wd-enter { white-space: nowrap; }
+.seat-card .wd-enter { margin-top: 0.1em; }
+.seat-card.is-self { pointer-events: auto; cursor: var(--cur-press); }
+.seat-card.is-self .wd-enter .slip-face::before { background: var(--paper-white); }

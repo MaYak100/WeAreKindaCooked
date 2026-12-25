@@ -1,5 +1,5 @@
 import { INTRO } from '../config/intro';
-import { BOSS_SIZE } from '../render/paper/api';
+import { BOSS_SIZE, VIRUS_SIZE } from '../render/paper/api';
 import { BOSS_ART } from '../render/paper/bosses';
 import { TAU, poly, rng, type Pt } from '../render/paper/util';
 import { M, MID, ROW, SHADE, eyes, masks, type Crew } from './crew';
@@ -119,7 +119,8 @@ export class Chase {
     const S = run(1435, LIGHT.x, 720, 960, 196, 1.42, 0.06), pop = life.pop ?? 0, hop = Math.sin(pop * Math.PI) * 46, big = 1 + Math.sin(pop * Math.PI) * 0.07;
     crew.sawyer.draw(c, S.x, S.y - hop, S.r * big, S.turn - pop * pop * 1.1, S.sx, S.sy);
     drops(S.x, S.y - hop, S.r, -1); drops(S.x, S.y - hop, S.r, 1);
-    eyes(c, { x: S.x, y: S.y - hop, r: S.r * big, look: [0, 0.45], fear: 1, shut: !!life.shut, yaw: 0 });
+    if (crew.own) { const u = (S.r * big * 2) / VIRUS_SIZE; c.save(); c.translate(S.x, S.y - hop); c.scale(u, u); c.translate(0, 0.45); crew.own(c, !!life.shut); c.restore(); }
+    else eyes(c, { x: S.x, y: S.y - hop, r: S.r * big, look: [0, 0.45], fear: 1, shut: !!life.shut, yaw: 0 });
     c.restore();
   }
 

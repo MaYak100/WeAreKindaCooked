@@ -9,8 +9,8 @@ function fight(secs: number) {
   const host = new Host((m) => sent.push(m), 7);
   host.onRecord = (r) => records.push(r);
   host.recordMode = 'online';
-  host.addPlayer('a', 'a', 0, true);
-  host.addPlayer('b', 'b', 1, false, undefined, true);
+  host.addPlayer('a', 'a', { color: 0 }, true);
+  host.addPlayer('b', 'b', { color: 1 }, false, true);
   host.receive('b', { m: 'net', path: 'relay', ms: 1800 });
   let now = 1;
   host.start(now);
@@ -62,7 +62,7 @@ describe('fight records', () => {
     f.host.leave();
     expect(f.records).toHaveLength(1);
     const quiet = new Host(() => {}, 7);
-    quiet.addPlayer('a', 'a', 0, true);
+    quiet.addPlayer('a', 'a', { color: 0 }, true);
     quiet.start(1);
     for (let t = 1; t < 10; t += 0.05) quiet.update(t, 0.05);
     quiet.leave(); // no onRecord: no recorder, no error

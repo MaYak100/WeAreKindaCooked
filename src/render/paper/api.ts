@@ -16,8 +16,9 @@ export interface BossPieces {
   /** Turning speed of the glyph, rad/s. 0 = it only pulses. */ spin: number;
   /** Phase 2: the body with one corner cut away, and the folded-over flap drawn above everything. */
   worn: Piece; fold: Piece;
-  /** Phase 3: two halves with a ragged edge, glyph baked in. Put at the same origin they form the whole icon. */
+  /** Phase 3: snapped in two along one big kink, glyph baked in. Put at the same origin they form the whole icon. */
   torn: [Piece, Piece];
+  /** Unit vector from the first half to the second: across the cut, the way they go apart. */ apart: { x: number; y: number };
   /** Main colour, for scraps and UI. */ accent: number;
 }
 export type BossArt = Record<BossId, BossPieces>;

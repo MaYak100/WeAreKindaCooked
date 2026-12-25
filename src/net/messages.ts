@@ -1,5 +1,5 @@
 import type { Atk } from '../attacks/engine';
-import type { SkinId } from '../config/skins';
+import type { EyesId, SkinId } from '../config/skins';
 import type { BossId, PlayerInfo, RunPhase, RunSummary } from '../core/types';
 import type { EntWire } from '../sim/ents';
 
@@ -21,12 +21,12 @@ export type PState = 'alive' | 'dead' | 'out';
 export type Msg =
   // client -> host
   /** `v`: the build, so a tab left open from an older deploy does not play with a newer host. `x`: a test player (bot, god mode...). */
-  | { m: 'hello'; name: string; color: number; skin: SkinId; v?: string; x?: 1 }
+  | { m: 'hello'; name: string; color: number; skin: SkinId; eyes?: EyesId; v?: string; x?: 1 }
   /** HP this player lost since the last batch (balance statistics). */
   | { m: 'dmg'; d: DmgWire[] }
   /** How this guest reached the host, once after connecting. */
   | { m: 'net'; path: NetPath; ms: number }
-  | { m: 'prof'; name: string; color: number; skin: SkinId }
+  | { m: 'prof'; name: string; color: number; skin: SkinId; eyes?: EyesId }
   | { m: 'died'; x: number; y: number; by: number }
   | { m: 'pick'; i: number }
   | { m: 'wipe' }

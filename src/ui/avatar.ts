@@ -10,9 +10,9 @@
  */
 import type { BossId } from '../core/types';
 import { BOSS_SIZE, VIRUS_SIZE, type BossArt, type BossPieces, type Piece } from '../render/paper/api';
-import { virusPieces } from '../render/paper/virus';
-import { SKIN_DEFAULT, type SkinId } from '../config/skins';
-import { PAL, PLAYER_COLORS, css } from '../config/palette';
+import { lookKey, virusPieces } from '../render/paper/virus';
+import { sameLook, type Look } from '../config/skins';
+import { PAL, css } from '../config/palette';
 
 /** Empty space around the sticker, in the sticker's own units (room for the shadow). */
 const PAD = 2.5;
@@ -81,21 +81,19 @@ const layer = (cls: string) => {
   return c;
 };
 
-const wrapColor = (i: number) => ((i % PLAYER_COLORS.length) + PLAYER_COLORS.length) % PLAYER_COLORS.length;
-
 export type VirusMood = 'ok' | 'hurt' | 'blink';
 
 export interface Avatar {
   el: HTMLElement;
-  setLook(color: number, skin: SkinId): void;
+  setLook(l: Look): void;
   setMood(m: VirusMood): void;
 }
 
 /**
  * The player's virus as a sticker. `size` = CSS px of the element (used only to pick the raster resolution;
- * the element is sized by CSS).
+ * the element is sized by CSS). `av--front` in `cls`: nose down, so its face looks at the player the right way up; without it the nose is up.
  */
-export function virusAvatar(color: number, skin: SkinId, size: number, cls = ''): Avatar {
+export function virusAvatar(first: Look, size: number, cls = ''): Avatar {
   const el = document.createElement('span');
   el.className = 'av av--virus' + (cls ? ' ' + cls : '');
   el.setAttribute('aria-hidden', 'true');
@@ -104,10 +102,10 @@ export function virusAvatar(color: number, skin: SkinId, size: number, cls = '')
   const eyes = layer('av-eyes');
   el.append(shadow, body, eyes);
   const res = bucket(size);
-  let cur = -1, look = SKIN_DEFAULT;
+  let cur: Look | null = null;
   let mood: VirusMood = 'ok';
   const draw = () => {
-    const v = virusPieces(cur, look), k = `v${look}${cur}`;
+    const v = virusPieces(cur!), k = `v${lookKey(cur!)}`;
     paint(shadow, raster(k, [v.body], VIRUS_SIZE, res, true));
     paint(body, raster(k, [v.body], VIRUS_SIZE, res));
     const e = mood === 'hurt' ? v.hurt : mood === 'blink' ? v.blink : v.eyes;
@@ -115,19 +113,19 @@ export function virusAvatar(color: number, skin: SkinId, size: number, cls = '')
   };
   const a: Avatar = {
     el,
-    setLook(i, skin) {
-      const n = wrapColor(i);
-      if (n === cur && skin === look) return;
-      cur = n; look = skin;
+    setLook({ color, skin, eyes }) {
+      const next = { color, skin, eyes };
+      if (cur && sameLook(cur, next)) return;
+      cur = next;
       draw();
     },
     setMood(m) {
       if (m === mood) return;
       mood = m;
-      if (cur >= 0) draw();
+      if (cur) draw();
     },
   };
-  a.setLook(color, skin);
+  a.setLook(first);
   return a;
 }
 
@@ -240,9 +238,10 @@ export function bossTornAvatar(id: BossId, size: number, cls = ''): HTMLElement 
     const cut = (side: -1 | 1): Piece => ({ w: t.w, h: t.h, draw(g) { g.beginPath(); g.rect(side < 0 ? -t.w : 0, -t.h, t.w, t.h * 2); g.clip(); t.draw(g); } });
     return [cut(-1), cut(1)];
   })();
+  const n = art?.apart ?? { x: 1, y: 0.3 };
   const apart = (p: Piece, side: -1 | 1): Piece => ({
     w: p.w, h: p.h,
-    draw(g) { g.translate(side * BOSS_SIZE * 0.09, side * BOSS_SIZE * 0.03); g.rotate(side * 0.14); p.draw(g); },
+    draw(g) { g.translate(side * n.x * BOSS_SIZE * 0.08, side * n.y * BOSS_SIZE * 0.08); g.rotate(side * 0.1); p.draw(g); },
   });
   const pieces = [apart(halves[0], -1), apart(halves[1], 1)];
   const key = `t${id}${art ? 'a' : 'f'}`;

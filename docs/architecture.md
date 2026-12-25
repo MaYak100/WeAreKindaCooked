@@ -56,7 +56,20 @@
   the default nickname `virus`, `The desktop`; so do the intro and the desktop (Recycle Bin). `en.ts` holds the lines of the interface,
   `ru.ts` the same keys (the compiler checks them) plus the Russian descriptions of upgrades and awards (`test/text.test.ts`).
   Nothing Russian is drawn on the canvas: if that changes, load the Cyrillic half of Rubik first (`document.fonts.load(font, 'Aя')`).
+- **Own virus:** the arrow is a setting (`src/config/arrow.ts`, `wakc-arrow`) and shows only a direction; the ability has its own look
+  around the virus (`drawAbility` in the scene), the same with every arrow.
+- **Look and wardrobe:** a look is a skin (shape), a colour and eyes (`Look` in `src/config/skins.ts`), any with any; it travels with `hello`, `prof`,
+  the roster and the summary. Shapes are in `virus.ts` and `shapes.ts`, eyes in `eyes.ts`, all under `src/render/paper/`. The host gives everybody
+  their own colour: a taken one becomes one of the four free ones. Outside the arena viruses stand nose down (`av--front`), so the face is the right way up.
+  `src/ui/wardrobe.ts` opens from the menu and from the own card in the lobby. Its money is scripts (prices, what is free and what a boss and a
+  revive give: `src/config/shop.ts`); an archive gives a random thing that is not there yet. `earn()` in `main.ts` pays at the moment a boss is
+  deleted or a friend is restored, never at the end of the run, and never in the lab or with `bot|god|boss|tier` in the URL.
+- **What is kept:** only `localStorage` of this browser. `src/app/wallet.ts` holds scripts and found things under one key (`wakc-wallet`, a second copy
+  in `wakc-wallet-copy`), so a purchase is one write, made before the opening is shown; every change reads the store first, so two tabs add up.
+  Ids are never renamed. Who had a profile before the wardrobe keeps Star, Snow and Lime (`VETERAN`). The profile (`wakc-profile`) is the name and what is worn.
 - **Menu:** `src/ui/guide.ts` is the guide with looped paper scenes; the first click on Solo, Host or Join opens it once
   (`localStorage` key `wakc-guide`). `src/app/best.ts` keeps the best run (`wakc-best`), `src/app/tab.ts` the tab title and the favicon.
 - **Look:** the rules are in `styles/STYLE.md` (cut paper, danger is always a red sheet with area). Previews while `npm run dev` runs:
-  `/paper-preview.html?s=virus|bosses|states|world|props|scene` and `/ui-preview.html?s=menu|guide|lobby|hud|intro|upgrade|summary`.
+  `/paper-preview.html?s=virus|bosses|states|cuts|world|props|scene` (`colours|shapes|eyes`: what the wardrobe
+  holds; `hats`: drawings from `hatDrafts.ts` that do not go into the game) and `/ui-preview.html?s=menu|guide|lobby|hud|intro|upgrade|summary|wardrobe`
+  (the wardrobe with a wallet that is not kept and buttons to lock, unlock and earn).

@@ -1,7 +1,8 @@
 import { ARENA, BOSS, CLOUD, DIFFICULTY, LAP, NET, PLAYER, bossSpawn, type Size, type Window } from '../config/game';
 import { BOSSES, BOSS_IDS, type Unique } from '../config/bosses';
 import { BOSS_TEXT } from '../config/bossText';
-import { skinOf, type SkinId } from '../config/skins';
+import { PLAYER_COLORS } from '../config/palette';
+import { eyesOf, skinOf, type Look } from '../config/skins';
 import { UPGRADES } from '../config/upgrades';
 import { BUILD } from '../config/net';
 import { CODE, instantiate, type Atk, type EntDef, type EntType, type HostApi, type Running, type SampleCtx, type Target } from '../attacks';
@@ -84,11 +85,11 @@ export class Host {
   constructor(private emit: (m: Msg, to?: string) => void, seed = (Math.random() * 2 ** 32) >>> 0) { this.rng = new Rng(seed); }
 
   // ------------------------------------------------------------ players
-  addPlayer(id: string, name: string, color: number, host = false, skin?: SkinId, test = false) {
-    if (this.players.has(id)) { this.setProfile(id, name, color, skin); return; }
+  addPlayer(id: string, name: string, look: Partial<Look>, host = false, test = false) {
+    if (this.players.has(id)) { this.setProfile(id, name, look); return; }
     if (this.players.size >= PLAYER.maxPlayers) { this.emit({ m: 'deny', why: 'full' }, id); return; }
     const running = this.phase !== 'lobby' && this.phase !== 'over';
-    const info = { id, name: name.slice(0, 14) || 'virus', color: this.freeColor(color), skin: skinOf(skin), host };
+    const info = { id, name: name.slice(0, 14) || 'virus', color: this.freeColor(look.color), skin: skinOf(look.skin), eyes: eyesOf(look.eyes), host };
     this.players.set(id, { info, state: running ? 'out' : 'alive', car: null, counted: 0, laps: 0, stats: newStats(), hpSeen: 0, picked: false, taken: [], rtt: 0, test });
     this.sendRoster();
     // Somebody joined in the middle of a run: show them the fight; they get a car after this boss.
@@ -99,12 +100,13 @@ export class Host {
       this.emit({ m: 'state', id, s: 'out', x: 0, y: 0 });
     }
   }
-  setProfile(id: string, name: string, color: number, skin?: SkinId) {
+  setProfile(id: string, name: string, look: Partial<Look>) {
     const p = this.players.get(id);
     if (!p || this.phase !== 'lobby') return;
     p.info.name = name.slice(0, 14) || 'virus';
-    p.info.skin = skinOf(skin ?? p.info.skin);
-    if (color !== p.info.color) p.info.color = this.freeColor(color, id);
+    p.info.skin = skinOf(look.skin ?? p.info.skin);
+    p.info.eyes = eyesOf(look.eyes ?? p.info.eyes);
+    if (look.color !== undefined && ![...this.players.values()].some((q) => q !== p && q.info.color === look.color)) p.info.color = this.freeColor(look.color, id); // somebody else's: keep your own
     this.sendRoster();
   }
   removePlayer(id: string) {
@@ -119,11 +121,14 @@ export class Host {
     }
     this.sendRoster();
   }
-  private freeColor(want: number, self?: string) {
+  /** Everybody has their own colour. A taken one is replaced by one of the four everybody owns: they are the first in the list, and four is a full room. */
+  private freeColor(want: number | undefined, self?: string) {
     const used = new Set([...this.players.values()].filter((p) => p.info.id !== self).map((p) => p.info.color));
-    let c = clamp(Math.round(want) || 0, 0, 5);
-    while (used.has(c)) c = (c + 1) % 6;
-    return c;
+    const c = clamp(Math.round(want ?? 0) || 0, 0, PLAYER_COLORS.length - 1);
+    if (!used.has(c)) return c;
+    let free = c % 4;
+    while (used.has(free)) free = (free + 1) % PLAYER_COLORS.length;
+    return free;
   }
   private sendRoster() { this.emit({ m: 'roster', players: [...this.players.values()].map((p) => p.info) }); }
   private runMsg(): Msg {
@@ -366,7 +371,7 @@ export class Host {
       bosses: this.defeated, tier: this.tier, time: this.now - this.runStart,
       killer: this.lastKiller || BOSS_TEXT[this.boss!.id].name, killerId: this.lastKiller ? this.lastKillerId : this.boss!.id,
       players: [...this.players.values()].map((p) => ({
-        id: p.info.id, name: p.info.name, color: p.info.color, skin: p.info.skin, distance: Math.round(p.stats.distance), laps: p.stats.laps, hits: p.stats.hits,
+        id: p.info.id, name: p.info.name, color: p.info.color, skin: p.info.skin, eyes: p.info.eyes, distance: Math.round(p.stats.distance), laps: p.stats.laps, hits: p.stats.hits,
         deaths: p.stats.deaths, revives: p.stats.revives, damage: Math.round(p.stats.damage), hurt: Math.round(p.stats.hurt), taken: [...p.taken],
       })),
     };
@@ -552,13 +557,13 @@ export class Host {
       case 'hello':
         // Tabs from before builds were stamped send no `v`; they are let in as before.
         if (msg.v !== undefined && msg.v !== BUILD) { this.emit({ m: 'deny', why: 'version' }, from); break; }
-        this.addPlayer(from, msg.name, msg.color, false, msg.skin, msg.x === 1);
+        this.addPlayer(from, msg.name, msg, false, msg.x === 1);
         break;
       case 'dmg': if (p && this.record && Array.isArray(msg.d)) this.record.damage(from, msg.d.slice(0, 300)); break;
       case 'net':
         if (p && NET_PATHS.includes(msg.path)) p.net = [msg.path, clamp(Math.round(msg.ms) || 0, 0, 120000)];
         break;
-      case 'prof': this.setProfile(from, msg.name, msg.color, msg.skin); break;
+      case 'prof': this.setProfile(from, msg.name, msg); break;
       case 'ping':
         if (p && msg.r !== undefined) p.rtt = clamp(msg.r, 0, 2);
         this.emit({ m: 'pong', c: msg.c, h: this.now }, from);
