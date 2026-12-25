@@ -1,5 +1,6 @@
 /* The wardrobe, see wardrobe.ts. */
-.wd { position: absolute; inset: 0; z-index: 30; pointer-events: auto; overflow: hidden; }
+/* the last limit: in a window narrower than 16:9 everything shrinks with the width, or the grid would be cut */
+.wd { font-size: min(1em, 1.25vw); position: absolute; inset: 0; z-index: 30; pointer-events: auto; overflow: hidden; }
 .wd-back { position: absolute; inset: 0; background: #8f7bf2; }
 .wd-back::after { content: ''; position: absolute; inset: 0; background: var(--c-desk3); clip-path: polygon(100% 58%, 100% 100%, 52% 100%); }
 .wd-board { position: absolute; inset: 0; filter: drop-shadow(calc(9px * var(--k)) 0 0 rgb(8 4 30 / 0.45)); }
