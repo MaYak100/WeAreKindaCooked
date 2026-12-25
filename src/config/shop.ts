@@ -20,7 +20,7 @@ const ids = { skin: SKINS.map((s) => s.id as string), color: PLAYER_COLORS.map((
 /** Everything there is, what is free first. */
 export const CATALOG = Object.fromEntries(KINDS.map((k) => [k, [...STARTER[k], ...ids[k].filter((id) => !STARTER[k].includes(id))]])) as Record<Kind, string[]>;
 
-/** For a deleted boss of tier N: 1 + 2^(N-1), so 2, 3, 5, 9, 17... No ceiling: the bosses are the ceiling. */
-export const bossScripts = (tier: number) => 1 + 2 ** (Math.max(1, Math.round(tier) || 1) - 1);
+/** For a deleted boss of tier N: 2 + 2^(N-1), so 3, 4, 6, 10, 18... No ceiling: the bosses are the ceiling. */
+export const bossScripts = (tier: number) => 2 + 2 ** (Math.max(1, Math.round(tier) || 1) - 1);
 /** For every friend you put back together. */
 export const REVIVE_SCRIPTS = 1;

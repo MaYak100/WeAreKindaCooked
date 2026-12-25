@@ -9,8 +9,8 @@ const store = (init: Record<string, string> = {}) => {
 };
 
 describe('wallet', () => {
-  it('a boss gives 1 + 2^(tier-1), without a ceiling', () => {
-    expect([1, 2, 3, 4, 5, 6, 12].map(bossScripts)).toEqual([2, 3, 5, 9, 17, 33, 2049]);
+  it('a boss gives 2 + 2^(tier-1), without a ceiling', () => {
+    expect([1, 2, 3, 4, 5, 6, 12].map(bossScripts)).toEqual([3, 4, 6, 10, 18, 34, 2050]);
   });
   it('the catalogue has no strays: starters and veteran things exist, nothing twice', () => {
     for (const k of KINDS) {
